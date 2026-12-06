@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { useGameStore } from '../stores/gameStore';
 import { sendInput } from '../network/colyseusClient';
+import { modelFor } from '../ui/AuthShell';
 
 // Handed to the scene before the Phaser game is constructed. Phaser's scene
 // manager boots asynchronously, so the component cannot call scene.init() itself.
@@ -35,6 +36,18 @@ class GameScene extends Phaser.Scene {
   }
 
   preload() {
+    // Kenney Mini renders (Blender -> PNG) used for ground, buildings and props
+    const PROPS = [
+      'floor-concrete', 'floor-wood', 'wall', 'wall-corner', 'wall-window', 'wall-door',
+      'bench', 'fence', 'crate', 'rail', 'mannequin', 'shopping-cart', 'column',
+      'plant', 'tree', 'barrel', 'wood-structure',
+    ];
+    for (const prop of PROPS) {
+      this.load.image(prop, `/assets/props/${prop}.png`);
+    }
+    const model = modelFor(this.gameStore?.currentCharacter?.appearance?.skinId);
+    this.load.image('player-character', `/assets/characters/${model.file}.png`);
+
     // Load placeholder assets
     this.load.image('player', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMzIiIGN5PSIyMCIgcj0iMTIiIGZpbGw9IiNmZjY2MDAiLz4KPGVsbGlwc2UgY3g9IjMyIiBjeT0iNDQiIHJ4PSIxOCIgcnk9IjEyIiBmaWxsPSIjZmY2NjAwIi8+Cjwvc3ZnPg==');
     this.load.image('vehicle', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjY0IiB2aWV3Qm94PSIwIDAgMTI4IDY0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjQwIiByeD0iOCIgZmlsbD0iI2ZmNjYwMCIvPgo8Y2lyY2xlIGN4PSIyNCIgY3k9IjQwIiByPSI4IiBmaWxsPSIjMzMzIi8+CjxjaXJjbGUgY3g9IjEwNCIgY3k9IjQwIiByPSI4IiBmaWxsPSIjMzMzIi8+Cjwvc3ZnPg==');
@@ -74,47 +87,66 @@ class GameScene extends Phaser.Scene {
   }
 
   createBackground() {
-    // Create a grid of road tiles
-    const tileSize = 128;
-    const worldSize = 8192;
-    const tilesX = worldSize / tileSize;
-    const tilesY = worldSize / tileSize;
 
-    // Create a render texture for the background
-    const bgTexture = this.add.renderTexture(0, 0, worldSize, worldSize);
-    bgTexture.setOrigin(0, 0);
+    // concrete ground across the whole play area
+    const ground = this.add.tileSprite(-4096, -4096, 8192, 8192, 'floor-concrete');
+    ground.setOrigin(0, 0);
+    ground.setDepth(-1000);
+    ground.setTint(0x2b3038);
 
-    // Draw simple grid
-    const graphics = this.add.graphics();
-    graphics.fillStyle(0x1a1a2e);
-    graphics.fillRect(-4096, -4096, 8192, 8192);
+    // main street running east-west through the spawn point
+    const street = this.add.tileSprite(-4096, 960, 8192, 600, 'floor-concrete');
+    street.setOrigin(0, 0);
+    street.setDepth(-990);
+    street.setTint(0x1d2229);
 
-    // Draw roads
-    graphics.lineStyle(2, 0x333333);
-    for (let i = 0; i <= tilesX; i++) {
-      const x = -4096 + i * tileSize;
-      graphics.lineBetween(x, -4096, x, 4096);
-    }
-    for (let i = 0; i <= tilesY; i++) {
-      const y = -4096 + i * tileSize;
-      graphics.lineBetween(-4096, y, 4096, y);
+    // sidewalk edges
+    for (const y of [930, 1552]) {
+      const kerb = this.add.tileSprite(-4096, y, 8192, 18, 'floor-concrete');
+      kerb.setOrigin(0, 0).setDepth(-985).setTint(0x3a424d);
     }
 
-    // Draw some buildings
-    graphics.fillStyle(0x2a2a3e);
-    for (let i = 0; i < 50; i++) {
-      const x = Phaser.Math.Between(-4000, 4000);
-      const y = Phaser.Math.Between(-4000, 4000);
-      const w = Phaser.Math.Between(64, 256);
-      const h = Phaser.Math.Between(64, 256);
-      graphics.fillRect(x, y, w, h);
+    // building line along the north side of the street
+    const facade = ['wall', 'wall-window', 'wall', 'wall-door', 'wall-window', 'wall-corner'];
+    for (let i = 0; i < 26; i++) {
+      const x = -3300 + i * 256;
+      const key = facade[i % facade.length];
+      const base = this.add.image(x, 900, key);
+      base.setOrigin(0.5, 1).setScale(0.62).setDepth(-500);
+      base.setTint(0x5a636e);
+      // shop interior floor peeking through every window block
+      if (key === 'wall-window' || key === 'wall-door') {
+        const floor = this.add.image(x, 900, 'floor-wood');
+        floor.setOrigin(0.5, 1).setScale(0.44).setDepth(-501).setTint(0x3c4149);
+      }
     }
 
-    bgTexture.draw(graphics, 0, 0);
-    graphics.destroy();
+    // scattered street furniture, deterministic so every visit looks the same
+    const rand = new Phaser.Math.RandomDataGenerator(['crime-city-block']);
+    const props: { key: string; count: number; scale: number; tint: number; depth: number }[] = [
+      { key: 'bench', count: 6, scale: 0.34, tint: 0x8a939c, depth: 5 },
+      { key: 'crate', count: 7, scale: 0.28, tint: 0x8e8578, depth: 5 },
+      { key: 'barrel', count: 5, scale: 0.26, tint: 0x9a8f80, depth: 5 },
+      { key: 'plant', count: 5, scale: 0.30, tint: 0x6f7c6a, depth: 4 },
+      { key: 'fence', count: 4, scale: 0.42, tint: 0x757f89, depth: 4 },
+      { key: 'shopping-cart', count: 3, scale: 0.24, tint: 0x8e969f, depth: 6 },
+      { key: 'column', count: 4, scale: 0.36, tint: 0x77808a, depth: 4 },
+    ];
+    for (const spec of props) {
+      for (let i = 0; i < spec.count; i++) {
+        const x = rand.between(-2600, 2600);
+        const y = rand.between(1000, 1520);
+        const sprite = this.add.image(x, y, spec.key);
+        sprite.setOrigin(0.5, 1).setScale(spec.scale).setTint(spec.tint).setDepth(spec.depth);
+        sprite.setData('prop', true);
+      }
+    }
 
-    // Add to scene at bottom
-    this.add.existing(bgTexture).setDepth(-100);
+    // darker vignette-ish corners to keep the night mood
+    const shade = this.add.graphics();
+    shade.fillStyle(0x05070a, 0.35);
+    shade.fillRect(-4096, -4096, 8192, 700);
+    shade.setDepth(-900);
   }
 
   createPlayer() {
@@ -125,8 +157,13 @@ class GameScene extends Phaser.Scene {
     this.playerContainer.setDepth(10);
 
     // Player sprite
-    this.playerSprite = this.add.sprite(0, 0, 'player');
-    this.playerSprite.setScale(0.5);
+    const key = this.textures.exists('player-character') ? 'player-character' : 'player';
+    this.playerSprite = this.add.sprite(0, 0, key);
+    if (key === 'player-character') {
+      this.playerSprite.setDisplaySize(78, 78);
+    } else {
+      this.playerSprite.setScale(0.5);
+    }
     this.playerContainer.add(this.playerSprite);
 
     // Name label

@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#111;padding:14px;font-family:system-ui;color:#ccc}
+.g{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.c{background:#1a2230;border:1px solid #33404f;border-radius:6px;padding:6px;text-align:center}
+.c img{width:100%;display:block}.n{font-size:12px;margin-top:4px;color:#8fa}
+</style></head><body><div class="g" id="g"></div><script>
+const files=['floor-concrete','floor-wood','wall','wall-corner','wall-window','wall-door','bench','fence','crate','rail','mannequin','shopping-cart','column','plant','tree','barrel','wood-structure'];
+document.getElementById('g').innerHTML=files.map(f=>`<div class="c"><img src="/env/${f}.png"><div class="n">${f}</div></div>`).join('');
+</script></body></html>
