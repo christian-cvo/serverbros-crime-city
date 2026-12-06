@@ -1,0 +1,185 @@
+// Game Store - Zustand state management
+
+import { create } from 'zustand';
+import { PlayerState, VehicleState, NpcState, Vec2 } from '@serverbros/protocol';
+
+interface Player {
+  id: string;
+  username: string;
+  characterName: string;
+  position: Vec2;
+  health: number;
+  armor: number;
+  stamina: number;
+  cash: number;
+  bank: number;
+  wantedLevel: number;
+  gangId: string | null;
+  isInVehicle: boolean;
+  currentVehicleId: string | null;
+  vehicleSeat: number;
+  animationState: string;
+  aimDirection: Vec2;
+}
+
+interface GameState {
+  // Connection
+  isConnected: boolean;
+  sessionToken: string | null;
+  playerId: string | null;
+  room: any | null;
+
+  // Player
+  currentCharacter: Player | null;
+  characters: Player[];
+
+  // Entities
+  players: Map<string, Player>;
+  vehicles: Map<string, VehicleState>;
+  npcs: Map<string, NpcState>;
+
+  // World
+  serverTime: number;
+  timeOfDay: number;
+  weather: string;
+
+  // UI
+  chatMessages: Array<{ channel: string; sender: string; message: string; timestamp: number }>;
+  notifications: Array<{ id: string; level: string; title: string; message: string }>;
+
+  // Actions
+  setConnected: (connected: boolean) => void;
+  setSessionToken: (token: string | null) => void;
+  setPlayerId: (id: string | null) => void;
+  setRoom: (room: any) => void;
+  setCharacters: (chars: Player[]) => void;
+  selectCharacter: (char: Player) => void;
+  clearCharacter: () => void;
+  updatePlayer: (id: string, data: Partial<Player>) => void;
+  addPlayer: (player: Player) => void;
+  removePlayer: (id: string) => void;
+  updateVehicle: (id: string, data: Partial<VehicleState>) => void;
+  addVehicle: (vehicle: VehicleState) => void;
+  removeVehicle: (id: string) => void;
+  updateNpc: (id: string, data: Partial<NpcState>) => void;
+  addNpc: (npc: NpcState) => void;
+  removeNpc: (id: string) => void;
+  setServerTime: (time: number) => void;
+  setTimeOfDay: (time: number) => void;
+  setWeather: (weather: string) => void;
+  addChatMessage: (msg: { channel: string; sender: string; message: string; timestamp: number }) => void;
+  addNotification: (notif: { level: string; title: string; message: string }) => void;
+  removeNotification: (id: string) => void;
+  reset: () => void;
+}
+
+const initialState = {
+  isConnected: false,
+  sessionToken: null,
+  playerId: null,
+  room: null,
+  currentCharacter: null,
+  characters: [],
+  players: new Map<string, Player>(),
+  vehicles: new Map<string, VehicleState>(),
+  npcs: new Map<string, NpcState>(),
+  serverTime: 0,
+  timeOfDay: 12,
+  weather: 'clear',
+  chatMessages: [],
+  notifications: [],
+};
+
+export const useGameStore = create<GameState>()((set) => ({
+  ...initialState,
+
+  setConnected: (connected) => set({ isConnected: connected }),
+  setSessionToken: (token) => set({ sessionToken: token }),
+  setPlayerId: (id) => set({ playerId: id }),
+  setRoom: (room) => set({ room }),
+  setCharacters: (chars) => set({ characters: chars }),
+
+  selectCharacter: (char) => set({ currentCharacter: char }),
+  clearCharacter: () => set({ currentCharacter: null }),
+
+  updatePlayer: (id, data) => set((state) => {
+    const players = new Map(state.players);
+    const existing = players.get(id);
+    if (existing) {
+      players.set(id, { ...existing, ...data });
+    }
+    return { players };
+  }),
+
+  addPlayer: (player) => set((state) => {
+    const players = new Map(state.players);
+    players.set(player.id, player);
+    return { players };
+  }),
+
+  removePlayer: (id) => set((state) => {
+    const players = new Map(state.players);
+    players.delete(id);
+    return { players };
+  }),
+
+  updateVehicle: (id, data) => set((state) => {
+    const vehicles = new Map(state.vehicles);
+    const existing = vehicles.get(id);
+    if (existing) {
+      vehicles.set(id, { ...existing, ...data });
+    }
+    return { vehicles };
+  }),
+
+  addVehicle: (vehicle) => set((state) => {
+    const vehicles = new Map(state.vehicles);
+    vehicles.set(vehicle.id, vehicle);
+    return { vehicles };
+  }),
+
+  removeVehicle: (id) => set((state) => {
+    const vehicles = new Map(state.vehicles);
+    vehicles.delete(id);
+    return { vehicles };
+  }),
+
+  updateNpc: (id, data) => set((state) => {
+    const npcs = new Map(state.npcs);
+    const existing = npcs.get(id);
+    if (existing) {
+      npcs.set(id, { ...existing, ...data });
+    }
+    return { npcs };
+  }),
+
+  addNpc: (npc) => set((state) => {
+    const npcs = new Map(state.npcs);
+    npcs.set(npc.id, npc);
+    return { npcs };
+  }),
+
+  removeNpc: (id) => set((state) => {
+    const npcs = new Map(state.npcs);
+    npcs.delete(id);
+    return { npcs };
+  }),
+
+  setServerTime: (time) => set({ serverTime: time }),
+  setTimeOfDay: (time) => set({ timeOfDay: time }),
+  setWeather: (weather) => set({ weather }),
+
+  addChatMessage: (msg) => set((state) => ({
+    chatMessages: [...state.chatMessages.slice(-99), msg],
+  })),
+
+  addNotification: (notif) => set((state) => ({
+    notifications: [...state.notifications, { ...notif, id: crypto.randomUUID() }],
+  })),
+
+  removeNotification: (id) => set((state) => ({
+    notifications: state.notifications.filter(n => n.id !== id),
+  })),
+
+  reset: () => set(initialState),
+}));

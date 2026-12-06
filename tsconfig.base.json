@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@serverbros/shared/*": ["packages/shared/src/*"],
+      "@serverbros/protocol/*": ["packages/protocol/src/*"],
+      "@serverbros/physics/*": ["packages/physics/src/*"],
+      "@serverbros/content-schema/*": ["packages/content-schema/src/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "build"]
+}

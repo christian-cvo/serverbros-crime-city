@@ -1,0 +1,43 @@
+# Dependency Review Configuration
+# See: https://github.com/actions/dependency-review-action
+
+# Severity levels: low, moderate, high, critical
+fail-on-severity: high
+
+# Allow specific licenses
+allow-licenses:
+  - MIT
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - ISC
+  - CC0-1.0
+  - Unlicense
+  - WTFPL
+
+# Deny specific licenses
+deny-licenses:
+  - GPL-2.0
+  - GPL-3.0
+  - AGPL-3.0
+  - LGPL-2.0
+  - LGPL-3.0
+  - MPL-2.0
+
+# Allow specific scopes (dependencies, devDependencies, optionalDependencies)
+allow-scopes:
+  - dependencies
+  - devDependencies
+
+# Specific packages to allow despite license
+allow-packages: []
+
+# Specific packages to deny
+deny-packages: []
+
+# Maximum number of vulnerabilities allowed per severity
+max-vulnerabilities:
+  critical: 0
+  high: 0
+  moderate: 5
+  low: 10

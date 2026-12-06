@@ -1,0 +1,267 @@
+{
+  "name": "Serverbro's: Crime City",
+  "description": "A GTA 2 inspired multiplayer open-world action sandbox game. One city. No rules.",
+  "author": "christian-cvo",
+  "version": "0.1.0",
+  "dockerImage": "ghcr.io/christian-cvo/serverbros-crime-city:latest",
+  "startupCommand": "node apps/server/dist/index.js",
+  "stopCommand": "shutdown",
+  "installCommand": "",
+  "updateCommand": "",
+  "backupCommand": "",
+  "restoreCommand": "",
+  "environmentVariables": [
+    {
+      "name": "SERVER_NAME",
+      "description": "Server display name",
+      "defaultValue": "Serverbro's: Crime City",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "SERVER_HOST",
+      "description": "Host to bind to",
+      "defaultValue": "0.0.0.0",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "SERVER_PORT",
+      "description": "Port assigned by Pelican",
+      "defaultValue": "{{SERVER_PORT}}",
+      "required": true,
+      "userViewable": true,
+      "userEditable": false
+    },
+    {
+      "name": "PUBLIC_URL",
+      "description": "Public URL for the game (must match reverse proxy)",
+      "defaultValue": "https://scc.serverbro.de",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "PUBLIC_HOST",
+      "description": "Public hostname",
+      "defaultValue": "scc.serverbro.de",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "ALLOWED_ORIGINS",
+      "description": "Comma-separated allowed CORS origins",
+      "defaultValue": "https://scc.serverbro.de",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "TRUST_PROXY",
+      "description": "Trust reverse proxy headers (enable for production)",
+      "defaultValue": "false",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "MAX_PLAYERS",
+      "description": "Maximum concurrent players",
+      "defaultValue": "32",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "MAX_NPCS",
+      "description": "Maximum active NPCs",
+      "defaultValue": "100",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "MAX_VEHICLES",
+      "description": "Maximum active vehicles",
+      "defaultValue": "100",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "TICK_RATE",
+      "description": "Server simulation tick rate (Hz)",
+      "defaultValue": "30",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "PATCH_RATE",
+      "description": "Network update rate (Hz)",
+      "defaultValue": "20",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "MAP_NAME",
+      "description": "Map to load",
+      "defaultValue": "crime_city",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "PVP_ENABLED",
+      "description": "Enable player vs player combat",
+      "defaultValue": "true",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "REGISTRATION_ENABLED",
+      "description": "Allow public registration",
+      "defaultValue": "true",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "SAVE_INTERVAL",
+      "description": "Auto-save interval in seconds",
+      "defaultValue": "300",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "SERVER_PASSWORD",
+      "description": "Server password (empty for none)",
+      "defaultValue": "",
+      "required": false,
+      "userViewable": true,
+      "userEditable": true,
+      "masked": true
+    },
+    {
+      "name": "SERVER_LANGUAGE",
+      "description": "Server language",
+      "defaultValue": "de",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "GAME_VERSION",
+      "description": "Game version to run",
+      "defaultValue": "latest",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "AUTO_UPDATE",
+      "description": "Automatically update on restart",
+      "defaultValue": "false",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "DAY_NIGHT_CYCLE",
+      "description": "Enable day/night cycle",
+      "defaultValue": "true",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "WEATHER_ENABLED",
+      "description": "Enable dynamic weather",
+      "defaultValue": "true",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "LOG_LEVEL",
+      "description": "Logging level",
+      "defaultValue": "info",
+      "required": true,
+      "userViewable": true,
+      "userEditable": true
+    },
+    {
+      "name": "DATABASE_PATH",
+      "description": "SQLite database path",
+      "defaultValue": "./data/game.db",
+      "required": true,
+      "userViewable": true,
+      "userEditable": false
+    }
+  ],
+  "ports": [
+    {
+      "name": "Game Server",
+      "port": 3000,
+      "protocol": "tcp",
+      "required": true
+    }
+  ],
+  "volumes": [
+    {
+      "name": "Data",
+      "mountPath": "/app/data",
+      "required": true
+    }
+  ],
+  "entrypoint": {
+    "command": "node",
+    "args": ["apps/server/dist/index.js"]
+  },
+  "healthcheck": {
+    "test": ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health/live"],
+    "interval": "30s",
+    "timeout": "10s",
+    "retries": 3,
+    "startPeriod": "10s"
+  },
+  "labels": {
+    "org.opencontainers.image.title": "Serverbro's: Crime City",
+    "org.opencontainers.image.description": "A GTA 2 inspired multiplayer browser game",
+    "org.opencontainers.image.authors": "christian-cvo",
+    "org.opencontainers.image.url": "https://scc.serverbro.de",
+    "org.opencontainers.image.source": "https://github.com/christian-cvo/serverbros-crime-city",
+    "org.opencontainers.image.vendor": "Serverbro",
+    "org.opencontainers.image.licenses": "UNLICENSED"
+  },
+  "scripts": {
+    "preInstall": "",
+    "postInstall": "",
+    "preStart": "",
+    "postStart": "",
+    "preStop": "",
+    "postStop": "",
+    "preUpdate": "",
+    "postUpdate": "",
+    "preBackup": "",
+    "postBackup": "",
+    "preRestore": "",
+    "postRestore": ""
+  },
+  "rules": {
+    "allowPortAllocation": true,
+    "allowMemoryAllocation": true,
+    "allowCpuAllocation": true,
+    "allowDiskAllocation": true,
+    "allowEnvironmentVariables": true,
+    "allowStartupCommandModification": false,
+    "allowInstallCommandModification": false,
+    "allowUpdateCommandModification": false
+  }
+}
