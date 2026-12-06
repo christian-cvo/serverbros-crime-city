@@ -11,7 +11,7 @@ import {
   connectToServer,
   getLobbyRoom,
 } from '../network/colyseusClient';
-import { AuthScreen, FieldIcon, EyeIcon, CharacterPortrait } from './AuthShell';
+import { AuthScreen, FieldIcon, EyeIcon, CharacterPortrait, SKIN_TONES, HAIR_STYLES, CLOTHING_SETS } from './AuthShell';
 
 type View = 'main' | 'login' | 'register' | 'characterSelect' | 'characterCreate';
 
@@ -20,7 +20,12 @@ export function MainMenu() {
   const [view, setView] = useState<View>('main');
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [registerForm, setRegisterForm] = useState({ username: '', password: '', email: '', confirmPassword: '' });
-  const [createForm, setCreateForm] = useState({ name: '', skinId: 'default' });
+  const [createForm, setCreateForm] = useState({
+    name: '',
+    skinId: SKIN_TONES[1].id,
+    hairId: HAIR_STYLES[0].id,
+    clothingId: CLOTHING_SETS[0].id,
+  });
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [error, setError] = useState('');
@@ -93,7 +98,11 @@ export function MainMenu() {
       return;
     }
     if (!(await ensureConnected())) return;
-    sendCharacterCreate(createForm.name.trim(), { skinId: createForm.skinId });
+    sendCharacterCreate(createForm.name.trim(), {
+      skinId: createForm.skinId,
+      hairId: createForm.hairId,
+      clothingId: createForm.clothingId,
+    });
     setView('characterSelect');
   };
 
@@ -101,6 +110,16 @@ export function MainMenu() {
     setError('');
     if (!(await ensureConnected())) return;
     setView(isAuthenticated ? 'characterSelect' : 'login');
+  };
+
+  const randomizeAppearance = () => {
+    const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+    setCreateForm(prev => ({
+      ...prev,
+      skinId: pick(SKIN_TONES).id,
+      hairId: pick(HAIR_STYLES).id,
+      clothingId: pick(CLOTHING_SETS).id,
+    }));
   };
 
   const handleDeleteCharacter = (characterId: string) => {
@@ -316,7 +335,7 @@ export function MainMenu() {
                 onDoubleClick={() => sendCharacterSelect(char.id)}
               >
                 <div className="cc-char-portrait">
-                  <CharacterPortrait seed={index} />
+                  <CharacterPortrait seed={index} appearance={char.appearance} />
                   <div className="cc-char-level">
                     LV {Math.max(1, Math.floor(char.cash / 10000 + 1))}
                   </div>
@@ -372,48 +391,96 @@ export function MainMenu() {
   // ---------------------------------------------------------------- create character
 
   return (
-    <AuthScreen>
-      <div className="cc-panel">
+    <AuthScreen wide>
+      <div className="cc-panel wide">
         {notificationBar}
-        <div className="cc-panel-title" style={{ marginBottom: '16px' }}>Charakter erstellen</div>
-        <form className="cc-form" onSubmit={handleCreateCharacter}>
-          <div className="cc-field">
-            <span className="cc-field-icon"><FieldIcon name="user" /></span>
-            <input
-              type="text"
-              placeholder="Name des Charakters"
-              value={createForm.name}
-              onChange={e => setCreateForm({ ...createForm, name: e.target.value })}
-              required
-              maxLength={32}
-              autoFocus
-            />
+        <div className="cc-head-row">
+          <div className="cc-panel-title">Charakter erstellen</div>
+          <div className="cc-head-actions">
+            <button className="cc-btn cc-btn-ghost" onClick={randomizeAppearance}>Zufällig</button>
+            <button className="cc-btn cc-btn-ghost" onClick={() => setView('characterSelect')}>Zurück</button>
           </div>
-          <div className="cc-field">
-            <span className="cc-field-icon"><FieldIcon name="user" /></span>
-            <select
-              value={createForm.skinId}
-              onChange={e => setCreateForm({ ...createForm, skinId: e.target.value })}
-              style={{
-                flex: 1,
-                height: '100%',
-                background: 'transparent',
-                border: 0,
-                outline: 'none',
-                color: '#ecebe8',
-                fontFamily: "'Barlow Semi Condensed', sans-serif",
-                fontSize: 'clamp(15px, 1.7vw, 20px)',
-              }}
-            >
-              <option value="default" style={{ background: '#0b0e13' }}>Standard</option>
-              <option value="skin_1" style={{ background: '#0b0e13' }}>Skin 1</option>
-              <option value="skin_2" style={{ background: '#0b0e13' }}>Skin 2</option>
-            </select>
+        </div>
+
+        <div className="cc-create">
+          <div className="cc-create-preview">
+            <div className="cc-create-frame">
+              <CharacterPortrait seed={0} appearance={createForm} />
+              <div className="cc-char-scanline" />
+            </div>
+            <div className="cc-create-nameplate">{createForm.name.trim() || 'UNBENANNT'}</div>
+            <div className="cc-create-sub">Vorschau</div>
           </div>
-          {error && <div className="cc-error">{error}</div>}
-          <button type="submit" className="cc-btn cc-btn-primary">Erstellen</button>
-          <button type="button" className="cc-btn cc-btn-ghost" onClick={() => setView('characterSelect')}>Zurück</button>
-        </form>
+
+          <form className="cc-create-options" onSubmit={handleCreateCharacter}>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="user" /></span>
+              <input
+                type="text"
+                placeholder="Name des Charakters"
+                value={createForm.name}
+                onChange={e => setCreateForm(prev => ({ ...prev, name: e.target.value }))}
+                required
+                maxLength={32}
+                autoFocus
+              />
+            </div>
+
+            <div className="cc-optgroup">
+              <div className="cc-optlabel">Hautfarbe</div>
+              <div className="cc-swatches">
+                {SKIN_TONES.map(skin => (
+                  <button
+                    type="button"
+                    key={skin.id}
+                    className={`cc-swatch ${createForm.skinId === skin.id ? 'active' : ''}`}
+                    onClick={() => setCreateForm(prev => ({ ...prev, skinId: skin.id }))}
+                  >
+                    <span className="cc-swatch-dot" style={{ background: skin.color }} />
+                    {skin.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="cc-optgroup">
+              <div className="cc-optlabel">Haare</div>
+              <div className="cc-swatches">
+                {HAIR_STYLES.map(hair => (
+                  <button
+                    type="button"
+                    key={hair.id}
+                    className={`cc-swatch ${createForm.hairId === hair.id ? 'active' : ''}`}
+                    onClick={() => setCreateForm(prev => ({ ...prev, hairId: hair.id }))}
+                  >
+                    {hair.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="cc-optgroup">
+              <div className="cc-optlabel">Outfit</div>
+              <div className="cc-swatches">
+                {CLOTHING_SETS.map(cloth => (
+                  <button
+                    type="button"
+                    key={cloth.id}
+                    className={`cc-swatch ${createForm.clothingId === cloth.id ? 'active' : ''}`}
+                    onClick={() => setCreateForm(prev => ({ ...prev, clothingId: cloth.id }))}
+                  >
+                    <span className="cc-swatch-dot" style={{ background: cloth.color }} />
+                    {cloth.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {error && <div className="cc-error">{error}</div>}
+            <button type="submit" className="cc-btn cc-btn-primary">Erstellen</button>
+            <div className="cc-hint">Alles kosmetisch — Aussehen ändert keine Werte.</div>
+          </form>
+        </div>
       </div>
     </AuthScreen>
   );

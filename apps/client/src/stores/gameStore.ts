@@ -29,6 +29,7 @@ interface Player {
   vehicleSeat: number;
   animationState: string;
   aimDirection: Vec2;
+  appearance?: { skinId?: string; hairId?: string; clothingId?: string };
 }
 
 interface GameState {

@@ -115,6 +115,7 @@ async function handleLobbyMessage(msg: ServerMessage) {
             vehicleSeat: 0,
             animationState: 'idle',
             aimDirection: { x: 1, y: 0 },
+            appearance: c.appearance,
           })));
         }
       } else {
@@ -148,6 +149,7 @@ async function handleLobbyMessage(msg: ServerMessage) {
         vehicleSeat: 0,
         animationState: 'idle',
         aimDirection: { x: 1, y: 0 },
+        appearance: c.appearance,
       })));
       break;
 
