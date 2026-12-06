@@ -22,8 +22,8 @@ RUN pnpm install --frozen-lockfile
 # Copy source code
 COPY . .
 
-# Build all packages
-RUN pnpm build
+# Build server only (client built separately)
+RUN pnpm --filter=@serverbros/shared --filter=@serverbros/protocol --filter=@serverbros/physics --filter=@serverbros/content-schema --filter=@serverbros/server run build
 
 # Stage 2: Production runtime
 FROM node:20-alpine AS runtime
