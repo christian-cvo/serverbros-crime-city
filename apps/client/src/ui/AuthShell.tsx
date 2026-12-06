@@ -287,7 +287,13 @@ export const CHARACTER_MODELS: CharacterModel[] = [
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];
 
 export function modelFor(skinId?: string): CharacterModel {
-  return CHARACTER_MODELS.find(m => m.id === skinId) ?? DEFAULT_MODEL;
+  const hit = CHARACTER_MODELS.find(m => m.id === skinId);
+  if (hit) return hit;
+  if (!skinId) return DEFAULT_MODEL;
+  // legacy characters carry old appearance ids: hash them onto a stable model
+  let h = 0;
+  for (let i = 0; i < skinId.length; i += 1) h = (h * 31 + skinId.charCodeAt(i)) >>> 0;
+  return CHARACTER_MODELS[h % CHARACTER_MODELS.length];
 }
 
 export function modelFrame(skinId?: string): number {

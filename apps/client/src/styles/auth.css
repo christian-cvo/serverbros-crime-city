@@ -1088,6 +1088,7 @@
   background-size: 2700% 1800%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
+  transform: scale(0.92);
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
 }
 
@@ -1164,5 +1165,5 @@
 }
 
 .cc-model-thumb .cc-portrait-img {
-  transform: scale(1.15);
+  transform: scale(1.05);
 }
