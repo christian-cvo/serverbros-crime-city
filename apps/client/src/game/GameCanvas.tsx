@@ -36,14 +36,19 @@ class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    // Kenney Mini renders (Blender -> PNG) used for ground, buildings and props
-    const PROPS = [
-      'floor-concrete', 'floor-wood', 'wall', 'wall-corner', 'wall-window', 'wall-door',
-      'bench', 'fence', 'crate', 'rail', 'mannequin', 'shopping-cart', 'column',
-      'plant', 'tree', 'barrel', 'wood-structure',
+    // Kenney Mini renders (Blender -> PNG): city kit
+    const CITY = [
+      'wall-shop', 'wall-corner-shop', 'window-shop', 'door-shop',
+      'wall-arena', 'wall-corner-arena', 'gate-arena',
+      'building-a', 'building-b', 'building-c', 'wood-frame', 'platform-metal',
+      'statue', 'banner', 'column-arena', 'bench', 'steps', 'rail-high', 'obstacle',
+      'pallet', 'shelf', 'freezer', 'gacha', 'crate-return', 'table', 'chair',
+      'tree-high', 'plant', 'rocks', 'grass', 'car',
+      'floor-concrete', 'floor-wood', 'crate', 'barrel', 'fence',
     ];
-    for (const prop of PROPS) {
-      this.load.image(prop, `/assets/props/${prop}.png`);
+    for (const key of CITY) {
+      const folder = ['floor-concrete', 'floor-wood', 'crate', 'barrel', 'fence'].includes(key) ? 'props' : 'city';
+      this.load.image(key, `/assets/${folder}/${key}.png`);
     }
     const model = modelFor(this.gameStore?.currentCharacter?.appearance?.skinId);
     this.load.image('player-character', `/assets/characters/${model.file}.png`);
@@ -58,7 +63,7 @@ class GameScene extends Phaser.Scene {
   create() {
     // Setup camera
     this.camera = this.cameras.main;
-    this.camera.setBackgroundColor('#1a1a2e');
+    this.camera.setBackgroundColor('#7fb6d9');
     this.camera.setZoom(1);
 
     // Create world bounds
@@ -83,70 +88,146 @@ class GameScene extends Phaser.Scene {
     // Listen for store updates
     this.setupStoreListeners();
 
+    (window as any).__scene = this; // debug handle for tooling
     console.log('Game scene created');
   }
 
   createBackground() {
+    // Bright low-poly city: 6x6 blocks, wide roads, sidewalks, props and cars.
+    // Ground is drawn with Graphics (a huge TileSprite allocates a canvas texture
+    // per sprite, which breaks on WebGL), everything above y is a real sprite.
+    const PITCH = 790;
+    const BLOCK = 530;
+    const HALF = 3;
+    const DEPTH = 8000; // sprites sort by world y inside this band
+    const rand = new Phaser.Math.RandomDataGenerator(['serverbro-city-01']);
 
-    // concrete ground across the whole play area
-    const ground = this.add.tileSprite(-4096, -4096, 8192, 8192, 'floor-concrete');
-    ground.setOrigin(0, 0);
+    const ground = this.add.graphics();
     ground.setDepth(-1000);
-    ground.setTint(0x2b3038);
 
-    // main street running east-west through the spawn point
-    const street = this.add.tileSprite(-4096, 960, 8192, 600, 'floor-concrete');
-    street.setOrigin(0, 0);
-    street.setDepth(-990);
-    street.setTint(0x1d2229);
+    // asphalt
+    ground.fillStyle(0x7d848f, 1);
+    ground.fillRect(-4096, -4096, 8192, 8192);
 
-    // sidewalk edges
-    for (const y of [930, 1552]) {
-      const kerb = this.add.tileSprite(-4096, y, 8192, 18, 'floor-concrete');
-      kerb.setOrigin(0, 0).setDepth(-985).setTint(0x3a424d);
-    }
-
-    // building line along the north side of the street
-    const facade = ['wall', 'wall-window', 'wall', 'wall-door', 'wall-window', 'wall-corner'];
-    for (let i = 0; i < 26; i++) {
-      const x = -3300 + i * 256;
-      const key = facade[i % facade.length];
-      const base = this.add.image(x, 900, key);
-      base.setOrigin(0.5, 1).setScale(0.62).setDepth(-500);
-      base.setTint(0x5a636e);
-      // shop interior floor peeking through every window block
-      if (key === 'wall-window' || key === 'wall-door') {
-        const floor = this.add.image(x, 900, 'floor-wood');
-        floor.setOrigin(0.5, 1).setScale(0.44).setDepth(-501).setTint(0x3c4149);
+    // lane markings along the street grid
+    ground.lineStyle(6, 0xf1eee2, 0.9);
+    for (let i = -HALF; i <= HALF; i++) {
+      const line = i * PITCH;
+      for (let t = -HALF * PITCH; t < HALF * PITCH; t += 120) {
+        if (Math.abs(t % PITCH) < 110) continue;
+        ground.lineBetween(line, t, line, t + 62);
+        ground.lineBetween(t, line, t + 62, line);
       }
     }
 
-    // scattered street furniture, deterministic so every visit looks the same
-    const rand = new Phaser.Math.RandomDataGenerator(['crime-city-block']);
-    const props: { key: string; count: number; scale: number; tint: number; depth: number }[] = [
-      { key: 'bench', count: 6, scale: 0.34, tint: 0x8a939c, depth: 5 },
-      { key: 'crate', count: 7, scale: 0.28, tint: 0x8e8578, depth: 5 },
-      { key: 'barrel', count: 5, scale: 0.26, tint: 0x9a8f80, depth: 5 },
-      { key: 'plant', count: 5, scale: 0.30, tint: 0x6f7c6a, depth: 4 },
-      { key: 'fence', count: 4, scale: 0.42, tint: 0x757f89, depth: 4 },
-      { key: 'shopping-cart', count: 3, scale: 0.24, tint: 0x8e969f, depth: 6 },
-      { key: 'column', count: 4, scale: 0.36, tint: 0x77808a, depth: 4 },
+    // crosswalks on every intersection
+    ground.fillStyle(0xeceae0, 0.95);
+    for (let ix = -HALF; ix <= HALF; ix++) {
+      for (let iy = -HALF; iy <= HALF; iy++) {
+        const cx = ix * PITCH;
+        const cy = iy * PITCH;
+        for (let s = -3; s <= 3; s++) {
+          ground.fillRect(cx + s * 26 - 9, cy - 96, 18, 74); // vertical crossing
+          ground.fillRect(cx - 96, cy + s * 26 - 9, 74, 18); // horizontal crossing
+        }
+      }
+    }
+
+    const buildingKeys = ['wall-shop', 'window-shop', 'door-shop', 'wall-corner-shop', 'wall-shop', 'building-a'];
+    const propKeys: { key: string; scale: number }[] = [
+      { key: 'bench', scale: 0.20 },
+      { key: 'crate', scale: 0.16 },
+      { key: 'barrel', scale: 0.16 },
+      { key: 'plant', scale: 0.18 },
+      { key: 'tree-high', scale: 0.26 },
+      { key: 'gacha', scale: 0.16 },
+      { key: 'freezer', scale: 0.18 },
+      { key: 'pallet', scale: 0.18 },
+      { key: 'rocks', scale: 0.16 },
+      { key: 'table', scale: 0.16 },
+      { key: 'chair', scale: 0.14 },
+      { key: 'crate-return', scale: 0.16 },
     ];
-    for (const spec of props) {
-      for (let i = 0; i < spec.count; i++) {
-        const x = rand.between(-2600, 2600);
-        const y = rand.between(1000, 1520);
-        const sprite = this.add.image(x, y, spec.key);
-        sprite.setOrigin(0.5, 1).setScale(spec.scale).setTint(spec.tint).setDepth(spec.depth);
-        sprite.setData('prop', true);
+
+    for (let bx = -HALF; bx < HALF; bx++) {
+      for (let by = -HALF; by < HALF; by++) {
+        const cx = bx * PITCH + PITCH / 2;
+        const cy = by * PITCH + PITCH / 2;
+
+        // sidewalk slab
+        ground.fillStyle(0xb7bec6, 1);
+        ground.fillRect(cx - BLOCK / 2 - 40, cy - BLOCK / 2 - 40, BLOCK + 80, BLOCK + 80);
+
+        const isPark = rand.frac() < 0.16;
+
+        // lot surface
+        ground.fillStyle(isPark ? 0x9dd08a : 0xd2ccc0, 1);
+        ground.fillRect(cx - BLOCK / 2, cy - BLOCK / 2, BLOCK, BLOCK);
+
+        if (isPark) {
+          for (let i = 0; i < 4; i++) {
+            const treeX = cx - BLOCK / 2 + 90 + rand.between(0, BLOCK - 180);
+            const treeY = cy - BLOCK / 2 + 110 + rand.between(0, BLOCK - 210);
+            this.add
+              .image(treeX, treeY, 'tree-high')
+              .setOrigin(0.5, 1)
+              .setScale(0.30 + rand.frac() * 0.12)
+              .setDepth(DEPTH + treeY);
+          }
+          continue;
+        }
+
+        // buildings inside the lot
+        const count = rand.between(2, 4);
+        for (let i = 0; i < count; i++) {
+          const key = buildingKeys[rand.between(0, buildingKeys.length - 1)];
+          const bw = rand.between(190, 330);
+          const x = cx - BLOCK / 2 + rand.between(80, BLOCK - 80);
+          const y = cy - BLOCK / 2 + rand.between(140, BLOCK - 30);
+          this.add
+            .image(x, y, key)
+            .setOrigin(0.5, 1)
+            .setScale(bw / 512)
+            .setDepth(DEPTH + y);
+        }
+
+        // a tree on the sidewalk now and then
+        if (rand.frac() < 0.55) {
+          const tx = cx - BLOCK / 2 - 10 + rand.between(0, BLOCK + 20);
+          const ty = cy + (rand.frac() < 0.5 ? -1 : 1) * (BLOCK / 2 + 26);
+          this.add.image(tx, ty, 'tree-high').setOrigin(0.5, 1).setScale(0.22).setDepth(DEPTH + ty);
+        }
+
+        // street furniture around the block
+        const propCount = rand.between(2, 5);
+        for (let i = 0; i < propCount; i++) {
+          const prop = propKeys[rand.between(0, propKeys.length - 1)];
+          const onEdge = rand.frac() < 0.6;
+          const x = onEdge
+            ? cx + (rand.frac() < 0.5 ? -1 : 1) * (BLOCK / 2 - 24)
+            : cx - BLOCK / 2 + rand.between(40, BLOCK - 40);
+          const y = onEdge
+            ? cy - BLOCK / 2 + rand.between(40, BLOCK - 40)
+            : cy + (rand.frac() < 0.5 ? -1 : 1) * (BLOCK / 2 - 12);
+          this.add
+            .image(x, y, prop.key)
+            .setOrigin(0.5, 1)
+            .setScale(prop.scale)
+            .setDepth(DEPTH + y);
+        }
       }
     }
 
-    // darker vignette-ish corners to keep the night mood
-    const shade = this.add.graphics();
-    shade.fillStyle(0x05070a, 0.35);
-    shade.fillRect(-4096, -4096, 8192, 700);
-    shade.setDepth(-900);
+    // parked cars along the roads
+    for (let i = 0; i < 16; i++) {
+      const alongX = rand.frac() < 0.5;
+      const lane = rand.between(-HALF, HALF - 1) * PITCH + PITCH / 2;
+      const offset = rand.between(-HALF * PITCH, HALF * PITCH);
+      const x = alongX ? offset : lane + 190;
+      const y = alongX ? lane + 190 : offset;
+      const car = this.add.image(x, y, 'car').setOrigin(0.5, 1).setScale(0.22).setDepth(DEPTH + y);
+      if (!alongX) car.setRotation(Math.PI / 2);
+    }
   }
 
   createPlayer() {
@@ -154,7 +235,7 @@ class GameScene extends Phaser.Scene {
     if (!player) return;
 
     this.playerContainer = this.add.container(player.position.x, player.position.y);
-    this.playerContainer.setDepth(10);
+    this.playerContainer.setDepth(8000 + player.position.y);
 
     // Player sprite
     const key = this.textures.exists('player-character') ? 'player-character' : 'player';
@@ -233,6 +314,9 @@ class GameScene extends Phaser.Scene {
 
     // Handle movement input
     this.handleMovement();
+
+    // keep the player sorted against buildings and props
+    this.playerContainer.setDepth(8000 + this.playerContainer.y);
 
     // Update camera
     this.updateCamera();
@@ -366,7 +450,7 @@ class GameScene extends Phaser.Scene {
       let container = this.otherPlayers.get(id);
       if (!container) {
         container = this.add.container(p.position.x, p.position.y);
-        container.setDepth(10);
+        container.setDepth(8000 + p.position.y);
 
         const sprite = this.add.sprite(0, 0, 'player');
         sprite.setScale(0.5);
@@ -387,6 +471,7 @@ class GameScene extends Phaser.Scene {
       // Interpolate position
       container.x = Phaser.Math.Linear(container.x, p.position.x, 0.2);
       container.y = Phaser.Math.Linear(container.y, p.position.y, 0.2);
+      container.setDepth(8000 + container.y);
       container.rotation = p.aimDirection ? Math.atan2(p.aimDirection.y, p.aimDirection.x) : 0;
     });
 
@@ -406,7 +491,7 @@ class GameScene extends Phaser.Scene {
       let container = this.vehicles.get(id);
       if (!container) {
         container = this.add.container(v.position.x, v.position.y);
-        container.setDepth(5);
+        container.setDepth(8000 + v.position.y);
 
         const sprite = this.add.sprite(0, 0, 'vehicle');
         sprite.setScale(0.5);
@@ -417,6 +502,7 @@ class GameScene extends Phaser.Scene {
 
       container.x = Phaser.Math.Linear(container.x, v.position.x, 0.15);
       container.y = Phaser.Math.Linear(container.y, v.position.y, 0.15);
+      container.setDepth(8000 + container.y);
       container.rotation = v.rotation;
     });
 
