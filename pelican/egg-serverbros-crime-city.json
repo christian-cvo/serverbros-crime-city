@@ -3,208 +3,184 @@
   "description": "A GTA 2 inspired multiplayer open-world action sandbox game. One city. No rules.",
   "author": "christian-cvo",
   "version": "0.1.0",
-  "dockerImage": "ghcr.io/christian-cvo/serverbros-crime-city:latest",
-  "startupCommand": "node apps/server/dist/index.js",
-  "stopCommand": "shutdown",
-  "installCommand": "",
-  "updateCommand": "",
-  "backupCommand": "",
-  "restoreCommand": "",
-  "environmentVariables": [
-    {
-      "name": "SERVER_NAME",
+  "image": "ghcr.io/christian-cvo/serverbros-crime-city:latest",
+  "startup": "node apps/server/dist/index.js",
+  "stop": "shutdown",
+  "install": "",
+  "update": "",
+  "backup": "",
+  "restore": "",
+  "environment": {
+    "SERVER_NAME": {
       "description": "Server display name",
-      "defaultValue": "Serverbro's: Crime City",
+      "default": "Serverbro's: Crime City",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "SERVER_HOST",
+    "SERVER_HOST": {
       "description": "Host to bind to",
-      "defaultValue": "0.0.0.0",
+      "default": "0.0.0.0",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "SERVER_PORT",
+    "SERVER_PORT": {
       "description": "Port assigned by Pelican",
-      "defaultValue": "{{SERVER_PORT}}",
+      "default": "{{SERVER_PORT}}",
       "required": true,
-      "userViewable": true,
-      "userEditable": false
+      "user_viewable": true,
+      "user_editable": false
     },
-    {
-      "name": "PUBLIC_URL",
-      "description": "Public URL for the game (must match reverse proxy)",
-      "defaultValue": "https://scc.serverbro.de",
+    "PUBLIC_URL": {
+      "description": "Public URL for the game",
+      "default": "http://{{SERVER_IP}}:{{SERVER_PORT}}",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "PUBLIC_HOST",
+    "PUBLIC_HOST": {
       "description": "Public hostname",
-      "defaultValue": "scc.serverbro.de",
+      "default": "{{SERVER_IP}}",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "ALLOWED_ORIGINS",
+    "ALLOWED_ORIGINS": {
       "description": "Comma-separated allowed CORS origins",
-      "defaultValue": "https://scc.serverbro.de",
+      "default": "http://{{SERVER_IP}}:{{SERVER_PORT}}",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "TRUST_PROXY",
-      "description": "Trust reverse proxy headers (enable for production)",
-      "defaultValue": "false",
+    "TRUST_PROXY": {
+      "description": "Trust reverse proxy headers",
+      "default": "false",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "MAX_PLAYERS",
+    "MAX_PLAYERS": {
       "description": "Maximum concurrent players",
-      "defaultValue": "32",
+      "default": "32",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "MAX_NPCS",
+    "MAX_NPCS": {
       "description": "Maximum active NPCs",
-      "defaultValue": "100",
+      "default": "100",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "MAX_VEHICLES",
+    "MAX_VEHICLES": {
       "description": "Maximum active vehicles",
-      "defaultValue": "100",
+      "default": "100",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "TICK_RATE",
+    "TICK_RATE": {
       "description": "Server simulation tick rate (Hz)",
-      "defaultValue": "30",
+      "default": "30",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "PATCH_RATE",
+    "PATCH_RATE": {
       "description": "Network update rate (Hz)",
-      "defaultValue": "20",
+      "default": "20",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "MAP_NAME",
+    "MAP_NAME": {
       "description": "Map to load",
-      "defaultValue": "crime_city",
+      "default": "crime_city",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "PVP_ENABLED",
+    "PVP_ENABLED": {
       "description": "Enable player vs player combat",
-      "defaultValue": "true",
+      "default": "true",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "REGISTRATION_ENABLED",
+    "REGISTRATION_ENABLED": {
       "description": "Allow public registration",
-      "defaultValue": "true",
+      "default": "true",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "SAVE_INTERVAL",
+    "SAVE_INTERVAL": {
       "description": "Auto-save interval in seconds",
-      "defaultValue": "300",
+      "default": "300",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "SERVER_PASSWORD",
+    "SERVER_PASSWORD": {
       "description": "Server password (empty for none)",
-      "defaultValue": "",
+      "default": "",
       "required": false,
-      "userViewable": true,
-      "userEditable": true,
+      "user_viewable": true,
+      "user_editable": true,
       "masked": true
     },
-    {
-      "name": "SERVER_LANGUAGE",
+    "SERVER_LANGUAGE": {
       "description": "Server language",
-      "defaultValue": "de",
+      "default": "de",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "GAME_VERSION",
+    "GAME_VERSION": {
       "description": "Game version to run",
-      "defaultValue": "latest",
+      "default": "latest",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "AUTO_UPDATE",
+    "AUTO_UPDATE": {
       "description": "Automatically update on restart",
-      "defaultValue": "false",
+      "default": "false",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "DAY_NIGHT_CYCLE",
+    "DAY_NIGHT_CYCLE": {
       "description": "Enable day/night cycle",
-      "defaultValue": "true",
+      "default": "true",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "WEATHER_ENABLED",
+    "WEATHER_ENABLED": {
       "description": "Enable dynamic weather",
-      "defaultValue": "true",
+      "default": "true",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "LOG_LEVEL",
+    "LOG_LEVEL": {
       "description": "Logging level",
-      "defaultValue": "info",
+      "default": "info",
       "required": true,
-      "userViewable": true,
-      "userEditable": true
+      "user_viewable": true,
+      "user_editable": true
     },
-    {
-      "name": "DATABASE_PATH",
+    "DATABASE_PATH": {
       "description": "SQLite database path",
-      "defaultValue": "./data/game.db",
+      "default": "./data/game.db",
       "required": true,
-      "userViewable": true,
-      "userEditable": false
+      "user_viewable": true,
+      "user_editable": false
     }
-  ],
+  },
   "ports": [
     {
       "name": "Game Server",
@@ -216,7 +192,7 @@
   "volumes": [
     {
       "name": "Data",
-      "mountPath": "/app/data",
+      "mount_path": "/app/data",
       "required": true
     }
   ],
@@ -229,7 +205,7 @@
     "interval": "30s",
     "timeout": "10s",
     "retries": 3,
-    "startPeriod": "10s"
+    "start_period": "10s"
   },
   "labels": {
     "org.opencontainers.image.title": "Serverbro's: Crime City",
@@ -240,28 +216,15 @@
     "org.opencontainers.image.vendor": "Serverbro",
     "org.opencontainers.image.licenses": "UNLICENSED"
   },
-  "scripts": {
-    "preInstall": "",
-    "postInstall": "",
-    "preStart": "",
-    "postStart": "",
-    "preStop": "",
-    "postStop": "",
-    "preUpdate": "",
-    "postUpdate": "",
-    "preBackup": "",
-    "postBackup": "",
-    "preRestore": "",
-    "postRestore": ""
-  },
+  "scripts": {},
   "rules": {
-    "allowPortAllocation": true,
-    "allowMemoryAllocation": true,
-    "allowCpuAllocation": true,
-    "allowDiskAllocation": true,
-    "allowEnvironmentVariables": true,
-    "allowStartupCommandModification": false,
-    "allowInstallCommandModification": false,
-    "allowUpdateCommandModification": false
+    "allow_port_allocation": true,
+    "allow_memory_allocation": true,
+    "allow_cpu_allocation": true,
+    "allow_disk_allocation": true,
+    "allow_environment_variables": true,
+    "allow_startup_command_modification": false,
+    "allow_install_command_modification": false,
+    "allow_update_command_modification": false
   }
 }
