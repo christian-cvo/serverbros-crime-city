@@ -11,7 +11,7 @@ import {
   connectToServer,
   getLobbyRoom,
 } from '../network/colyseusClient';
-import { AuthScreen, FieldIcon, EyeIcon, CharacterPortrait, SKIN_TONES, HAIR_STYLES, CLOTHING_SETS } from './AuthShell';
+import { AuthScreen, FieldIcon, EyeIcon, CharacterPortrait, CHARACTER_MODELS, DEFAULT_MODEL } from './AuthShell';
 
 type View = 'main' | 'login' | 'register' | 'characterSelect' | 'characterCreate';
 
@@ -22,9 +22,7 @@ export function MainMenu() {
   const [registerForm, setRegisterForm] = useState({ username: '', password: '', email: '', confirmPassword: '' });
   const [createForm, setCreateForm] = useState({
     name: '',
-    skinId: SKIN_TONES[1].id,
-    hairId: HAIR_STYLES[0].id,
-    clothingId: CLOTHING_SETS[0].id,
+    modelId: DEFAULT_MODEL.id,
   });
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
@@ -98,11 +96,7 @@ export function MainMenu() {
       return;
     }
     if (!(await ensureConnected())) return;
-    sendCharacterCreate(createForm.name.trim(), {
-      skinId: createForm.skinId,
-      hairId: createForm.hairId,
-      clothingId: createForm.clothingId,
-    });
+    sendCharacterCreate(createForm.name.trim(), { skinId: createForm.modelId });
     setView('characterSelect');
   };
 
@@ -114,12 +108,7 @@ export function MainMenu() {
 
   const randomizeAppearance = () => {
     const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
-    setCreateForm(prev => ({
-      ...prev,
-      skinId: pick(SKIN_TONES).id,
-      hairId: pick(HAIR_STYLES).id,
-      clothingId: pick(CLOTHING_SETS).id,
-    }));
+    setCreateForm(prev => ({ ...prev, modelId: pick(CHARACTER_MODELS).id }));
   };
 
   const handleDeleteCharacter = (characterId: string) => {
@@ -405,7 +394,7 @@ export function MainMenu() {
         <div className="cc-create">
           <div className="cc-create-preview">
             <div className="cc-create-frame">
-              <CharacterPortrait seed={0} appearance={createForm} />
+              <CharacterPortrait seed={0} appearance={{ skinId: createForm.modelId }} />
               <div className="cc-char-scanline" />
             </div>
             <div className="cc-create-nameplate">{createForm.name.trim() || 'UNBENANNT'}</div>
@@ -427,50 +416,18 @@ export function MainMenu() {
             </div>
 
             <div className="cc-optgroup">
-              <div className="cc-optlabel">Hautfarbe</div>
-              <div className="cc-swatches">
-                {SKIN_TONES.map(skin => (
+              <div className="cc-optlabel">Charakter-Modell</div>
+              <div className="cc-modelgrid">
+                {CHARACTER_MODELS.map(model => (
                   <button
                     type="button"
-                    key={skin.id}
-                    className={`cc-swatch ${createForm.skinId === skin.id ? 'active' : ''}`}
-                    onClick={() => setCreateForm(prev => ({ ...prev, skinId: skin.id }))}
+                    key={model.id}
+                    className={`cc-model ${createForm.modelId === model.id ? 'active' : ''}`}
+                    onClick={() => setCreateForm(prev => ({ ...prev, modelId: model.id }))}
+                    title={model.label}
                   >
-                    <span className="cc-swatch-dot" style={{ background: skin.color }} />
-                    {skin.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="cc-optgroup">
-              <div className="cc-optlabel">Haare</div>
-              <div className="cc-swatches">
-                {HAIR_STYLES.map(hair => (
-                  <button
-                    type="button"
-                    key={hair.id}
-                    className={`cc-swatch ${createForm.hairId === hair.id ? 'active' : ''}`}
-                    onClick={() => setCreateForm(prev => ({ ...prev, hairId: hair.id }))}
-                  >
-                    {hair.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="cc-optgroup">
-              <div className="cc-optlabel">Outfit</div>
-              <div className="cc-swatches">
-                {CLOTHING_SETS.map(cloth => (
-                  <button
-                    type="button"
-                    key={cloth.id}
-                    className={`cc-swatch ${createForm.clothingId === cloth.id ? 'active' : ''}`}
-                    onClick={() => setCreateForm(prev => ({ ...prev, clothingId: cloth.id }))}
-                  >
-                    <span className="cc-swatch-dot" style={{ background: cloth.color }} />
-                    {cloth.label}
+                    <img src={`/assets/characters/${model.file}.png`} alt={model.label} draggable={false} />
+                    <span className="cc-model-label">{model.label}</span>
                   </button>
                 ))}
               </div>

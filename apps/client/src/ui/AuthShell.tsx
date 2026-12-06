@@ -261,101 +261,44 @@ export interface CharacterAppearance {
   clothingId?: string;
 }
 
-export const SKIN_TONES: { id: string; label: string; color: string }[] = [
-  { id: 'skin_light', label: 'Hell', color: '#e7c8a6' },
-  { id: 'skin_tan', label: 'Gebräunt', color: '#d5a877' },
-  { id: 'skin_brown', label: 'Braun', color: '#a9754c' },
-  { id: 'skin_dark', label: 'Dunkel', color: '#7a4f33' },
+/** Playable characters rendered from the Kenney Mini character models. */
+export const CHARACTER_MODELS: { id: string; label: string; file: string }[] = [
+  { id: 'char_male_a', label: 'Rocco', file: 'character-male-a' },
+  { id: 'char_male_b', label: 'Dez', file: 'character-male-b' },
+  { id: 'char_male_c', label: 'Milo', file: 'character-male-c' },
+  { id: 'char_male_d', label: 'Tank', file: 'character-male-d' },
+  { id: 'char_male_e', label: 'Vince', file: 'character-male-e' },
+  { id: 'char_male_f', label: 'Sal', file: 'character-male-f' },
+  { id: 'char_male_g', label: 'Nico', file: 'character-male-g' },
+  { id: 'char_female_a', label: 'Vera', file: 'character-female-a' },
+  { id: 'char_female_b', label: 'Roxy', file: 'character-female-b' },
+  { id: 'char_female_c', label: 'Lena', file: 'character-female-c' },
+  { id: 'char_female_d', label: 'Zoe', file: 'character-female-d' },
+  { id: 'char_female_e', label: 'Mia', file: 'character-female-e' },
+  { id: 'char_female_f', label: 'Nova', file: 'character-female-f' },
 ];
 
-export const HAIR_STYLES: { id: string; label: string }[] = [
-  { id: 'hair_short', label: 'Kurz' },
-  { id: 'hair_buzz', label: 'Buzz' },
-  { id: 'hair_long', label: 'Lang' },
-  { id: 'hair_cap', label: 'Cap' },
-  { id: 'hair_bald', label: 'Glatze' },
-];
+export const DEFAULT_MODEL = CHARACTER_MODELS[0];
 
-export const CLOTHING_SETS: { id: string; label: string; color: string; collar: string }[] = [
-  { id: 'cloth_jacket', label: 'Lederjacke', color: '#39414e', collar: '#232a33' },
-  { id: 'cloth_hoodie', label: 'Hoodie', color: '#3d2f45', collar: '#2a2030' },
-  { id: 'cloth_suit', label: 'Anzug', color: '#20252c', collar: '#0f1318' },
-  { id: 'cloth_tank', label: 'Tank Top', color: '#4b463a', collar: '#2a2620' },
-];
-
-function skinColor(id?: string): string {
-  return SKIN_TONES.find(s => s.id === id)?.color ?? SKIN_TONES[1].color;
+export function modelFor(skinId?: string): { id: string; label: string; file: string } {
+  return CHARACTER_MODELS.find(m => m.id === skinId) ?? DEFAULT_MODEL;
 }
 
-function clothingSet(id?: string) {
-  return CLOTHING_SETS.find(c => c.id === id) ?? CLOTHING_SETS[0];
+export function characterImage(skinId?: string): string {
+  return `/assets/characters/${modelFor(skinId).file}.png`;
 }
 
-/** Mugshot-style portrait driven by the character appearance. */
+/** Portrait rendered from the Kenney Mini asset library. */
 export function CharacterPortrait({ seed, appearance }: { seed: number; appearance?: CharacterAppearance }) {
-  const gradId = `cp-grad-${seed}`;
-  const skin = skinColor(appearance?.skinId);
-  const cloth = clothingSet(appearance?.clothingId);
-  const hairId = appearance?.hairId ?? HAIR_STYLES[0].id;
-
-  const hair = (() => {
-    switch (hairId) {
-      case 'hair_buzz':
-        return <path d="M52 74 a28 28 0 0 1 56 0 q-28 -12 -56 0 Z" fill="#1a1410" opacity="0.95" />;
-      case 'hair_long':
-        return (
-          <g fill="#2b1f17">
-            <path d="M50 78 a30 30 0 0 1 60 0 q-30 -16 -60 0 Z" />
-            <path d="M50 74 q-4 44 2 58 q2 8 9 6 q7 -2 4 -10 q-5 -24 -3 -54 Z" />
-            <path d="M110 74 q4 44 -2 58 q-2 8 -9 6 q-7 -2 -4 -10 q5 -24 3 -54 Z" />
-          </g>
-        );
-      case 'hair_cap':
-        return (
-          <g>
-            <path d="M51 78 a29 29 0 0 1 58 0 q-29 -14 -58 0 Z" fill="#7d2b2f" />
-            <path d="M96 74 q22 -4 26 4 q-18 4 -26 0 Z" fill="#5f1f23" />
-          </g>
-        );
-      case 'hair_bald':
-        return null;
-      default:
-        return <path d="M51 78 a29 29 0 0 1 58 0 q-29 -18 -58 0 Z" fill="#241a14" />;
-    }
-  })();
-
+  const model = modelFor(appearance?.skinId);
   return (
-    <svg className="cc-portrait-svg" viewBox="0 0 160 210" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0.25" y2="1">
-          <stop offset="0%" stopColor="#1b2532" />
-          <stop offset="65%" stopColor="#0c1218" />
-          <stop offset="100%" stopColor="#06090d" />
-        </linearGradient>
-      </defs>
-      <rect width="160" height="210" fill={`url(#${gradId})`} />
-      <circle cx="80" cy="46" r="64" fill="#ffffff" opacity="0.045" />
-
-      <g stroke="#ffffff" strokeOpacity="0.055" strokeWidth="1">
-        <line x1="0" y1="34" x2="160" y2="34" />
-        <line x1="0" y1="94" x2="160" y2="94" />
-        <line x1="0" y1="154" x2="160" y2="154" />
-      </g>
-
-      {/* shoulders / torso */}
-      <path d="M18 210 q10 -84 62 -84 q52 0 62 84 Z" fill={cloth.color} />
-      <path d="M62 130 L80 158 L98 130 L98 146 L80 174 L62 146 Z" fill={cloth.collar} />
-
-      {/* neck */}
-      <rect x="70" y="104" width="20" height="20" fill={skin} opacity="0.85" />
-
-      {/* head */}
-      <circle cx="80" cy="86" r="29" fill={skin} />
-      {hair}
-
-      {/* rim light on the head */}
-      <path d="M54 84 a28 28 0 0 1 20 -24" fill="none" stroke="#ffffff" strokeOpacity="0.16" strokeWidth="2" />
-    </svg>
+    <img
+      className="cc-portrait-img"
+      src={`/assets/characters/${model.file}.png`}
+      alt=""
+      draggable={false}
+      data-seed={seed}
+    />
   );
 }
 
