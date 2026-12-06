@@ -261,43 +261,52 @@ export interface CharacterAppearance {
   clothingId?: string;
 }
 
-/** Playable characters rendered from the Kenney Mini character models. */
-export const CHARACTER_MODELS: { id: string; label: string; file: string }[] = [
-  { id: 'char_male_a', label: 'Rocco', file: 'character-male-a' },
-  { id: 'char_male_b', label: 'Dez', file: 'character-male-b' },
-  { id: 'char_male_c', label: 'Milo', file: 'character-male-c' },
-  { id: 'char_male_d', label: 'Tank', file: 'character-male-d' },
-  { id: 'char_male_e', label: 'Vince', file: 'character-male-e' },
-  { id: 'char_male_f', label: 'Sal', file: 'character-male-f' },
-  { id: 'char_male_g', label: 'Nico', file: 'character-male-g' },
-  { id: 'char_female_a', label: 'Vera', file: 'character-female-a' },
-  { id: 'char_female_b', label: 'Roxy', file: 'character-female-b' },
-  { id: 'char_female_c', label: 'Lena', file: 'character-female-c' },
-  { id: 'char_female_d', label: 'Zoe', file: 'character-female-d' },
-  { id: 'char_female_e', label: 'Mia', file: 'character-female-e' },
-  { id: 'char_female_f', label: 'Nova', file: 'character-female-f' },
+export interface CharacterModel {
+  id: string;
+  label: string;
+  /** frame index in the packed 16x16 tilesheet (27 columns) */
+  frame: number;
+  /** css filter used for the menu portrait */
+  filter: string;
+  /** multiply tint used for the in-game sprite */
+  tint: number;
+}
+
+/** Playable characters taken from the Kenney RPG Urban Pack tilesheet. */
+export const CHARACTER_MODELS: CharacterModel[] = [
+  { id: 'urban_green', label: 'Rocco', frame: 24, filter: 'none', tint: 0xffffff },
+  { id: 'urban_red', label: 'Vera', frame: 132, filter: 'none', tint: 0xffffff },
+  { id: 'urban_blue', label: 'Milo', frame: 51, filter: 'hue-rotate(190deg) saturate(1.15)', tint: 0x9fd2ff },
+  { id: 'urban_gold', label: 'Dez', frame: 78, filter: 'hue-rotate(-25deg) saturate(1.35)', tint: 0xffcf8f },
+  { id: 'urban_violet', label: 'Roxy', frame: 105, filter: 'hue-rotate(260deg) saturate(1.2)', tint: 0xd6a6ff },
+  { id: 'urban_mint', label: 'Nova', frame: 132, filter: 'hue-rotate(120deg) saturate(1.1)', tint: 0xa6ffd8 },
+  { id: 'urban_ash', label: 'Tank', frame: 24, filter: 'grayscale(0.55) contrast(1.15)', tint: 0xb4b4b4 },
+  { id: 'urban_cyan', label: 'Sal', frame: 107, filter: 'hue-rotate(150deg) saturate(1.25)', tint: 0x8fe9ff },
 ];
 
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];
 
-export function modelFor(skinId?: string): { id: string; label: string; file: string } {
+export function modelFor(skinId?: string): CharacterModel {
   return CHARACTER_MODELS.find(m => m.id === skinId) ?? DEFAULT_MODEL;
 }
 
-export function characterImage(skinId?: string): string {
-  return `/assets/characters/${modelFor(skinId).file}.png`;
+export function modelFrame(skinId?: string): number {
+  return modelFor(skinId).frame;
 }
 
-/** Portrait rendered from the Kenney Mini asset library. */
+/** Portrait cut from the packed tilesheet with pure CSS background maths. */
 export function CharacterPortrait({ seed, appearance }: { seed: number; appearance?: CharacterAppearance }) {
   const model = modelFor(appearance?.skinId);
+  const col = model.frame % 27;
+  const row = Math.floor(model.frame / 27);
   return (
-    <img
+    <div
       className="cc-portrait-img"
-      src={`/assets/characters/${model.file}.png`}
-      alt=""
-      draggable={false}
       data-seed={seed}
+      style={{
+        backgroundPosition: `${(col / 26) * 100}% ${(row / 17) * 100}%`,
+        filter: model.filter === 'none' ? undefined : model.filter,
+      }}
     />
   );
 }

@@ -426,7 +426,9 @@ export function MainMenu() {
                     onClick={() => setCreateForm(prev => ({ ...prev, modelId: model.id }))}
                     title={model.label}
                   >
-                    <img src={`/assets/characters/${model.file}.png`} alt={model.label} draggable={false} />
+                    <span className="cc-model-thumb">
+                      <CharacterPortrait seed={0} appearance={{ skinId: model.id }} />
+                    </span>
                     <span className="cc-model-label">{model.label}</span>
                   </button>
                 ))}
