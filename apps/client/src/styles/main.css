@@ -262,7 +262,7 @@ body {
 
 .hud-bottom-left {
   position: absolute;
-  bottom: 1rem;
+  bottom: 3.4rem; /* leave room for the chat toggle in the corner */
   left: 1rem;
   display: flex;
   flex-direction: column;

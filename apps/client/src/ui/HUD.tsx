@@ -3,7 +3,7 @@
 import { useGameStore } from '../stores/gameStore';
 
 export function HUD() {
-  const { currentCharacter } = useGameStore();
+  const { currentCharacter, weaponName, ammo, magSize, reloading } = useGameStore();
   const player = currentCharacter;
 
   if (!player) return null;
@@ -67,11 +67,11 @@ export function HUD() {
         <div className="hud-panel compact">
           <div className="hud-row">
             <span className="hud-label">WEAPON</span>
-            <span className="hud-value">Fists</span>
+            <span className="hud-value">{weaponName}</span>
           </div>
           <div className="hud-row">
             <span className="hud-label">AMMO</span>
-            <span className="hud-value">∞</span>
+            <span className={`hud-value${reloading ? ' danger' : ''}`}>{reloading ? 'NACH…' : `${ammo} / ${magSize}`}</span>
           </div>
         </div>
         {player.isInVehicle && (

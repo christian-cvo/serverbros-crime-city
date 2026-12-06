@@ -54,6 +54,15 @@ interface GameState {
   timeOfDay: number;
   weather: string;
 
+  // Combat (client side for now)
+  weaponName: string;
+  ammo: number;
+  magSize: number;
+  reloading: boolean;
+  setWeapon: (name: string, magSize: number) => void;
+  setAmmo: (ammo: number) => void;
+  setReloading: (reloading: boolean) => void;
+
   // UI
   chatMessages: Array<{ channel: string; sender: string; message: string; timestamp: number }>;
   notifications: Array<{ id: string; level: string; title: string; message: string }>;
@@ -101,10 +110,18 @@ const initialState = {
   weather: 'clear',
   chatMessages: [],
   notifications: [],
+  weaponName: 'Pistole',
+  ammo: 12,
+  magSize: 12,
+  reloading: false,
 };
 
 export const useGameStore = create<GameState>()((set) => ({
   ...initialState,
+
+  setWeapon: (name, magSize) => set({ weaponName: name, magSize, ammo: magSize }),
+  setAmmo: (ammo) => set({ ammo }),
+  setReloading: (reloading) => set({ reloading }),
 
   setConnected: (connected) => set({ isConnected: connected }),
   setAuthenticated: (authenticated) => set({ isAuthenticated: authenticated }),

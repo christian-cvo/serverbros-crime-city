@@ -14,6 +14,10 @@ class GameScene extends Phaser.Scene {
   private gameStore: any;
   private playerSprite: Phaser.GameObjects.Sprite | null = null;
   private playerSheet: 'hero_a' | 'hero_b' = 'hero_a';
+  private facing: 'down' | 'left' | 'right' | 'up' = 'down';
+  private aimAngle = 0;
+  private lastShot = 0;
+  private reloading = false;
   private playerContainer: Phaser.GameObjects.Container | null = null;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private wasd: Record<string, Phaser.Input.Keyboard.Key> = {};
@@ -77,6 +81,10 @@ class GameScene extends Phaser.Scene {
 
     // Setup minimap
     this.setupMinimap();
+
+    // Aim reticle and hidden OS cursor
+    this.createCrosshair();
+    this.gameStore.setWeapon('Pistole', 12);
 
     // Listen for store updates
     this.setupStoreListeners();
@@ -248,6 +256,103 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  private static readonly FACING_ROW: Record<'down' | 'left' | 'right' | 'up', number> = {
+    down: 0,
+    left: 1,
+    right: 2,
+    up: 3,
+  };
+
+  createCrosshair() {
+    // A DOM cursor ignores camera zoom and cannot drift out of the viewport.
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">' +
+      '<circle cx="16" cy="16" r="9" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.95"/>' +
+      '<path d="M16 2v7M16 23v7M2 16h7M23 16h7" stroke="#ffffff" stroke-width="2" opacity="0.95"/>' +
+      '<circle cx="16" cy="16" r="2" fill="#ff3b30"/>' +
+      '</svg>';
+
+    let cursor = 'crosshair';
+    try {
+      cursor = `url("data:image/svg+xml;base64,${window.btoa(svg)}") 16 16, crosshair`;
+    } catch {
+      cursor = 'crosshair';
+    }
+
+    this.input.setDefaultCursor(cursor);
+    this.game.canvas.style.cursor = cursor;
+  }
+
+  updateAim() {
+    const pointer = this.input.activePointer;
+    if (!this.playerContainer) return;
+
+    const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const originX = this.playerContainer.x;
+    const originY = this.playerContainer.y - 10;
+    const angle = Math.atan2(world.y - originY, world.x - originX);
+    this.aimAngle = angle;
+
+    const deg = Phaser.Math.RadToDeg(angle);
+    if (deg > 45 && deg <= 135) this.facing = 'down';
+    else if (deg > 135 || deg <= -135) this.facing = 'left';
+    else if (deg > -135 && deg <= -45) this.facing = 'up';
+    else this.facing = 'right';
+
+    if (this.gameStore.currentCharacter) {
+      this.gameStore.currentCharacter.aimDirection = { x: Math.cos(angle), y: Math.sin(angle) };
+    }
+  }
+
+  tryShoot() {
+    if (this.reloading || !this.playerContainer) return;
+    if (this.time.now - this.lastShot < 115) return;
+    this.lastShot = this.time.now;
+
+    const ammo = useGameStore.getState().ammo;
+    if (ammo <= 0) {
+      this.startReload();
+      return;
+    }
+    this.gameStore.setAmmo(ammo - 1);
+    this.spawnShot();
+  }
+
+  startReload() {
+    if (this.reloading) return;
+    this.reloading = true;
+    this.gameStore.setReloading(true);
+    this.time.delayedCall(1100, () => {
+      this.reloading = false;
+      this.gameStore.setReloading(false);
+      this.gameStore.setAmmo(useGameStore.getState().magSize);
+    });
+  }
+
+  spawnShot() {
+    const px = this.playerContainer!.x;
+    const py = this.playerContainer!.y - 10;
+    const mx = px + Math.cos(this.aimAngle) * 22;
+    const my = py + Math.sin(this.aimAngle) * 22;
+    const target = this.cameras.main.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y);
+    const dist = Phaser.Math.Distance.Between(mx, my, target.x, target.y);
+    const depth = 9000 + py;
+
+    const tracer = this.add
+      .rectangle(mx + (target.x - mx) / 2, my + (target.y - my) / 2, Math.max(dist, 16), 2, 0xfff3bf, 0.9)
+      .setRotation(this.aimAngle)
+      .setDepth(depth);
+    this.tweens.add({ targets: tracer, alpha: 0, duration: 90, onComplete: () => tracer.destroy() });
+
+    const flash = this.add.circle(mx, my, 6, 0xffe9a3, 0.95).setDepth(depth + 1);
+    this.tweens.add({ targets: flash, alpha: 0, scale: 1.9, duration: 110, onComplete: () => flash.destroy() });
+
+    const spark = this.add.circle(target.x, target.y, 3.5, 0xffffff, 0.9).setDepth(depth + 2);
+    this.tweens.add({ targets: spark, alpha: 0, scale: 2.4, duration: 150, onComplete: () => spark.destroy() });
+
+    this.cameras.main.shake(60, 0.002);
+  }
+
   createPlayer() {
     const player = this.gameStore.currentCharacter;
     if (!player) return;
@@ -329,6 +434,11 @@ class GameScene extends Phaser.Scene {
     const player = this.gameStore.currentCharacter;
     if (!player) return;
 
+    // Aim at the cursor, then move
+    this.updateAim();
+    if (this.input.activePointer.isDown) this.tryShoot();
+    if (Phaser.Input.Keyboard.JustDown(this.wasd.R)) this.startReload();
+
     // Handle movement input
     this.handleMovement();
 
@@ -372,15 +482,14 @@ class GameScene extends Phaser.Scene {
 
     body.setVelocity(vx * speed, vy * speed);
 
-    // Pixel characters face one of four directions instead of rotating
+    // The body always faces the cursor; the walk cycle plays while moving
     if (vx !== 0 || vy !== 0) {
       this.playerContainer!.rotation = 0;
       this.playerSprite!.rotation = 0;
-      const dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up';
-      this.playerSprite!.play(`${this.playerSheet}-walk-${dir}`, true);
-      this.gameStore.currentCharacter.aimDirection = { x: vx, y: vy };
+      this.playerSprite!.play(`${this.playerSheet}-walk-${this.facing}`, true);
     } else {
       this.playerSprite!.stop();
+      this.playerSprite!.setFrame(GameScene.FACING_ROW[this.facing] * 4);
     }
     // Send input to server (throttled)
     this.sendInput(vx, vy);
