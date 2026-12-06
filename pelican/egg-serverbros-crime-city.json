@@ -1,253 +1,276 @@
 {
+  "_comment": "Pelican Egg for Serverbro's: Crime City - PLCN_v3 format",
+  "meta": {
+    "version": "PLCN_v3",
+    "update_url": null
+  },
   "name": "Serverbro's: Crime City",
-  "description": "A GTA 2 inspired multiplayer open-world action sandbox game. One city. No rules.",
   "author": "christian-cvo",
-  "version": "0.1.0",
-  "docker_image": "ghcr.io/christian-cvo/serverbros-crime-city:latest",
-  "startup_command": "node apps/server/dist/index.js",
-  "install_command": "",
-  "update_command": "",
-  "backup_command": "",
-  "restore_command": "",
-  "environment_variables": [
+  "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "description": "A GTA 2 inspired multiplayer open-world action sandbox game. One city. No rules.",
+  "image": "",
+  "tags": ["game", "multiplayer", "open-world"],
+  "features": [],
+  "docker_images": {
+    "NodeJS": "ghcr.io/pelican-eggs/yolks:nodejs_20"
+  },
+  "file_denylist": [],
+  "startup_commands": {
+    "Default": "node apps/server/dist/index.js"
+  },
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"Game server listening on port\"}",
+    "logs": "{}",
+    "stop": "shutdown"
+  },
+  "scripts": {
+    "installation": {
+      "script": "# Install dependencies\napt update && apt install -y sqlite3 libstdc++6\n\n# Create data directory\nmkdir -p /mnt/server/data\n\n# Verify Node.js\nnode --version\nnpm --version\npnpm --version\n\necho -e \"Install Complete\"",
+      "container": "ghcr.io/pelican-eggs/installers:debian",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
     {
-      "name": "SERVER_NAME",
+      "name": "Server Name",
       "description": "Server display name",
+      "env_variable": "SERVER_NAME",
       "default_value": "Serverbro's: Crime City",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "SERVER_HOST",
-      "description": "Host to bind to",
-      "default_value": "0.0.0.0",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "SERVER_PORT",
-      "description": "Port assigned by Pelican",
-      "default_value": "{{SERVER_PORT}}",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": false
-    },
-    {
-      "name": "PUBLIC_URL",
-      "description": "Public URL for the game",
-      "default_value": "http://{{SERVER_IP}}:{{SERVER_PORT}}",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "PUBLIC_HOST",
-      "description": "Public hostname",
-      "default_value": "{{SERVER_IP}}",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "ALLOWED_ORIGINS",
-      "description": "Comma-separated allowed CORS origins",
-      "default_value": "http://{{SERVER_IP}}:{{SERVER_PORT}}",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "TRUST_PROXY",
-      "description": "Trust reverse proxy headers",
-      "default_value": "false",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "MAX_PLAYERS",
-      "description": "Maximum concurrent players",
-      "default_value": "32",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "MAX_NPCS",
-      "description": "Maximum active NPCs",
-      "default_value": "100",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "MAX_VEHICLES",
-      "description": "Maximum active vehicles",
-      "default_value": "100",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "TICK_RATE",
-      "description": "Server simulation tick rate (Hz)",
-      "default_value": "30",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "PATCH_RATE",
-      "description": "Network update rate (Hz)",
-      "default_value": "20",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "MAP_NAME",
-      "description": "Map to load",
-      "default_value": "crime_city",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "PVP_ENABLED",
-      "description": "Enable player vs player combat",
-      "default_value": "true",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "REGISTRATION_ENABLED",
-      "description": "Allow public registration",
-      "default_value": "true",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "SAVE_INTERVAL",
-      "description": "Auto-save interval in seconds",
-      "default_value": "300",
-      "required": true,
-      "user_viewable": true,
-      "user_editable": true
-    },
-    {
-      "name": "SERVER_PASSWORD",
-      "description": "Server password (empty for none)",
-      "default_value": "",
-      "required": false,
       "user_viewable": true,
       "user_editable": true,
-      "masked": true
+      "rules": ["required", "string", "max:50"],
+      "sort": 1
     },
     {
-      "name": "SERVER_LANGUAGE",
-      "description": "Server language",
-      "default_value": "de",
-      "required": true,
+      "name": "Server Host",
+      "description": "Host to bind to",
+      "env_variable": "SERVER_HOST",
+      "default_value": "0.0.0.0",
       "user_viewable": true,
-      "user_editable": true
+      "user_editable": true,
+      "rules": ["required", "string"],
+      "sort": 2
     },
     {
-      "name": "GAME_VERSION",
-      "description": "Game version to run",
-      "default_value": "latest",
-      "required": true,
+      "name": "Server Port",
+      "description": "Port assigned by Pelican",
+      "env_variable": "SERVER_PORT",
+      "default_value": "{{server.allocations.default.port}}",
       "user_viewable": true,
-      "user_editable": true
+      "user_editable": false,
+      "rules": ["required"],
+      "sort": 3
     },
     {
-      "name": "AUTO_UPDATE",
-      "description": "Automatically update on restart",
+      "name": "Public URL",
+      "description": "Public URL for the game (must match reverse proxy)",
+      "env_variable": "PUBLIC_URL",
+      "default_value": "http://{{server.ip}}:{{server.allocations.default.port}}",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "url"],
+      "sort": 4
+    },
+    {
+      "name": "Public Host",
+      "description": "Public hostname",
+      "env_variable": "PUBLIC_HOST",
+      "default_value": "{{server.ip}}",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "string"],
+      "sort": 5
+    },
+    {
+      "name": "Allowed Origins",
+      "description": "Comma-separated allowed CORS origins",
+      "env_variable": "ALLOWED_ORIGINS",
+      "default_value": "http://{{server.ip}}:{{server.allocations.default.port}}",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "string"],
+      "sort": 6
+    },
+    {
+      "name": "Trust Proxy",
+      "description": "Trust reverse proxy headers (enable for production)",
+      "env_variable": "TRUST_PROXY",
       "default_value": "false",
-      "required": true,
       "user_viewable": true,
-      "user_editable": true
+      "user_editable": true,
+      "rules": ["required", "boolean"],
+      "sort": 7
     },
     {
-      "name": "DAY_NIGHT_CYCLE",
+      "name": "Max Players",
+      "description": "Maximum concurrent players",
+      "env_variable": "MAX_PLAYERS",
+      "default_value": "32",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "integer", "min:1", "max:100"],
+      "sort": 8
+    },
+    {
+      "name": "Max NPCs",
+      "description": "Maximum active NPCs",
+      "env_variable": "MAX_NPCS",
+      "default_value": "100",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "integer", "min:1", "max:500"],
+      "sort": 9
+    },
+    {
+      "name": "Max Vehicles",
+      "description": "Maximum active vehicles",
+      "env_variable": "MAX_VEHICLES",
+      "default_value": "100",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "integer", "min:1", "max:500"],
+      "sort": 10
+    },
+    {
+      "name": "Tick Rate",
+      "description": "Server simulation tick rate (Hz)",
+      "env_variable": "TICK_RATE",
+      "default_value": "30",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "integer", "min:10", "max:60"],
+      "sort": 11
+    },
+    {
+      "name": "Patch Rate",
+      "description": "Network update rate (Hz)",
+      "env_variable": "PATCH_RATE",
+      "default_value": "20",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "integer", "min:10", "max:60"],
+      "sort": 12
+    },
+    {
+      "name": "Map Name",
+      "description": "Map to load",
+      "env_variable": "MAP_NAME",
+      "default_value": "crime_city",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "string"],
+      "sort": 13
+    },
+    {
+      "name": "PvP Enabled",
+      "description": "Enable player vs player combat",
+      "env_variable": "PVP_ENABLED",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "boolean"],
+      "sort": 14
+    },
+    {
+      "name": "Registration Enabled",
+      "description": "Allow public registration",
+      "env_variable": "REGISTRATION_ENABLED",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "boolean"],
+      "sort": 15
+    },
+    {
+      "name": "Save Interval",
+      "description": "Auto-save interval in seconds",
+      "env_variable": "SAVE_INTERVAL",
+      "default_value": "300",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "integer", "min:60", "max:3600"],
+      "sort": 16
+    },
+    {
+      "name": "Server Password",
+      "description": "Server password (empty for none)",
+      "env_variable": "SERVER_PASSWORD",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["string", "max:50"],
+      "sort": 17
+    },
+    {
+      "name": "Server Language",
+      "description": "Server language",
+      "env_variable": "SERVER_LANGUAGE",
+      "default_value": "de",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "string", "max:5"],
+      "sort": 18
+    },
+    {
+      "name": "Game Version",
+      "description": "Game version to run",
+      "env_variable": "GAME_VERSION",
+      "default_value": "latest",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "string"],
+      "sort": 19
+    },
+    {
+      "name": "Auto Update",
+      "description": "Automatically update on restart",
+      "env_variable": "AUTO_UPDATE",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": ["required", "boolean"],
+      "sort": 20
+    },
+    {
+      "name": "Day/Night Cycle",
       "description": "Enable day/night cycle",
+      "env_variable": "DAY_NIGHT_CYCLE",
       "default_value": "true",
-      "required": true,
       "user_viewable": true,
-      "user_editable": true
+      "user_editable": true,
+      "rules": ["required", "boolean"],
+      "sort": 21
     },
     {
-      "name": "WEATHER_ENABLED",
+      "name": "Weather Enabled",
       "description": "Enable dynamic weather",
+      "env_variable": "WEATHER_ENABLED",
       "default_value": "true",
-      "required": true,
       "user_viewable": true,
-      "user_editable": true
+      "user_editable": true,
+      "rules": ["required", "boolean"],
+      "sort": 22
     },
     {
-      "name": "LOG_LEVEL",
+      "name": "Log Level",
       "description": "Logging level",
+      "env_variable": "LOG_LEVEL",
       "default_value": "info",
-      "required": true,
       "user_viewable": true,
-      "user_editable": true
+      "user_editable": true,
+      "rules": ["required", "in:debug,info,warn,error"],
+      "sort": 23
     },
     {
-      "name": "DATABASE_PATH",
+      "name": "Database Path",
       "description": "SQLite database path",
+      "env_variable": "DATABASE_PATH",
       "default_value": "./data/game.db",
-      "required": true,
       "user_viewable": true,
-      "user_editable": false
+      "user_editable": false,
+      "rules": ["required", "string"],
+      "sort": 24
     }
-  ],
-  "ports": [
-    {
-      "name": "Game Server",
-      "port": 3000,
-      "protocol": "tcp",
-      "required": true
-    }
-  ],
-  "volumes": [
-    {
-      "name": "Data",
-      "mount_path": "/app/data",
-      "required": true
-    }
-  ],
-  "entrypoint": {
-    "command": "node",
-    "args": ["apps/server/dist/index.js"]
-  },
-  "healthcheck": {
-    "test": ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health/live"],
-    "interval": "30s",
-    "timeout": "10s",
-    "retries": 3,
-    "start_period": "10s"
-  },
-  "labels": {
-    "org.opencontainers.image.title": "Serverbro's: Crime City",
-    "org.opencontainers.image.description": "A GTA 2 inspired multiplayer browser game",
-    "org.opencontainers.image.authors": "christian-cvo",
-    "org.opencontainers.image.url": "https://scc.serverbro.de",
-    "org.opencontainers.image.source": "https://github.com/christian-cvo/serverbros-crime-city",
-    "org.opencontainers.image.vendor": "Serverbro",
-    "org.opencontainers.image.licenses": "UNLICENSED"
-  },
-  "scripts": {},
-  "rules": {
-    "allow_port_allocation": true,
-    "allow_memory_allocation": true,
-    "allow_cpu_allocation": true,
-    "allow_disk_allocation": true,
-    "allow_environment_variables": true,
-    "allow_startup_command_modification": false,
-    "allow_install_command_modification": false,
-    "allow_update_command_modification": false
-  }
+  ]
 }
