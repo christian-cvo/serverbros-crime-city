@@ -270,18 +270,20 @@ export interface CharacterModel {
   filter: string;
   /** multiply tint used for the in-game sprite */
   tint: number;
+  /** walk sheet built from this character's frames */
+  sheet: 'hero_a' | 'hero_b';
 }
 
 /** Playable characters taken from the Kenney RPG Urban Pack tilesheet. */
 export const CHARACTER_MODELS: CharacterModel[] = [
-  { id: 'urban_green', label: 'Rocco', frame: 24, filter: 'none', tint: 0xffffff },
-  { id: 'urban_red', label: 'Vera', frame: 132, filter: 'none', tint: 0xffffff },
-  { id: 'urban_blue', label: 'Milo', frame: 51, filter: 'hue-rotate(190deg) saturate(1.15)', tint: 0x9fd2ff },
-  { id: 'urban_gold', label: 'Dez', frame: 78, filter: 'hue-rotate(-25deg) saturate(1.35)', tint: 0xffcf8f },
-  { id: 'urban_violet', label: 'Roxy', frame: 105, filter: 'hue-rotate(260deg) saturate(1.2)', tint: 0xd6a6ff },
-  { id: 'urban_mint', label: 'Nova', frame: 132, filter: 'hue-rotate(120deg) saturate(1.1)', tint: 0xa6ffd8 },
-  { id: 'urban_ash', label: 'Tank', frame: 24, filter: 'grayscale(0.55) contrast(1.15)', tint: 0xb4b4b4 },
-  { id: 'urban_cyan', label: 'Sal', frame: 107, filter: 'hue-rotate(150deg) saturate(1.25)', tint: 0x8fe9ff },
+  { id: 'urban_green', label: 'Rocco', frame: 24, filter: 'none', tint: 0xffffff, sheet: 'hero_a' },
+  { id: 'urban_red', label: 'Vera', frame: 132, filter: 'none', tint: 0xffffff, sheet: 'hero_b' },
+  { id: 'urban_blue', label: 'Milo', frame: 51, filter: 'hue-rotate(190deg) saturate(1.15)', tint: 0x9fd2ff, sheet: 'hero_a' },
+  { id: 'urban_gold', label: 'Dez', frame: 78, filter: 'hue-rotate(-25deg) saturate(1.35)', tint: 0xffcf8f, sheet: 'hero_a' },
+  { id: 'urban_violet', label: 'Roxy', frame: 105, filter: 'hue-rotate(260deg) saturate(1.2)', tint: 0xd6a6ff, sheet: 'hero_b' },
+  { id: 'urban_mint', label: 'Nova', frame: 132, filter: 'hue-rotate(120deg) saturate(1.1)', tint: 0xa6ffd8, sheet: 'hero_b' },
+  { id: 'urban_ash', label: 'Tank', frame: 24, filter: 'grayscale(0.55) contrast(1.15)', tint: 0xb4b4b4, sheet: 'hero_a' },
+  { id: 'urban_cyan', label: 'Sal', frame: 107, filter: 'hue-rotate(150deg) saturate(1.25)', tint: 0x8fe9ff, sheet: 'hero_b' },
 ];
 
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];

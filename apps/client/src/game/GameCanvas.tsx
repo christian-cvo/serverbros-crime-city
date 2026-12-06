@@ -13,6 +13,7 @@ let sceneStore: any = null;
 class GameScene extends Phaser.Scene {
   private gameStore: any;
   private playerSprite: Phaser.GameObjects.Sprite | null = null;
+  private playerSheet: 'hero_a' | 'hero_b' = 'hero_a';
   private playerContainer: Phaser.GameObjects.Container | null = null;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private wasd: Record<string, Phaser.Input.Keyboard.Key> = {};
@@ -42,16 +43,21 @@ class GameScene extends Phaser.Scene {
       frameWidth: 48,
       frameHeight: 48,
     });
+    // 4x4 walk sheets: one row per direction, four frames each
+    this.load.spritesheet('hero_a', '/assets/urban/hero_a_3x.png', { frameWidth: 48, frameHeight: 48 });
+    this.load.spritesheet('hero_b', '/assets/urban/hero_b_3x.png', { frameWidth: 48, frameHeight: 48 });
   }
 
   create() {
     // Setup camera
     this.camera = this.cameras.main;
     this.camera.setBackgroundColor('#7fb6d9');
-    this.camera.setZoom(1);
+    this.camera.setZoom(1.75);
 
     // Create world bounds
-    this.physics.world.setBounds(-4800, -4800, 9600, 9600);
+    // keep the player inside the drawn city and clamp the camera to it
+    this.physics.world.setBounds(-4400, -4400, 8800, 8800);
+    this.cameras.main.setBounds(-4800, -4800, 9600, 9600);
 
     // Create simple tilemap background
     this.createBackground();
@@ -80,19 +86,18 @@ class GameScene extends Phaser.Scene {
   }
 
   createAnimations() {
-    const dirs: { key: string; frames: number[] }[] = [
-      { key: 'walk-down', frames: [24, 51, 78] },
-      { key: 'walk-up', frames: [25, 52, 79] },
-      { key: 'walk-left', frames: [23, 50, 77] },
-      { key: 'walk-right', frames: [26, 53, 80] },
-    ];
-    for (const dir of dirs) {
-      if (this.anims.exists(dir.key)) continue;
-      this.anims.create({
-        key: dir.key,
-        frames: dir.frames.map(frame => ({ key: 'urban-chars', frame })),
-        frameRate: 8,
-        repeat: -1,
+    // rows are directions (down, left, right, up), four frames per row
+    const dirs = ['down', 'left', 'right', 'up'];
+    for (const sheet of ['hero_a', 'hero_b']) {
+      dirs.forEach((dir, row) => {
+        const key = `${sheet}-walk-${dir}`;
+        if (this.anims.exists(key)) return;
+        this.anims.create({
+          key,
+          frames: [0, 1, 2, 3].map(col => ({ key: sheet, frame: row * 4 + col })),
+          frameRate: 9,
+          repeat: -1,
+        });
       });
     }
   }
@@ -252,7 +257,8 @@ class GameScene extends Phaser.Scene {
 
     // Player sprite: pixel character from the urban pack
     const model = modelFor(this.gameStore.currentCharacter?.appearance?.skinId);
-    this.playerSprite = this.add.sprite(0, 0, 'urban-chars', 24);
+    this.playerSheet = model.sheet;
+    this.playerSprite = this.add.sprite(0, 0, model.sheet, 0);
     this.playerSprite.setScale(1);
     if (model.tint !== 0xffffff) this.playerSprite.setTint(model.tint);
     this.playerContainer.add(this.playerSprite);
@@ -370,8 +376,8 @@ class GameScene extends Phaser.Scene {
     if (vx !== 0 || vy !== 0) {
       this.playerContainer!.rotation = 0;
       this.playerSprite!.rotation = 0;
-      const dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'walk-right' : 'walk-left') : vy > 0 ? 'walk-down' : 'walk-up';
-      this.playerSprite!.play(dir, true);
+      const dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up';
+      this.playerSprite!.play(`${this.playerSheet}-walk-${dir}`, true);
       this.gameStore.currentCharacter.aimDirection = { x: vx, y: vy };
     } else {
       this.playerSprite!.stop();
@@ -389,7 +395,7 @@ class GameScene extends Phaser.Scene {
     // Dynamic zoom based on speed
     const body = this.playerContainer!.body as Phaser.Physics.Arcade.Body;
     const speed = Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2);
-    const targetZoom = Phaser.Math.Clamp(1 + speed / 1000, 1, 1.5);
+    const targetZoom = Phaser.Math.Clamp(1.75 + speed / 2000, 1.75, 2.05);
     this.camera.zoom = Phaser.Math.Linear(this.camera.zoom, targetZoom, 0.05);
   }
 
@@ -463,10 +469,10 @@ class GameScene extends Phaser.Scene {
         container = this.add.container(p.position.x, p.position.y);
         container.setDepth(8000 + p.position.y);
 
-        const sprite = this.add.sprite(0, 0, 'urban-chars', 51);
+        const sprite = this.add.sprite(0, 0, 'hero_a', 0);
         sprite.setScale(1);
-        sprite.play('walk-down');
         container.add(sprite);
+        container.setData('sprite', sprite);
 
         const nameText = this.add.text(0, -40, p.characterName, {
           fontSize: '10px',
@@ -481,10 +487,22 @@ class GameScene extends Phaser.Scene {
       }
 
       // Interpolate position
+      const dx = p.position.x - container.x;
+      const dy = p.position.y - container.y;
       container.x = Phaser.Math.Linear(container.x, p.position.x, 0.2);
       container.y = Phaser.Math.Linear(container.y, p.position.y, 0.2);
       container.setDepth(8000 + container.y);
       container.rotation = 0;
+
+      const sprite = container.getData('sprite') as Phaser.GameObjects.Sprite | undefined;
+      if (sprite) {
+        if (Math.abs(dx) + Math.abs(dy) > 1.5) {
+          const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+          sprite.play(`hero_a-walk-${dir}`, true);
+        } else {
+          sprite.stop();
+        }
+      }
     });
 
     // Remove disconnected players
