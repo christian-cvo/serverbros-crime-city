@@ -31,8 +31,8 @@ FROM node:20-alpine AS runtime
 WORKDIR /app
 
 # Create non-root user
-RUN addgroup -g 1000 -S appgroup && \
-    adduser -u 1000 -S appuser -G appgroup
+RUN addgroup -g 1001 -S appgroup && \
+    adduser -u 1001 -S appuser -G appgroup
 
 # Install runtime dependencies only
 RUN apk add --no-cache sqlite libstdc++
@@ -58,10 +58,10 @@ RUN corepack enable && corepack prepare pnpm@9.4.0 --activate && \
     pnpm install --frozen-lockfile --prod
 
 # Create data directory
-RUN mkdir -p /app/data && chown -R appuser:appgroup /app/data
+RUN mkdir -p /app/data && chown -R 1001:1001 /app/data
 
 # Switch to non-root user
-USER appuser
+USER 1001
 
 # Expose port (will be overridden by Pelican)
 EXPOSE 3000
