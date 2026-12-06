@@ -11,7 +11,7 @@ import {
   connectToServer,
   getLobbyRoom,
 } from '../network/colyseusClient';
-import { AuthScreen, FieldIcon, EyeIcon } from './AuthShell';
+import { AuthScreen, FieldIcon, EyeIcon, CharacterPortrait } from './AuthShell';
 
 type View = 'main' | 'login' | 'register' | 'characterSelect' | 'characterCreate';
 
@@ -299,31 +299,51 @@ export function MainMenu() {
         <div className="cc-panel wide">
           {notificationBar}
           <div className="cc-head-row">
-            <div className="cc-panel-title">Charakterauswahl</div>
+            <div className="cc-panel-title">
+              Charakterauswahl <span className="cc-slotcount">{characters.length}/5</span>
+            </div>
             <button className="cc-btn cc-btn-ghost" onClick={() => setView('characterCreate')}>
               Neu erstellen
             </button>
           </div>
-          {characters.length === 0 ? (
-            <div className="cc-empty">Noch kein Charakter. Erstelle deinen ersten!</div>
-          ) : (
-            <div className="cc-character-list">
-              {characters.map(char => (
-                <div
-                  key={char.id}
-                  className={`cc-character-card ${selectedCharacter === char.id ? 'selected' : ''}`}
-                  onClick={() => setSelectedCharacter(char.id)}
-                >
-                  <div className="cc-character-name">{char.characterName}</div>
-                  <div className="cc-character-stats">
-                    <span>Level {Math.max(1, Math.floor((char.cash / 10000) + 1))}</span>
-                    <span>${char.cash.toLocaleString()}</span>
+
+          <div className="cc-char-grid">
+            {characters.map((char, index) => (
+              <div
+                key={char.id}
+                className={`cc-char-card ${selectedCharacter === char.id ? 'selected' : ''}`}
+                onClick={() => setSelectedCharacter(char.id)}
+                onDoubleClick={() => sendCharacterSelect(char.id)}
+              >
+                <div className="cc-char-portrait">
+                  <CharacterPortrait seed={index} />
+                  <div className="cc-char-level">
+                    LV {Math.max(1, Math.floor(char.cash / 10000 + 1))}
+                  </div>
+                  <div className="cc-char-scanline" />
+                </div>
+                <div className="cc-char-info">
+                  <div className="cc-char-name">{char.characterName}</div>
+                  <div className="cc-char-stats">
+                    <span className="cc-char-cash">${char.cash.toLocaleString()}</span>
                     <span>Gang: {char.gangId || 'Keine'}</span>
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
+
+            {characters.length < 5 && (
+              <button className="cc-char-card cc-char-new" onClick={() => setView('characterCreate')}>
+                <span className="cc-char-plus">+</span>
+                <span className="cc-char-newlabel">Neuer Charakter</span>
+              </button>
+            )}
+          </div>
+
+          {characters.length === 0 && (
+            <div className="cc-empty">Noch kein Charakter — leg deinen ersten an.</div>
           )}
+
           <div className="cc-row" style={{ marginTop: '14px' }}>
             <button
               className="cc-btn cc-btn-primary"
@@ -343,6 +363,7 @@ export function MainMenu() {
               Zurück
             </button>
           </div>
+          <div className="cc-hint">Doppelklick auf einen Charakter betritt direkt die Stadt.</div>
         </div>
       </AuthScreen>
     );

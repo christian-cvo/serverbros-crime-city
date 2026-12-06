@@ -253,6 +253,50 @@ export function Logo({ compact = false }: { compact?: boolean }) {
   );
 }
 
+// ---------------------------------------------------------------- portrait
+
+/** Procedural mugshot-style portrait for a character slot. */
+export function CharacterPortrait({ seed }: { seed: number }) {
+  const gradId = `cp-grad-${seed}`;
+  const rand = seeded(seed * 977 + 13);
+  const tint = ['#22303f', '#33222a', '#1f3330', '#282640', '#3a3020'][seed % 5];
+  const hasCap = rand() > 0.55;
+
+  return (
+    <svg className="cc-portrait-svg" viewBox="0 0 160 210" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0.2" y2="1">
+          <stop offset="0%" stopColor={tint} />
+          <stop offset="60%" stopColor="#101720" />
+          <stop offset="100%" stopColor="#070a0e" />
+        </linearGradient>
+      </defs>
+      <rect width="160" height="210" fill={`url(#${gradId})`} />
+      <circle cx="80" cy="46" r="70" fill="#ffffff" opacity="0.04" />
+      <g fill="#0d1218" opacity="0.55">
+        <rect x="0" y="150" width="160" height="60" />
+      </g>
+      <g fill="#8f979f" opacity="0.92">
+        <path d="M26 210 q8 -78 54 -78 q46 0 54 78 Z" />
+        <circle cx="80" cy="86" r="29" />
+        <rect x="69" y="110" width="22" height="16" />
+        {hasCap && <path d="M52 70 q28 -24 56 0 l3 6 q-31 -11 -62 0 Z" fill="#79818a" opacity="0.9" />}
+      </g>
+      <g fill="none" stroke="#ffffff" strokeOpacity="0.10" strokeWidth="1.4">
+        <path d="M57 80 a24 24 0 0 1 20 -16" />
+      </g>
+      <g fill="none" stroke="#ffffff" strokeOpacity="0.10" strokeWidth="1.4">
+        <path d="M57 68 a24 24 0 0 1 20 -16" />
+      </g>
+      <g stroke="#ffffff" strokeOpacity="0.06" strokeWidth="1">
+        <line x1="0" y1="40" x2="160" y2="40" />
+        <line x1="0" y1="120" x2="160" y2="120" />
+        <line x1="0" y1="170" x2="160" y2="170" />
+      </g>
+    </svg>
+  );
+}
+
 // ---------------------------------------------------------------- status bar
 
 interface ServerStats {
