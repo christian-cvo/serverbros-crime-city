@@ -3,7 +3,7 @@
 import { useGameStore } from '../stores/gameStore';
 
 export function HUD() {
-  const { currentCharacter, players } = useGameStore();
+  const { currentCharacter } = useGameStore();
   const player = currentCharacter;
 
   if (!player) return null;

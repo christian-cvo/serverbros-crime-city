@@ -723,8 +723,23 @@ export type AnyServerMessage = ServerMessage;
 // Helper Functions
 // ============================================
 
+// Colyseus' decoder turns large integers (e.g. Date.now() timestamps) into BigInt.
+// Zod expects plain numbers, so normalise BigInt values before validation.
+function normalizeBigInts(value: unknown): unknown {
+  if (typeof value === 'bigint') return Number(value);
+  if (Array.isArray(value)) return value.map(normalizeBigInts);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = normalizeBigInts(val);
+    }
+    return out;
+  }
+  return value;
+}
+
 export function validateClientMessage(data: unknown): { success: true; data: ClientMessage } | { success: false; error: z.ZodError } {
-  const result = ClientMessageSchema.safeParse(data);
+  const result = ClientMessageSchema.safeParse(normalizeBigInts(data));
   if (result.success) return { success: true, data: result.data };
   return { success: false, error: result.error };
 }

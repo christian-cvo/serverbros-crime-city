@@ -95,7 +95,7 @@ const commands: ConsoleCommand[] = [
       db.update(schema.users).set({
         isBanned: true,
         banReason: reason,
-        banExpiresAt: duration ? Date.now() + duration : null,
+        banExpiresAt: duration ? new Date(Date.now() + duration) : null,
       }).where(sql`${schema.users.id} = ${user.id}`).run();
 
       db.insert(schema.adminLogs).values({
@@ -106,7 +106,7 @@ const commands: ConsoleCommand[] = [
         targetType: 'user',
         reason,
         details: { duration: args[1] || 'permanent' },
-        createdAt: Date.now(),
+        createdAt: new Date(),
       }).run();
 
       return `Banned ${args[0]}: ${reason}${duration ? ` (${args[1]}s)` : ' (permanent)'}`;
@@ -152,7 +152,7 @@ const commands: ConsoleCommand[] = [
       const duration = args[1] ? parseInt(args[1]) * 1000 : 0;
       db.update(schema.users).set({
         isMuted: true,
-        muteExpiresAt: duration ? Date.now() + duration : null,
+        muteExpiresAt: duration ? new Date(Date.now() + duration) : null,
       }).where(sql`${schema.users.id} = ${user.id}`).run();
 
       return `Muted ${args[0]}${duration ? ` for ${args[1]}s` : ' permanently'}.`;

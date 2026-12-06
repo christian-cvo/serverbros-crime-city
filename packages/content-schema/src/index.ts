@@ -104,7 +104,7 @@ export const WeaponConfigSchema = z.object({
   damage: z.number().int().positive(),
   range: z.number().positive(),
   fireRate: z.number().positive(), // rounds per second
-  reloadTime: z.number().positive(), // seconds
+  reloadTime: z.number().nonnegative(), // seconds
   magazineSize: z.number().int().positive(),
   maxAmmo: z.number().int().nonnegative().default(999),
   spread: z.number().nonnegative().default(0), // degrees
@@ -113,7 +113,7 @@ export const WeaponConfigSchema = z.object({
 
   // Ammo
   ammoType: z.string(),
-  ammoPerPickup: z.number().int().positive().default(30),
+  ammoPerPickup: z.number().int().nonnegative().default(30),
 
   // Pricing
   price: z.number().int().nonnegative().default(0),
@@ -430,7 +430,7 @@ export const ShopConfigSchema = z.object({
 
   // Hours
   openHour: z.number().int().min(0).max(23).default(0),
-  closeHour: z.number().int().min(0).max(23).default(24),
+  closeHour: z.number().int().min(0).max(24).default(24),
   alwaysOpen: z.boolean().default(true),
 });
 

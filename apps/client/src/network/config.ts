@@ -1,5 +1,7 @@
 // Client Configuration
 
+/// <reference types="vite/client" />
+
 const isProduction = import.meta.env.PROD;
 const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 const host = window.location.hostname;

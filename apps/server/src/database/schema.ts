@@ -60,7 +60,7 @@ export const characters = sqliteTable('characters', {
   bank: integer('bank').notNull().default(0),
   experience: integer('experience').notNull().default(0),
   level: integer('level').notNull().default(1),
-  gangId: text('gang_id').references(() => gangs.id, { onDelete: 'set null' }),
+  gangId: text('gang_id'),
   gangRank: integer('gang_rank').notNull().default(0),
   wantedLevel: integer('wanted_level').notNull().default(0),
   positionX: real('position_x').notNull().default(1024),
@@ -87,7 +87,7 @@ export const gangs = sqliteTable('gangs', {
   description: text('description'),
   color: text('color').notNull(),
   secondaryColor: text('secondary_color').notNull(),
-  leaderId: text('leader_id').notNull().references(() => characters.id, { onDelete: 'restrict' }),
+  leaderId: text('leader_id').notNull(),
   motd: text('motd'),
   bank: integer('bank').notNull().default(0),
   reputation: text('reputation', { mode: 'json' }).notNull().default('{}'), // Record<string, number>
@@ -131,7 +131,7 @@ export const gangTerritories = sqliteTable('gang_territories', {
 export const vehicles = sqliteTable('vehicles', {
   id: text('id').primaryKey(), // UUID
   vehicleTypeId: text('vehicle_type_id').notNull(),
-  ownerId: text('owner_id').references(() => characters.id, { onDelete: 'set null' }),
+  ownerId: text('owner_id'),
   garageId: text('garage_id'),
   health: integer('health').notNull().default(1000),
   fuel: real('fuel').notNull().default(100),
@@ -240,7 +240,7 @@ export const characterStats = sqliteTable('character_stats', {
 
 export const adminLogs = sqliteTable('admin_logs', {
   id: text('id').primaryKey(),
-  adminId: text('admin_id').notNull().references(() => characters.id, { onDelete: 'set null' }),
+  adminId: text('admin_id'),
   action: text('action').notNull(),
   targetId: text('target_id'),
   targetType: text('target_type'),
@@ -267,7 +267,7 @@ export const chatLogs = sqliteTable('chat_logs', {
 
 export const killLogs = sqliteTable('kill_logs', {
   id: text('id').primaryKey(),
-  killerId: text('killer_id').references(() => characters.id, { onDelete: 'set null' }),
+  killerId: text('killer_id'),
   victimId: text('victim_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   weaponId: text('weapon_id'),
   positionX: real('position_x'),
@@ -282,8 +282,8 @@ export const killLogs = sqliteTable('kill_logs', {
 
 export const transactionLogs = sqliteTable('transaction_logs', {
   id: text('id').primaryKey(),
-  fromCharacterId: text('from_character_id').references(() => characters.id, { onDelete: 'set null' }),
-  toCharacterId: text('to_character_id').references(() => characters.id, { onDelete: 'set null' }),
+  fromCharacterId: text('from_character_id'),
+  toCharacterId: text('to_character_id'),
   type: text('type', { enum: ['mission_reward', 'shop_purchase', 'shop_sale', 'player_transfer', 'vehicle_purchase', 'vehicle_sale', 'garage_purchase', 'property_purchase', 'fine', 'bounty', 'gang_deposit', 'gang_withdrawal'] }).notNull(),
   amount: integer('amount').notNull(),
   currency: text('currency', { enum: ['cash', 'bank'] }).notNull().default('cash'),

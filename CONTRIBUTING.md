@@ -99,7 +99,7 @@ Game content (vehicles, weapons, missions, etc.) is defined in JSON files under 
 - Sprites: 128x128 base, power-of-2 dimensions
 - Use SVG sources where possible
 - Optimize PNG/WebP
-- Consistent art style (GTA 2 aesthetic)
+- Consistent art style (top-down retro crime aesthetic)
 - Document licenses for external assets
 
 ## Issue Reporting

@@ -1,14 +1,12 @@
 // Colyseus Network Client
 
 import { Client, Room } from 'colyseus.js';
-import { ServerMessage, ClientMessage, createClientMessage, validateServerMessage, PlayerState, VehicleState, NpcState } from '@serverbros/protocol';
+import { ServerMessage, validateServerMessage } from '@serverbros/protocol';
 import { useGameStore } from '../stores/gameStore';
-import { config } from './config';
 
 let client: Client | null = null;
 let lobbyRoom: Room<any> | null = null;
 let gameRoom: Room<any> | null = null;
-let messageHandlers: Map<string, (msg: ServerMessage) => void> = new Map();
 
 export function getClient(): Client | null {
   return client;
@@ -24,7 +22,6 @@ export function getGameRoom(): Room<any> | null {
 
 export async function connectToServer(sessionToken?: string): Promise<boolean> {
   try {
-    // Determine server URL from current page
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.hostname;
     const port = window.location.port || (protocol === 'wss:' ? '443' : '80');
@@ -32,10 +29,8 @@ export async function connectToServer(sessionToken?: string): Promise<boolean> {
 
     client = new Client(serverUrl);
 
-    // Join lobby room
     lobbyRoom = await client.joinOrCreate('lobby', { sessionToken });
 
-    // Setup lobby message handlers
     setupLobbyHandlers(lobbyRoom);
 
     useGameStore.getState().setConnected(true);
@@ -60,32 +55,29 @@ export function disconnectFromServer(): void {
     lobbyRoom.leave();
     lobbyRoom = null;
   }
-  if (client) {
-    client.close();
-    client = null;
-  }
+  client = null;
   useGameStore.getState().setConnected(false);
   useGameStore.getState().reset();
 }
 
 function setupLobbyHandlers(room: Room<any>) {
-  room.onMessage('*', (type: string, message: any) => {
-    const validated = validateServerMessage({ type, ...message });
+  room.onMessage('*', ((type: string | number, message: any) => {
+    const typeStr = typeof type === 'number' ? String(type) : type;
+    const validated = validateServerMessage({ type: typeStr, ...message });
     if (!validated.success) {
       console.warn('Invalid server message:', validated.error);
       return;
     }
-
     handleLobbyMessage(validated.data);
-  });
+  }) as any);
 
   room.onLeave((code: number) => {
     console.log('Left lobby room:', code);
     useGameStore.getState().setConnected(false);
   });
 
-  room.onError((code: number, message: string) => {
-    console.error('Lobby room error:', code, message);
+  room.onError((code: number, message?: string) => {
+    console.error('Lobby room error:', code, message || '');
   });
 }
 
@@ -99,21 +91,25 @@ async function handleLobbyMessage(msg: ServerMessage) {
 
     case 'auth_result':
       if (msg.success) {
-        store.setPlayerId(msg.playerId);
-        store.setSessionToken(msg.sessionToken);
+        store.setPlayerId(msg.playerId ?? '');
+        store.setSessionToken(msg.sessionToken ?? null);
+        store.setAuthenticated(true);
+        if (msg.sessionToken) {
+          try { localStorage.setItem('sessionToken', msg.sessionToken); } catch { /* ignore */ }
+        }
         if (msg.characters) {
           store.setCharacters(msg.characters.map(c => ({
             id: c.id,
-            username: '', // Would come from user data
+            username: '',
             characterName: c.name,
             position: { x: 0, y: 0 },
             health: 100,
             armor: 0,
             stamina: 100,
-            cash: c.cash,
-            bank: c.bank,
+            cash: c.cash ?? 0,
+            bank: c.bank ?? 0,
             wantedLevel: 0,
-            gangId: c.gangId,
+            gangId: c.gangId ?? null,
             isInVehicle: false,
             currentVehicleId: null,
             vehicleSeat: 0,
@@ -143,10 +139,10 @@ async function handleLobbyMessage(msg: ServerMessage) {
         health: 100,
         armor: 0,
         stamina: 100,
-        cash: c.cash,
-        bank: c.bank,
+        cash: c.cash ?? 0,
+        bank: c.bank ?? 0,
         wantedLevel: 0,
-        gangId: c.gangId,
+        gangId: c.gangId ?? null,
         isInVehicle: false,
         currentVehicleId: null,
         vehicleSeat: 0,
@@ -157,17 +153,36 @@ async function handleLobbyMessage(msg: ServerMessage) {
 
     case 'character_created':
       store.addNotification({ level: 'success', title: 'Character Created', message: `Created ${msg.character.name}` });
-      // Refresh character list
       break;
 
     case 'character_deleted':
       store.addNotification({ level: 'info', title: 'Character Deleted', message: 'Character deleted' });
       break;
 
-    case 'spawn':
-      // Character selected, transfer to game room
-      await transferToGameRoom(msg.entity.id);
+    case 'spawn': {
+      const e: any = msg.entity;
+      // Enter the game room first, then switch the app into "playing"
+      await transferToGameRoom(e.id);
+      store.selectCharacter({
+        id: e.id,
+        username: e.username ?? '',
+        characterName: e.characterName ?? 'Unknown',
+        position: e.position ?? { x: 1024, y: 1024 },
+        health: e.health ?? 100,
+        armor: e.armor ?? 0,
+        stamina: e.stamina ?? 100,
+        cash: e.cash ?? 0,
+        bank: e.bank ?? 0,
+        wantedLevel: e.wantedLevel ?? 0,
+        gangId: e.gangId ?? null,
+        isInVehicle: false,
+        currentVehicleId: null,
+        vehicleSeat: 0,
+        animationState: e.animationState ?? 'idle',
+        aimDirection: e.aimDirection ?? { x: 1, y: 0 },
+      } as any);
       break;
+    }
 
     case 'error':
       store.addNotification({ level: 'error', title: 'Error', message: msg.message });
@@ -189,13 +204,11 @@ async function transferToGameRoom(characterId: string): Promise<void> {
   if (!client) return;
 
   try {
-    // Leave lobby
     if (lobbyRoom) {
       await lobbyRoom.leave();
       lobbyRoom = null;
     }
 
-    // Join game room
     gameRoom = await client.joinOrCreate('game', { characterId });
 
     setupGameHandlers(gameRoom);
@@ -209,18 +222,17 @@ async function transferToGameRoom(characterId: string): Promise<void> {
 }
 
 function setupGameHandlers(room: Room<any>) {
-  room.onMessage('*', (type: string, message: any) => {
-    const validated = validateServerMessage({ type, ...message });
+  room.onMessage('*', ((type: string | number, message: any) => {
+    const typeStr = typeof type === 'number' ? String(type) : type;
+    const validated = validateServerMessage({ type: typeStr, ...message });
     if (!validated.success) {
       console.warn('Invalid game message:', validated.error);
       return;
     }
-
     handleGameMessage(validated.data);
-  });
+  }) as any);
 
   room.onStateChange((state: any) => {
-    // Handle Colyseus state sync
     syncGameState(state);
   });
 
@@ -229,8 +241,8 @@ function setupGameHandlers(room: Room<any>) {
     useGameStore.getState().setConnected(false);
   });
 
-  room.onError((code: number, message: string) => {
-    console.error('Game room error:', code, message);
+  room.onError((code: number, message?: string) => {
+    console.error('Game room error:', code, message || '');
   });
 }
 
@@ -238,26 +250,28 @@ function handleGameMessage(msg: ServerMessage) {
   const store = useGameStore.getState();
 
   switch (msg.type) {
-    case 'player_joined':
+    case 'player_joined': {
+      const p = msg.player;
       store.addPlayer({
-        id: msg.player.id,
-        username: msg.player.username,
-        characterName: msg.player.characterName,
-        position: msg.player.position,
-        health: msg.player.health,
-        armor: msg.player.armor,
-        stamina: msg.player.stamina,
-        cash: msg.player.cash,
-        bank: msg.player.bank,
-        wantedLevel: msg.player.wantedLevel,
-        gangId: msg.player.gangId,
-        isInVehicle: msg.player.isInVehicle,
-        currentVehicleId: msg.player.currentVehicleId,
-        vehicleSeat: msg.player.vehicleSeat,
-        animationState: msg.player.animationState,
-        aimDirection: msg.player.aimDirection,
+        id: p.id,
+        username: p.username,
+        characterName: p.characterName,
+        position: p.position,
+        health: p.health,
+        armor: p.armor,
+        stamina: p.stamina,
+        cash: p.cash,
+        bank: p.bank,
+        wantedLevel: p.wantedLevel,
+        gangId: p.gangId ?? null,
+        isInVehicle: p.isInVehicle,
+        currentVehicleId: p.currentVehicleId ?? null,
+        vehicleSeat: p.vehicleSeat ?? 0,
+        animationState: p.animationState,
+        aimDirection: p.aimDirection,
       });
       break;
+    }
 
     case 'player_left':
       store.removePlayer(msg.playerId);
@@ -265,18 +279,18 @@ function handleGameMessage(msg: ServerMessage) {
 
     case 'entity_update':
       if (msg.entityType === 'player') {
-        store.updatePlayer(msg.entityId, msg.updates);
+        store.updatePlayer(msg.entityId, msg.updates as any);
       } else if (msg.entityType === 'vehicle') {
-        store.updateVehicle(msg.entityId, msg.updates);
+        store.updateVehicle(msg.entityId, msg.updates as any);
       }
       break;
 
     case 'entity_update_batch':
       for (const update of msg.updates) {
         if (update.entityType === 'player') {
-          store.updatePlayer(update.entityId, update.updates);
+          store.updatePlayer(update.entityId as string, update.updates as any);
         } else if (update.entityType === 'vehicle') {
-          store.updateVehicle(update.entityId, update.updates);
+          store.updateVehicle(update.entityId as string, update.updates as any);
         }
       }
       break;
@@ -286,7 +300,7 @@ function handleGameMessage(msg: ServerMessage) {
         channel: msg.channel,
         sender: msg.senderName || 'Unknown',
         message: msg.message,
-        timestamp: msg.timestamp,
+        timestamp: msg.timestamp ?? Date.now(),
       });
       break;
 
@@ -299,7 +313,7 @@ function handleGameMessage(msg: ServerMessage) {
       break;
 
     case 'time_update':
-      store.setServerTime(msg.timestamp);
+      store.setServerTime(Date.now());
       store.setTimeOfDay(msg.hour + msg.minute / 60);
       break;
 
@@ -326,115 +340,116 @@ function handleGameMessage(msg: ServerMessage) {
 function syncGameState(state: any) {
   const store = useGameStore.getState();
 
-  // Sync players
   if (state.players) {
-    state.players.forEach((player: any, id: string) => {
-      store.updatePlayer(id, {
-        position: { x: player.position.x, y: player.position.y },
-        velocity: { x: player.velocity.x, y: player.velocity.y },
-        rotation: player.rotation,
+    state.players.forEach((player: any, _id: string) => {
+      store.updatePlayer(_id, {
+        position: { x: player.position?.x ?? 0, y: player.position?.y ?? 0 },
         health: player.health,
         armor: player.armor,
         stamina: player.stamina,
         cash: player.cash,
         animationState: player.animationState,
-        aimDirection: { x: player.aimDirection.x, y: player.aimDirection.y },
+        aimDirection: { x: player.aimDirection?.x ?? 1, y: player.aimDirection?.y ?? 0 },
       });
     });
   }
 
-  // Sync vehicles
   if (state.vehicles) {
-    state.vehicles.forEach((vehicle: any, id: string) => {
-      store.updateVehicle(id, {
-        position: { x: vehicle.position.x, y: vehicle.position.y },
-        velocity: { x: vehicle.velocity.x, y: vehicle.velocity.y },
+    state.vehicles.forEach((vehicle: any, _id: string) => {
+      store.updateVehicle(_id, {
+        position: { x: vehicle.position?.x ?? 0, y: vehicle.position?.y ?? 0 },
         rotation: vehicle.rotation,
-        angularVelocity: vehicle.angularVelocity,
-        steerAngle: vehicle.steerAngle,
         health: vehicle.health,
         fuel: vehicle.fuel,
         engineRunning: vehicle.engineRunning,
         lightsOn: vehicle.lightsOn,
         sirenOn: vehicle.sirenOn,
-      });
+      } as any);
     });
   }
 }
 
-// Message sending helpers
+// Colyseus requires room.send(type, payload) — passing a single object as the
+// first argument makes the object the *message type*, which the server rejects
+// with "Invalid discriminator value" / type 0. Always split type from payload.
+function sendTyped(room: Room<any> | null, msg: any): boolean {
+  if (!room) return false;
+  try {
+    const { type, ...payload } = msg;
+    room.send(type, payload);
+    return true;
+  } catch (error) {
+    console.error('[net] send failed', error);
+    return false;
+  }
+}
+
 export function sendInput(input: any) {
-  if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'input', payload: input }));
+  if (!sendTyped(gameRoom, { type: 'input', payload: input })) {
+    console.warn('[net] sendInput without game room');
   }
 }
 
 export function sendChat(channel: string, message: string, targetId?: string) {
-  if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'chat', channel: channel as any, message, targetId }));
-  }
+  const room = gameRoom ?? lobbyRoom;
+  sendTyped(room, { type: 'chat', channel, message, targetId });
 }
 
 export function sendInteract(targetId: string, action: string) {
-  if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'interact', targetId, action }));
-  }
+  sendTyped(gameRoom, { type: 'interact', targetId, action });
 }
 
 export function sendEnterVehicle(vehicleId: string, preferredSeat?: number) {
-  if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'enter_vehicle', vehicleId, preferredSeat }));
-  }
+  sendTyped(gameRoom, { type: 'enter_vehicle', vehicleId, preferredSeat });
 }
 
 export function sendExitVehicle() {
-  if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'exit_vehicle' }));
-  }
+  sendTyped(gameRoom, { type: 'exit_vehicle' });
 }
 
 export function sendVehicleInput(vehicleId: string, input: any) {
-  if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'vehicle_input', vehicleId, ...input }));
-  }
+  sendTyped(gameRoom, { type: 'vehicle_input', vehicleId, ...input });
 }
 
 export function sendAuthenticate(username: string, password: string) {
-  if (lobbyRoom) {
-    lobbyRoom.send(createClientMessage({ type: 'authenticate', username, password, protocolVersion: 1 }));
+  if (!lobbyRoom) {
+    console.warn('[net] sendAuthenticate called without lobby connection');
+    useGameStore.getState().addNotification({ level: 'error', title: 'Not connected', message: 'No connection to server. Please retry.' });
+    return false;
   }
+  return sendTyped(lobbyRoom, { type: 'authenticate', username, password, protocolVersion: 1 });
 }
 
 export function sendRegister(username: string, password: string, email?: string) {
-  if (lobbyRoom) {
-    lobbyRoom.send(createClientMessage({ type: 'register', username, password, email, protocolVersion: 1 }));
+  if (!lobbyRoom) {
+    console.warn('[net] sendRegister called without lobby connection');
+    useGameStore.getState().addNotification({ level: 'error', title: 'Not connected', message: 'No connection to server. Please retry.' });
+    return false;
   }
+  // Schema rejects empty strings for email — only include when actually provided
+  const payload: any = { type: 'register', username, password, protocolVersion: 1 };
+  if (email && email.trim().length > 0) payload.email = email.trim();
+  return sendTyped(lobbyRoom, payload);
 }
 
-export function sendCharacterCreate(name: string, appearance: any) {
-  if (lobbyRoom) {
-    lobbyRoom.send(createClientMessage({ type: 'character_create', name, appearance }));
-  }
+export function sendCharacterCreate(name: string, appearance: any): boolean {
+  return sendTyped(lobbyRoom, { type: 'character_create', name, appearance });
 }
 
 export function sendCharacterSelect(characterId: string) {
-  if (lobbyRoom) {
-    lobbyRoom.send(createClientMessage({ type: 'character_select', characterId }));
-  }
+  return sendTyped(lobbyRoom, { type: 'character_select', characterId });
 }
 
 export function sendCharacterDelete(characterId: string, confirmation: string) {
-  if (lobbyRoom) {
-    lobbyRoom.send(createClientMessage({ type: 'character_delete', characterId, confirmation }));
-  }
+  return sendTyped(lobbyRoom, { type: 'character_delete', characterId, confirmation });
 }
 
 export function sendPing() {
   const timestamp = Date.now();
   if (gameRoom) {
-    gameRoom.send(createClientMessage({ type: 'ping', timestamp }));
+    sendTyped(gameRoom, { type: 'ping', timestamp });
   } else if (lobbyRoom) {
-    lobbyRoom.send(createClientMessage({ type: 'ping', timestamp }));
+    sendTyped(lobbyRoom, { type: 'ping', timestamp });
   }
 }
 

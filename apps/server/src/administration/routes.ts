@@ -1,6 +1,6 @@
 // Administration HTTP Routes
 
-import { Request, Response, Router } from 'express';
+import { Request, Response, Router, Express } from 'express';
 import { getDatabase, schema } from '../database/index.js';
 import { createLogger } from '../monitoring/logger.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -91,7 +91,7 @@ router.post('/players/:id/ban', requireAdmin, async (req: Request, res: Response
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const expiresAt = duration ? Date.now() + duration * 1000 : null;
+    const expiresAt = duration ? new Date(Date.now() + duration * 1000) : null;
     db.update(schema.users).set({
       isBanned: true,
       banReason: reason,
@@ -101,13 +101,13 @@ router.post('/players/:id/ban', requireAdmin, async (req: Request, res: Response
     // Log admin action
     db.insert(schema.adminLogs).values({
       id: uuidv4(),
-      adminId: 'admin', // Would be actual admin character ID
+      adminId: 'admin',
       action: 'ban',
       targetId: user.id,
       targetType: 'user',
       reason,
       details: { duration },
-      createdAt: Date.now(),
+      createdAt: new Date(),
     }).run();
 
     res.json({ success: true, message: 'Player banned' });
@@ -148,7 +148,7 @@ router.get('/metrics', requireAdmin, async (req: Request, res: Response) => {
       uptime: process.uptime(),
       memory: process.memoryUsage(),
       cpu: process.cpuUsage(),
-      eventLoopLag: 0, // Would use @nodejs/event-loop-lag
+      eventLoopLag: 0,
       timestamp: Date.now(),
     });
   } catch (error) {
@@ -157,7 +157,7 @@ router.get('/metrics', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-export function setupRoutes(app: Express.Application) {
+export function setupRoutes(app: Express) {
   app.use('/api/v1/admin', router);
   app.use('/admin', router); // Also mount at /admin for web panel
 }

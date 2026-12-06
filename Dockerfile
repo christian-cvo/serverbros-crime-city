@@ -22,7 +22,7 @@ RUN pnpm install --frozen-lockfile
 # Copy source code
 COPY . .
 
-# Build server only (client built separately)
+# Build server packages only (client built separately or served statically)
 RUN pnpm --filter=@serverbros/shared --filter=@serverbros/protocol --filter=@serverbros/physics --filter=@serverbros/content-schema --filter=@serverbros/server run build
 
 # Stage 2: Production runtime
@@ -40,7 +40,7 @@ RUN apk add --no-cache sqlite libstdc++
 # Copy built files
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
 COPY --from=builder /app/apps/server/package.json ./apps/server/
-COPY --from=builder /app/apps/client/dist ./apps/client/dist
+COPY --from=builder /app/apps/server/public ./apps/server/public
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/packages/shared/package.json ./packages/shared/
 COPY --from=builder /app/packages/protocol/dist ./packages/protocol/dist

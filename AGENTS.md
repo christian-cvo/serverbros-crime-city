@@ -4,7 +4,7 @@ This file defines the development standards, workflows, and conventions for AI a
 
 ## Project Overview
 
-**Serverbro's: Crime City** - A GTA 2 inspired multiplayer browser game built with TypeScript, Phaser 3, Colyseus, and React.
+**Serverbro's: Crime City** - A top-down open-world multiplayer crime game built with TypeScript, Phaser 3, Colyseus, and React.
 
 ## Development Standards
 

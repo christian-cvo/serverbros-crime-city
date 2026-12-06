@@ -3,35 +3,43 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { useGameStore } from '../stores/gameStore';
-import { vec2, distance } from '@serverbros/shared';
+import { sendInput } from '../network/colyseusClient';
+
+// Handed to the scene before the Phaser game is constructed. Phaser's scene
+// manager boots asynchronously, so the component cannot call scene.init() itself.
+let sceneStore: any = null;
 
 class GameScene extends Phaser.Scene {
   private gameStore: any;
   private playerSprite: Phaser.GameObjects.Sprite | null = null;
   private playerContainer: Phaser.GameObjects.Container | null = null;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
-  private wasd: any = null;
-  private pointer: Phaser.Input.Pointer | null = null;
+  private wasd: Record<string, Phaser.Input.Keyboard.Key> = {};
   private camera: Phaser.Cameras.Scene2D.Camera | null = null;
   private otherPlayers = new Map<string, Phaser.GameObjects.Container>();
   private vehicles = new Map<string, Phaser.GameObjects.Container>();
   private minimapCanvas: HTMLCanvasElement | null = null;
   private minimapCtx: CanvasRenderingContext2D | null = null;
+  private lastInputTime = 0;
+  private inputSequence = 0;
+  private lastSyncTime = 0;
 
   constructor() {
     super({ key: 'GameScene' });
   }
 
-  init(data: { store: any }) {
-    this.gameStore = data.store;
+  init() {
+    // Phaser calls init() itself — never call it manually. The store is handed
+    // over through a module-level reference before the game instance is created.
+    this.gameStore = sceneStore;
   }
 
   preload() {
     // Load placeholder assets
     this.load.image('player', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMzIiIGN5PSIyMCIgcj0iMTIiIGZpbGw9IiNmZjY2MDAiLz4KPGVsbGlwc2UgY3g9IjMyIiBjeT0iNDQiIHJ4PSIxOCIgcnk9IjEyIiBmaWxsPSIjZmY2NjAwIi8+Cjwvc3ZnPg==');
-    this.load.image('vehicle', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjY0IiB2aWV3Qm94PSIwIDAgMTI4IDY0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjQwIiByeD0iOCIgZmlsbPSIjZmY2NjAwIi8+CjxjaXJjbGUgY3g9IjI0IiBjeT0iNDAiIHI9IjgiIGZpbGw9IiMzMzMiLz4KPGNpcmNsZSBjeD0iMTA0IiBjeT0iNDAiIHI9IjgiIGZpbGw9IiMzMzMiLz4KPC9zdmc+');
-    this.load.image('road', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbHM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiMyMjIiLz4KPHJlY3QgeD0iNTQiIHk9IjAiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiMzMzMiLz4KPHJlY3QgeD0iNTQiIHk9IjAiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxMjgiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjIiLz4KPC9zdmc+');
-    this.load.image('building', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbHM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiMzMzMiLz4KPHJlY3QgeD0iMTYiIHk9IjE2IiB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIGZpbGw9IiM0NDQiLz4KPHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIGZpbGw9IiM2NjYiLz4KPHJlY3QgeD0iODQiIHk9IjI0IiB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIGZpbGw9IiM2NjYiLz4KPHJlY3QgeD0iMjQiIHk9Ijg0IiB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIGZpbGw9IiM2NjYiLz4KPHJlY3QgeD0iODQiIHk9Ijg0IiB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIGZpbGw9IiM2NjYiLz4KPC9zdmc+');
+    this.load.image('vehicle', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjY0IiB2aWV3Qm94PSIwIDAgMTI4IDY0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjQwIiByeD0iOCIgZmlsbD0iI2ZmNjYwMCIvPgo8Y2lyY2xlIGN4PSIyNCIgY3k9IjQwIiByPSI4IiBmaWxsPSIjMzMzIi8+CjxjaXJjbGUgY3g9IjEwNCIgY3k9IjQwIiByPSI4IiBmaWxsPSIjMzMzIi8+Cjwvc3ZnPg==');
+    this.load.image('road', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiBmaWxsPSIjMjIyIi8+CjxyZWN0IHg9IjU0IiB5PSIwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTI4IiBmaWxsPSIjMzMzIi8+CjxyZWN0IHg9IjU0IiB5PSIwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTI4IiBmaWxsPSJ3aGl0ZSIgb3BhY2l0eT0iMC4yIi8+PC9zdmc+');
+    this.load.image('building', 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiBmaWxsPSIjMzMzIi8+CjxyZWN0IHg9IjE2IiB5PSIxNiIgd2lkdGg9Ijk2IiBoZWlnaHQ9Ijk2IiBmaWxsPSIjNDQ0Ii8+CjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiBmaWxsPSIjNjY2Ii8+CjxyZWN0IHg9Ijg0IiB5PSIyNCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiBmaWxsPSIjNjY2Ii8+CjxyZWN0IHg9IjI0IiB5PSI4NCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiBmaWxsPSIjNjY2Ii8+CjxyZWN0IHg9Ijg0IiB5PSI4NCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiBmaWxsPSIjNjY2Ii8+PC9zdmc+');
   }
 
   create() {
@@ -155,12 +163,10 @@ class GameScene extends Phaser.Scene {
 
   setupInput() {
     this.cursors = this.input.keyboard!.createCursorKeys();
-    this.wasd = this.input.keyboard!.addKeys('W,A,S,D,SHIFT,SPACE,E,F,R,H,L,I,M,T,TAB,ESC');
-
-    this.pointer = this.input.activePointer;
+    this.wasd = this.input.keyboard!.addKeys('W,A,S,D,SHIFT,SPACE,E,F,R,H,L,I,M,T,TAB,ESC') as Record<string, Phaser.Input.Keyboard.Key>;
 
     // Mouse wheel for zoom
-    this.input.on('wheel', (pointer: any, currentlyOver: any, deltaX: number, deltaY: number, deltaZ: number) => {
+    this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _currentlyOver: any, _deltaX: number, deltaY: number, _deltaZ: number) => {
       if (this.camera) {
         const newZoom = Phaser.Math.Clamp(this.camera.zoom - deltaY * 0.001, 0.5, 2);
         this.camera.setZoom(newZoom);
@@ -182,14 +188,14 @@ class GameScene extends Phaser.Scene {
     // For now, we'll poll in update()
   }
 
-  update(time: number, delta: number) {
+  update(_time: number, _delta: number) {
     if (!this.playerContainer || !this.playerSprite) return;
 
     const player = this.gameStore.currentCharacter;
     if (!player) return;
 
     // Handle movement input
-    this.handleMovement(delta);
+    this.handleMovement();
 
     // Update camera
     this.updateCamera();
@@ -207,7 +213,7 @@ class GameScene extends Phaser.Scene {
     this.syncPosition();
   }
 
-  handleMovement(delta: number) {
+  handleMovement() {
     const body = this.playerContainer!.body as Phaser.Physics.Arcade.Body;
     const speed = this.wasd.SHIFT.isDown ? 300 : 200;
 
@@ -297,7 +303,7 @@ class GameScene extends Phaser.Scene {
     ctx.stroke();
 
     // Draw other players
-    this.otherPlayers.forEach((container, id) => {
+    this.otherPlayers.forEach((container: Phaser.GameObjects.Container, _id: string) => {
       const op = worldToMini(container.x, container.y);
       ctx.fillStyle = '#00aaff';
       ctx.beginPath();
@@ -306,7 +312,7 @@ class GameScene extends Phaser.Scene {
     });
 
     // Draw vehicles
-    this.vehicles.forEach((container) => {
+    this.vehicles.forEach((container: Phaser.GameObjects.Container, _id: string) => {
       const v = worldToMini(container.x, container.y);
       ctx.fillStyle = '#ffaa00';
       ctx.fillRect(v.x - 4, v.y - 2, 8, 4);
@@ -317,7 +323,7 @@ class GameScene extends Phaser.Scene {
     const players = this.gameStore.players;
     const currentId = this.gameStore.playerId;
 
-    players.forEach((p, id) => {
+    players.forEach((p: any, id: string) => {
       if (id === currentId) return;
 
       let container = this.otherPlayers.get(id);
@@ -357,9 +363,9 @@ class GameScene extends Phaser.Scene {
   }
 
   updateVehicles() {
-    const vehicles = this.gameStore.state.vehicles;
+    const vehicles = this.gameStore.vehicles;
 
-    vehicles.forEach((v, id) => {
+    vehicles.forEach((v: any, id: string) => {
       let container = this.vehicles.get(id);
       if (!container) {
         container = this.add.container(v.position.x, v.position.y);
@@ -397,7 +403,7 @@ class GameScene extends Phaser.Scene {
         move: { x: vx, y: vy },
         aim: this.gameStore.currentCharacter.aimDirection,
         actions: {
-          attack: this.pointer?.isDown || false,
+          attack: this.input.activePointer.isDown || false,
           secondary: false,
           interact: Phaser.Input.Keyboard.JustDown(this.wasd.E),
           enterVehicle: Phaser.Input.Keyboard.JustDown(this.wasd.F),
@@ -412,14 +418,11 @@ class GameScene extends Phaser.Scene {
       };
 
       // Send via network
-      if (window.sendInput) {
-        window.sendInput(input);
+      if ((window as any).sendInput) {
+        (window as any).sendInput(input);
       }
     }
   }
-
-  private lastInputTime = 0;
-  private inputSequence = 0;
 
   syncPosition() {
     if (!this.playerContainer) return;
@@ -433,23 +436,23 @@ class GameScene extends Phaser.Scene {
       };
       this.gameStore.currentCharacter.rotation = this.playerContainer.rotation;
       const body = this.playerContainer.body as Phaser.Physics.Arcade.Body;
-      this.gameStore.currentCharacter.velocity = { x: body.velocity.x, y: body.velocity.y };
+      (this.gameStore.currentCharacter as any).velocity = { x: body.velocity.x, y: body.velocity.y };
     }
   }
-
-  private lastSyncTime = 0;
 }
 
 export function GameCanvas() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const store = useGameStore();
+  const character = store.currentCharacter;
 
   useEffect(() => {
-    if (!canvasRef.current || !store.currentCharacter) return;
+    if (!canvasRef.current || !character) return;
+    sceneStore = store;
 
     const config: Phaser.Types.Core.GameConfig = {
-      type: Phaser.WEBGL,
+      type: Phaser.AUTO,
       parent: canvasRef.current,
       width: window.innerWidth,
       height: window.innerHeight,
@@ -465,9 +468,6 @@ export function GameCanvas() {
         },
       },
       scene: [GameScene],
-      sceneConfig: {
-        store,
-      },
       render: {
         antialias: true,
         pixelArt: false,
@@ -483,15 +483,15 @@ export function GameCanvas() {
 
     // Expose sendInput globally for scene
     (window as any).sendInput = (input: any) => {
-      // Import dynamically to avoid circular deps
-      import('../network/colyseusClient').then(({ sendInput }) => sendInput(input));
+      sendInput(input);
     };
 
     return () => {
       gameRef.current?.destroy(true);
       gameRef.current = null;
+      (window as any).sendInput = undefined;
     };
-  }, [store.currentCharacter]);
+  }, [character]);
 
   return <div id="game-canvas" ref={canvasRef} style={{ width: '100%', height: '100%' }} />;
 }

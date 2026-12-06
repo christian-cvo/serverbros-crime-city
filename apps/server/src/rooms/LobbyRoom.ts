@@ -1,14 +1,17 @@
-// Lobby Room - Handles authentication, character selection, and matchmaking
+// Lobby Room - Handles authentication, character selection, and matchmaking (Colyseus state-based)
 
 import { Room, Client } from 'colyseus';
-import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
+import { Schema, MapSchema, type } from '@colyseus/schema';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../monitoring/logger.js';
 import { getDatabase, schema } from '../database/index.js';
 import { config } from '../configuration/index.js';
-import { validateClientMessage, ClientMessage, ServerMessage, createServerMessage } from '@serverbros/protocol';
+import { validateClientMessage, createServerMessage } from '@serverbros/protocol';
 import { verifyPassword, hashPassword } from '../authentication/password.js';
 import { generateSessionToken, verifySessionToken } from '../authentication/session.js';
+import { sql } from 'drizzle-orm';
+import { GAME_CONSTANTS } from '@serverbros/shared';
+import { registerSession, unregisterSession } from '../stats.js';
 
 const logger = createLogger('lobby-room');
 
@@ -49,14 +52,13 @@ export class LobbyRoom extends Room<LobbyState> {
     this.state.serverName = config.SERVER_NAME;
     this.state.gameVersion = config.GAME_VERSION;
 
-    // Handle messages
-    this.onMessage('*', (client, type, message) => this.handleMessage(client, type, message));
+    this.onMessage('*', (client: Client, type: string | number, message: any) => this.handleMessage(client, type as string, message));
   }
 
   onJoin(client: Client, options: any) {
     logger.debug('Client joined lobby', { sessionId: client.sessionId, options });
+    registerSession(client.sessionId);
 
-    // Check for existing session token
     if (options.sessionToken) {
       const verified = verifySessionToken(options.sessionToken);
       if (verified) {
@@ -66,28 +68,23 @@ export class LobbyRoom extends Room<LobbyState> {
       }
     }
 
-    // Check for username/password auth
     if (options.username && options.password) {
       this.authenticateWithCredentials(client, options.username, options.password);
       return;
     }
 
-    // Anonymous connection - wait for auth message
     logger.debug('Client waiting for authentication', { sessionId: client.sessionId });
   }
 
   onLeave(client: Client, consented: boolean) {
     logger.debug('Client left lobby', { sessionId: client.sessionId, consented });
+    unregisterSession(client.sessionId);
     this.authenticatedClients.delete(client);
   }
 
   onDispose() {
     logger.info('Lobby room disposed');
   }
-
-  // ============================================
-  // Message Handling
-  // ============================================
 
   private handleMessage(client: Client, type: string, message: any) {
     const validated = validateClientMessage({ type, ...message });
@@ -116,16 +113,12 @@ export class LobbyRoom extends Room<LobbyState> {
         this.deleteCharacter(client, msg.characterId, msg.confirmation);
         break;
       case 'ping':
-        this.send(client, createServerMessage({ type: 'pong', clientTimestamp: msg.timestamp, serverTimestamp: Date.now() }));
+        client.send('pong', createServerMessage({ type: 'pong', clientTimestamp: msg.timestamp, serverTimestamp: Date.now() }));
         break;
       default:
         logger.warn('Unhandled message type in lobby', { type: msg.type });
     }
   }
-
-  // ============================================
-  // Authentication
-  // ============================================
 
   private async authenticateWithCredentials(client: Client, username: string, password: string) {
     try {
@@ -148,8 +141,7 @@ export class LobbyRoom extends Room<LobbyState> {
         return;
       }
 
-      // Update last login
-      this.db.update(schema.users).set({ lastLoginAt: Date.now(), lastIp: client.remoteAddress }).where(sql`${schema.users.id} = ${user.id}`).run();
+      this.db.update(schema.users).set({ lastLoginAt: new Date(), lastIp: (client as any).remoteAddress || '' }).where(sql`${schema.users.id} = ${user.id}`).run();
 
       const sessionToken = generateSessionToken(user.id);
       this.authenticatedClients.set(client, { userId: user.id });
@@ -163,7 +155,6 @@ export class LobbyRoom extends Room<LobbyState> {
 
   private async register(client: Client, username: string, password: string, email?: string) {
     try {
-      // Validate
       if (username.length < 3 || username.length > 32) {
         this.sendRegisterResult(client, false, 'Username must be 3-32 characters');
         return;
@@ -182,7 +173,6 @@ export class LobbyRoom extends Room<LobbyState> {
         return;
       }
 
-      // Check existing
       const existing = this.db.select().from(schema.users).where(sql`${schema.users.username} = ${username}`).get();
       if (existing) {
         this.sendRegisterResult(client, false, 'Username already taken');
@@ -197,7 +187,6 @@ export class LobbyRoom extends Room<LobbyState> {
         }
       }
 
-      // Create user
       const userId = uuidv4();
       const passwordHash = await hashPassword(password);
 
@@ -223,10 +212,6 @@ export class LobbyRoom extends Room<LobbyState> {
     }
   }
 
-  // ============================================
-  // Character Management
-  // ============================================
-
   private loadCharacters(client: Client, userId: string, sessionToken?: string) {
     const chars = this.db.select().from(schema.characters).where(sql`${schema.characters.userId} = ${userId}`).all();
 
@@ -240,25 +225,25 @@ export class LobbyRoom extends Room<LobbyState> {
       info.cash = char.cash;
       info.bank = char.bank;
       info.gangId = char.gangId || '';
-      info.lastPlayed = char.lastPlayedAt;
+      info.lastPlayed = Number(char.lastPlayedAt);
       this.state.characters.set(char.id, info);
     }
 
-    this.send(client, createServerMessage({
+    client.send('character_list', createServerMessage({
       type: 'character_list',
       characters: chars.map(c => ({
         id: c.id,
         name: c.name,
-        appearance: { skinId: c.skinId, hairId: c.hairId, clothingId: c.clothingId },
+        appearance: { skinId: c.skinId, hairId: c.hairId ?? undefined, clothingId: c.clothingId ?? undefined },
         cash: c.cash,
         bank: c.bank,
         gangId: c.gangId,
-        lastPlayed: c.lastPlayedAt,
+        lastPlayed: Number(c.lastPlayedAt),
       })),
     }));
 
     if (sessionToken) {
-      this.send(client, createServerMessage({
+      client.send('auth_result', createServerMessage({
         type: 'auth_result',
         success: true,
         playerId: userId,
@@ -266,11 +251,11 @@ export class LobbyRoom extends Room<LobbyState> {
         characters: chars.map(c => ({
           id: c.id,
           name: c.name,
-          appearance: { skinId: c.skinId, hairId: c.hairId, clothingId: c.clothingId },
+          appearance: { skinId: c.skinId, hairId: c.hairId ?? undefined, clothingId: c.clothingId ?? undefined },
           cash: c.cash,
           bank: c.bank,
           gangId: c.gangId,
-          lastPlayed: c.lastPlayedAt,
+          lastPlayed: Number(c.lastPlayedAt),
         })),
       }));
     }
@@ -283,7 +268,6 @@ export class LobbyRoom extends Room<LobbyState> {
       return;
     }
 
-    // Validate
     if (name.length < 1 || name.length > 32) {
       this.sendError(client, 'INVALID_NAME', 'Character name must be 1-32 characters');
       return;
@@ -293,21 +277,19 @@ export class LobbyRoom extends Room<LobbyState> {
       return;
     }
 
-    // Check name uniqueness
     const existing = this.db.select().from(schema.characters).where(sql`${schema.characters.name} = ${name}`).get();
     if (existing) {
       this.sendError(client, 'NAME_TAKEN', 'Character name already taken');
       return;
     }
 
-    // Check character limit
-    const count = this.db.select({ count: sql`count(*)` }).from(schema.characters).where(sql`${schema.characters.userId} = ${auth.userId}`).get();
-    if (count && count.count >= 5) {
+    const countResult = this.db.select({ count: sql`count(*)` }).from(schema.characters).where(sql`${schema.characters.userId} = ${auth.userId}`).get();
+    const count = countResult ? Number(countResult.count) : 0;
+    if (count >= 5) {
       this.sendError(client, 'CHARACTER_LIMIT', 'Maximum 5 characters per account');
       return;
     }
 
-    // Create character
     const characterId = uuidv4();
     const now = Date.now();
 
@@ -316,17 +298,16 @@ export class LobbyRoom extends Room<LobbyState> {
       userId: auth.userId,
       name,
       skinId: appearance.skinId || 'default',
-      hairId: appearance.hairId || null,
-      clothingId: appearance.clothingId || null,
-      cash: config.STARTING_CASH,
-      bank: config.STARTING_BANK,
+      hairId: appearance.hairId ?? undefined,
+      clothingId: appearance.clothingId ?? undefined,
+      cash: GAME_CONSTANTS.STARTING_CASH,
+      bank: GAME_CONSTANTS.STARTING_BANK,
       positionX: 1024,
       positionY: 1024,
-      createdAt: now,
-      updatedAt: now,
-    }).run();
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    } as any).run();
 
-    // Create inventory
     const inventoryId = uuidv4();
     this.db.insert(schema.inventories).values({
       id: inventoryId,
@@ -335,12 +316,10 @@ export class LobbyRoom extends Room<LobbyState> {
       maxWeight: 100,
     }).run();
 
-    // Create stats
     this.db.insert(schema.characterStats).values({
       characterId,
     }).run();
 
-    // Add starter items
     this.db.insert(schema.inventoryItems).values([
       { id: uuidv4(), inventoryId, itemTypeId: 'health_pack_small', quantity: 3, slot: 0 },
       { id: uuidv4(), inventoryId, itemTypeId: 'ammo_9mm', quantity: 1, slot: 1 },
@@ -348,14 +327,14 @@ export class LobbyRoom extends Room<LobbyState> {
 
     logger.info('Character created', { characterId, name, userId: auth.userId });
 
-    this.send(client, createServerMessage({
+    client.send('character_created', createServerMessage({
       type: 'character_created',
       character: {
         id: characterId,
         name,
         appearance: { skinId: appearance.skinId || 'default', hairId: appearance.hairId, clothingId: appearance.clothingId },
-        cash: config.STARTING_CASH,
-        bank: config.STARTING_BANK,
+        cash: GAME_CONSTANTS.STARTING_CASH,
+        bank: GAME_CONSTANTS.STARTING_BANK,
         gangId: null,
         lastPlayed: now,
       },
@@ -377,20 +356,18 @@ export class LobbyRoom extends Room<LobbyState> {
       return;
     }
 
-    // Update last played
-    this.db.update(schema.characters).set({ lastPlayedAt: Date.now() }).where(sql`${schema.characters.id} = ${characterId}`).run();
+    this.db.update(schema.characters).set({ lastPlayedAt: new Date() }).where(sql`${schema.characters.id} = ${characterId}`).run();
 
     auth.characterId = characterId;
 
-    // Move to game room
-    this.send(client, createServerMessage({
+    client.send('spawn', createServerMessage({
       type: 'spawn',
       entity: {
         entityType: 'player',
         id: character.id,
         username: (this.db.select().from(schema.users).where(sql`${schema.users.id} = ${auth.userId}`).get() || { username: 'Unknown' }).username,
         characterName: character.name,
-        appearance: { skinId: character.skinId, hairId: character.hairId, clothingId: character.clothingId },
+        appearance: { skinId: character.skinId, hairId: character.hairId ?? undefined, clothingId: character.clothingId ?? undefined },
         health: character.health,
         armor: character.armor,
         stamina: character.stamina,
@@ -414,7 +391,6 @@ export class LobbyRoom extends Room<LobbyState> {
       },
     }));
 
-    // Signal room to transfer to game room
     client.send(JSON.stringify({ type: 'transfer', room: 'game', characterId }));
 
     logger.info('Character selected, transferring to game room', { characterId, userId: auth.userId });
@@ -438,12 +414,11 @@ export class LobbyRoom extends Room<LobbyState> {
       return;
     }
 
-    // Delete character (cascades to inventory, stats, missions, etc.)
     this.db.delete(schema.characters).where(sql`${schema.characters.id} = ${characterId}`).run();
 
     logger.info('Character deleted', { characterId, userId: auth.userId });
 
-    this.send(client, createServerMessage({
+    client.send('character_deleted', createServerMessage({
       type: 'character_deleted',
       characterId,
     }));
@@ -451,12 +426,8 @@ export class LobbyRoom extends Room<LobbyState> {
     this.loadCharacters(client, auth.userId);
   }
 
-  // ============================================
-  // Response Helpers
-  // ============================================
-
   private sendAuthResult(client: Client, success: boolean, error?: string, requiresCharacterCreation = false) {
-    this.send(client, createServerMessage({
+    client.send('auth_result', createServerMessage({
       type: 'auth_result',
       success,
       error,
@@ -465,7 +436,7 @@ export class LobbyRoom extends Room<LobbyState> {
   }
 
   private sendRegisterResult(client: Client, success: boolean, error?: string, playerId?: string) {
-    this.send(client, createServerMessage({
+    client.send('register_result', createServerMessage({
       type: 'register_result',
       success,
       playerId,
@@ -474,7 +445,7 @@ export class LobbyRoom extends Room<LobbyState> {
   }
 
   private sendError(client: Client, code: string, message: string) {
-    this.send(client, createServerMessage({
+    client.send('error', createServerMessage({
       type: 'error',
       code,
       message,
@@ -482,6 +453,3 @@ export class LobbyRoom extends Room<LobbyState> {
     }));
   }
 }
-
-// Import sql for drizzle
-import { sql } from 'drizzle-orm';

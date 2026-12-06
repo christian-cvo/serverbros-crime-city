@@ -11,20 +11,18 @@ import { connectToServer, disconnectFromServer } from './network/colyseusClient'
 
 export function App() {
   const [gameState, setGameState] = useState<'loading' | 'menu' | 'playing'>('loading');
-  const { setState, state } = useGameStore();
+  const { currentCharacter } = useGameStore();
 
   useEffect(() => {
     // Initialize game
     const init = async () => {
       try {
-        // Try to restore session
+        // Always connect to the lobby (session restore when a token exists,
+        // otherwise an anonymous lobby connection so register/login work)
         const sessionToken = localStorage.getItem('sessionToken');
-        if (sessionToken) {
-          const connected = await connectToServer(sessionToken);
-          if (connected) {
-            setGameState('menu');
-            return;
-          }
+        const connected = await connectToServer(sessionToken || undefined);
+        if (!connected) {
+          console.warn('[app] Could not connect to lobby');
         }
         setGameState('menu');
       } catch (error) {
@@ -42,12 +40,12 @@ export function App() {
 
   // Listen for game state changes
   useEffect(() => {
-    if (state.currentCharacter) {
+    if (currentCharacter) {
       setGameState('playing');
     } else if (gameState === 'playing') {
       setGameState('menu');
     }
-  }, [state.currentCharacter, gameState]);
+  }, [currentCharacter, gameState]);
 
   return (
     <div id="app" className={gameState}>

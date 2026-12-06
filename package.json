@@ -2,7 +2,7 @@
   "name": "serverbros-crime-city",
   "version": "0.1.0",
   "private": true,
-  "description": "Serverbro's: Crime City - A GTA 2 inspired multiplayer browser game",
+  "description": "Serverbro's: Crime City - open-world multiplayer crime survival",
   "author": "christian-cvo",
   "license": "UNLICENSED",
   "scripts": {

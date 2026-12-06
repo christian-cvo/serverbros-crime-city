@@ -2,7 +2,7 @@
 
 **One city. No rules.**
 
-A GTA 2 inspired multiplayer open-world action sandbox game, playable in your browser.
+A multiplayer open-world crime survival sandbox, playable in your browser.
 
 [![CI](https://github.com/christian-cvo/serverbros-crime-city/workflows/CI/badge.svg)](https://github.com/christian-cvo/serverbros-crime-city/actions/workflows/ci.yml)
 [![Release](https://github.com/christian-cvo/serverbros-crime-city/workflows/Release/badge.svg)](https://github.com/christian-cvo/serverbros-crime-city/actions/workflows/release.yml)
@@ -11,13 +11,13 @@ A GTA 2 inspired multiplayer open-world action sandbox game, playable in your br
 
 ## Overview
 
-Serverbro's: Crime City is a modern spiritual successor to the classic GTA 2, built as a browser-based multiplayer game. Experience the thrill of a living city with vehicles, gangs, missions, and a persistent world - all without installing any client software.
+Serverbro's: Crime City is a top-down open-world crime survival game built for the browser. Experience the thrill of a living city with vehicles, gangs, missions, and a persistent world - all without installing any client software.
 
 ### Features
 
 - **Top-Down 2.5D Graphics** - High-resolution sprites with perspective buildings, dynamic lighting, and weather
 - **Real-time Multiplayer** - Up to 32 players per server with authoritative server simulation
-- **Arcade Vehicle Physics** - GTA 2-style driving with drifting, handbrake turns, and vehicle damage
+- **Arcade Vehicle Physics** - top-down drift driving with handbrake turns and vehicle damage
 - **Living City** - NPCs with daily routines, traffic systems, police with wanted levels
 - **Gang Warfare** - Three factions battling for territory control
 - **Mission System** - Story missions, random events, and cooperative multiplayer missions

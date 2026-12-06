@@ -1,7 +1,16 @@
 // Game Store - Zustand state management
 
 import { create } from 'zustand';
-import { PlayerState, VehicleState, NpcState, Vec2 } from '@serverbros/protocol';
+import { VehicleState, NpcState } from '@serverbros/protocol';
+import { Vec2 } from '@serverbros/shared';
+
+// crypto.randomUUID() only exists in secure contexts (HTTPS/localhost).
+// The game can be served over plain HTTP, so fall back to a simple ID.
+function createId(): string {
+  const c = typeof globalThis !== 'undefined' ? (globalThis as any).crypto : undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 interface Player {
   id: string;
@@ -25,6 +34,7 @@ interface Player {
 interface GameState {
   // Connection
   isConnected: boolean;
+  isAuthenticated: boolean;
   sessionToken: string | null;
   playerId: string | null;
   room: any | null;
@@ -49,6 +59,7 @@ interface GameState {
 
   // Actions
   setConnected: (connected: boolean) => void;
+  setAuthenticated: (authenticated: boolean) => void;
   setSessionToken: (token: string | null) => void;
   setPlayerId: (id: string | null) => void;
   setRoom: (room: any) => void;
@@ -75,6 +86,7 @@ interface GameState {
 
 const initialState = {
   isConnected: false,
+  isAuthenticated: false,
   sessionToken: null,
   playerId: null,
   room: null,
@@ -94,6 +106,7 @@ export const useGameStore = create<GameState>()((set) => ({
   ...initialState,
 
   setConnected: (connected) => set({ isConnected: connected }),
+  setAuthenticated: (authenticated) => set({ isAuthenticated: authenticated }),
   setSessionToken: (token) => set({ sessionToken: token }),
   setPlayerId: (id) => set({ playerId: id }),
   setRoom: (room) => set({ room }),
@@ -174,7 +187,8 @@ export const useGameStore = create<GameState>()((set) => ({
   })),
 
   addNotification: (notif) => set((state) => ({
-    notifications: [...state.notifications, { ...notif, id: crypto.randomUUID() }],
+    // crypto.randomUUID() is unavailable on plain HTTP origins (non-secure context)
+    notifications: [...state.notifications, { ...notif, id: createId() }],
   })),
 
   removeNotification: (id) => set((state) => ({

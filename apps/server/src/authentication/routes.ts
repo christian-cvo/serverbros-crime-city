@@ -1,11 +1,12 @@
 // Authentication HTTP Routes
 
-import { Request, Response, Router } from 'express';
+import { Request, Response, Router, Application } from 'express';
 import { getDatabase, schema } from '../database/index.js';
 import { hashPassword, verifyPassword, needsRehash } from './password.js';
 import { generateSessionToken, verifySessionToken } from './session.js';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../monitoring/logger.js';
+import { sql } from 'drizzle-orm';
 
 const logger = createLogger('auth-routes');
 const router = Router();
@@ -101,7 +102,7 @@ router.post('/login', async (req: Request, res: Response) => {
     }
 
     // Update last login
-    db.update(schema.users).set({ lastLoginAt: Date.now(), lastIp: req.ip }).where(sql`${schema.users.id} = ${user.id}`).run();
+    db.update(schema.users).set({ lastLoginAt: new Date(), lastIp: req.ip }).where(sql`${schema.users.id} = ${user.id}`).run();
 
     const sessionToken = generateSessionToken(user.id);
 
@@ -163,10 +164,6 @@ router.post('/logout', async (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
-export function setupAuthRoutes(app: Express.Application) {
+export function setupAuthRoutes(app: Application) {
   app.use('/api/v1/auth', router);
 }
-
-// Import sql
-import { sql } from 'drizzle-orm';
-import { Express } from 'express';

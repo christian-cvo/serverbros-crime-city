@@ -1,7 +1,7 @@
 {
   "name": "Serverbro's: Crime City",
   "short_name": "SCC",
-  "description": "A GTA 2 inspired multiplayer browser game",
+  "description": "Open-world multiplayer crime survival",
   "start_url": "/",
   "display": "fullscreen",
   "background_color": "#0a0a0a",

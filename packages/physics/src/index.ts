@@ -940,3 +940,32 @@ function lerp(out: Vec2, a: Vec2, b: Vec2, t: number): Vec2 {
   out.y = a.y + (b.y - a.y) * t;
   return out;
 }
+
+// Re-export shared math utilities
+export type { 
+  Vec2, 
+  AABB 
+} from '@serverbros/shared';
+
+export { 
+  vec2, 
+  clone, 
+  add, 
+  sub, 
+  scale, 
+  length, 
+  normalize, 
+  dot, 
+  distance, 
+  distanceSq, 
+  angle, 
+  rotate, 
+  clampLength,
+  aabbFromCenterSize,
+  aabbIntersects,
+  aabbContains,
+  aabbExpand,
+  aabbUnion,
+  aabbCenter,
+  aabbSize
+} from '@serverbros/shared';

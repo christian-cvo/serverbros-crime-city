@@ -12,6 +12,7 @@ import { monitor } from '@colyseus/monitor';
 
 import { config } from './configuration/index.js';
 import { logger } from './monitoring/logger.js';
+import { statsPayload } from './stats.js';
 import { GameRoom } from './rooms/GameRoom.js';
 import { LobbyRoom } from './rooms/LobbyRoom.js';
 import { setupRoutes } from './administration/routes.js';
@@ -43,13 +44,14 @@ app.use(cors({
   credentials: true,
 }));
 
-// Rate limiting
+// Rate limiting - skip WebSocket upgrades
 const limiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: config.NODE_ENV === 'production' ? 100 : 1000,
   message: { error: 'Too many requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.headers.upgrade === 'websocket',
 });
 app.use(limiter);
 
@@ -73,6 +75,16 @@ app.get('/health/ready', (_req, res) => {
   res.status(200).json({ status: 'ready', timestamp: Date.now() });
 });
 
+// Public server stats for the menu status bar
+app.get('/api/v1/stats', (_req, res) => {
+  res.status(200).json(statsPayload());
+});
+
+// TEST ROUTE
+app.get('/test', (_req, res) => {
+  res.status(200).json({ status: 'test ok', timestamp: Date.now() });
+});
+
 // ============================================
 // Colyseus Server Setup
 // ============================================
@@ -93,7 +105,9 @@ gameServer.define('game', GameRoom);
 
 // Monitor panel (protected in production)
 if (config.NODE_ENV !== 'production' || config.ADMIN_MONITOR_ENABLED) {
-  app.use('/colyseus', monitor(gameServer));
+  // @ts-ignore - monitor types are incompatible with current Colyseus version
+  const monitorApp = monitor(gameServer as any);
+  app.use('/colyseus', monitorApp);
 }
 
 // ============================================
@@ -103,13 +117,28 @@ if (config.NODE_ENV !== 'production' || config.ADMIN_MONITOR_ENABLED) {
 setupAuthRoutes(app);
 setupRoutes(app);
 
-// Static files for client build (in production)
-if (config.NODE_ENV === 'production') {
-  app.use(express.static(config.CLIENT_BUILD_PATH));
-  app.get('*', (_req, res) => {
-    res.sendFile('index.html', { root: config.CLIENT_BUILD_PATH });
-  });
-}
+// Static files for client build (in production) - serve public folder
+// Always serve static files regardless of NODE_ENV
+const clientBuildPath = config.CLIENT_BUILD_PATH || '/app/apps/server/public';
+const fs = require('fs');
+const path = require('path');
+const resolvedPath = path.resolve(clientBuildPath);
+const finalPath = fs.existsSync(resolvedPath) ? resolvedPath : '/app/apps/server/public';
+
+console.log(`[Static] Serving client from: ${finalPath}`);
+console.log(`[Static] Exists: ${fs.existsSync(finalPath)}`);
+console.log(`[Static] Contents: ${fs.readdirSync(finalPath).join(', ')}`);
+
+app.use((req, res, next) => {
+  console.log(`[Static] ${req.method} ${req.path}`);
+  next();
+});
+
+app.use(express.static(finalPath, { index: false }));
+
+app.get('*', (_req, res) => {
+  res.sendFile('index.html', { root: finalPath });
+});
 
 // ============================================
 // Error Handling
@@ -140,18 +169,13 @@ async function start() {
     setupAdminCommands(gameServer);
     logger.info('Admin commands registered');
 
-    // Start Colyseus
+    // Start Colyseus (this also starts the HTTP server)
     await gameServer.listen(config.SERVER_PORT);
     logger.info(`Game server listening on port ${config.SERVER_PORT}`);
-
-    // Start HTTP server
-    httpServer.listen(config.SERVER_PORT, config.SERVER_HOST, () => {
-      logger.info(`HTTP server listening on ${config.SERVER_HOST}:${config.SERVER_PORT}`);
-      logger.info(`Public URL: ${config.PUBLIC_URL}`);
-      logger.info(`Max players: ${config.MAX_PLAYERS}`);
-      logger.info(`Tick rate: ${config.TICK_RATE} Hz`);
-      logger.info(`Patch rate: ${config.PATCH_RATE} Hz`);
-    });
+    logger.info(`Public URL: ${config.PUBLIC_URL}`);
+    logger.info(`Max players: ${config.MAX_PLAYERS}`);
+    logger.info(`Tick rate: ${config.TICK_RATE} Hz`);
+    logger.info(`Patch rate: ${config.PATCH_RATE} Hz`);
 
     // Graceful shutdown
     process.on('SIGTERM', () => shutdown(gameServer, httpServer, 'SIGTERM'));

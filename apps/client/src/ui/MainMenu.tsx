@@ -1,28 +1,64 @@
-// Main Menu Component
+// Main Menu Component — Crime City themed auth screens
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useGameStore } from '../stores/gameStore';
-import { sendAuthenticate, sendRegister, sendCharacterSelect, sendCharacterCreate, sendCharacterDelete, connectToServer } from '../network/colyseusClient';
+import {
+  sendAuthenticate,
+  sendRegister,
+  sendCharacterSelect,
+  sendCharacterCreate,
+  sendCharacterDelete,
+  connectToServer,
+  getLobbyRoom,
+} from '../network/colyseusClient';
+import { AuthScreen, FieldIcon, EyeIcon } from './AuthShell';
+
+type View = 'main' | 'login' | 'register' | 'characterSelect' | 'characterCreate';
 
 export function MainMenu() {
-  const { state, characters, isConnected } = useGameStore();
-  const [view, setView] = useState<'main' | 'login' | 'register' | 'characterSelect' | 'characterCreate'>('main');
+  const { characters, isConnected, isAuthenticated, notifications, removeNotification } = useGameStore();
+  const [view, setView] = useState<View>('main');
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [registerForm, setRegisterForm] = useState({ username: '', password: '', email: '', confirmPassword: '' });
   const [createForm, setCreateForm] = useState({ name: '', skinId: 'default' });
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
+
+  // Auto-navigate once the server accepted login/registration
+  useEffect(() => {
+    if (isAuthenticated && (view === 'login' || view === 'register')) {
+      setBusy(false);
+      setView('characterSelect');
+    }
+  }, [isAuthenticated, view]);
+
+  const ensureConnected = async (): Promise<boolean> => {
+    if (isConnected && getLobbyRoom()) return true;
+    setBusy(true);
+    const ok = await connectToServer();
+    setBusy(false);
+    if (!ok) {
+      setError('Verbindung zum Server fehlgeschlagen');
+      return false;
+    }
+    return true;
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setBusy(true);
     try {
-      await connectToServer();
-      // Wait a bit for connection
-      await new Promise(r => setTimeout(r, 500));
-      sendAuthenticate(loginForm.username, loginForm.password);
-    } catch (err) {
-      setError('Connection failed');
+      if (!(await ensureConnected())) return;
+      setBusy(false);
+      const sent = sendAuthenticate(loginForm.username, loginForm.password);
+      if (!sent) setError('Verbindung zum Server fehlgeschlagen');
+    } catch {
+      setBusy(false);
+      setError('Verbindung zum Server fehlgeschlagen');
     }
   };
 
@@ -30,211 +66,301 @@ export function MainMenu() {
     e.preventDefault();
     setError('');
     if (registerForm.password !== registerForm.confirmPassword) {
-      setError('Passwords do not match');
+      setError('Passwörter stimmen nicht überein');
       return;
     }
-    sendRegister(registerForm.username, registerForm.password, registerForm.email);
+    if (registerForm.password.length < 8) {
+      setError('Passwort muss mindestens 8 Zeichen haben');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (!(await ensureConnected())) return;
+      setBusy(false);
+      const sent = sendRegister(registerForm.username, registerForm.password, registerForm.email || undefined);
+      if (!sent) setError('Verbindung zum Server fehlgeschlagen');
+    } catch {
+      setBusy(false);
+      setError('Verbindung zum Server fehlgeschlagen');
+    }
   };
 
-  const handleCreateCharacter = (e: React.FormEvent) => {
+  const handleCreateCharacter = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (createForm.name.length < 1) {
-      setError('Name required');
+    if (createForm.name.trim().length < 1) {
+      setError('Name erforderlich');
       return;
     }
-    sendCharacterCreate(createForm.name, { skinId: createForm.skinId });
+    if (!(await ensureConnected())) return;
+    sendCharacterCreate(createForm.name.trim(), { skinId: createForm.skinId });
+    setView('characterSelect');
   };
 
-  const handleSelectCharacter = (characterId: string) => {
-    sendCharacterSelect(characterId);
+  const handlePlay = async () => {
+    setError('');
+    if (!(await ensureConnected())) return;
+    setView(isAuthenticated ? 'characterSelect' : 'login');
   };
 
   const handleDeleteCharacter = (characterId: string) => {
-    if (window.confirm('Type DELETE to confirm character deletion')) {
+    if (window.confirm('Charakter wirklich löschen? Bestätige mit OK')) {
       sendCharacterDelete(characterId, 'DELETE');
     }
   };
 
+  const notificationBar = notifications.length > 0 && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
+      {notifications.slice(-3).map(n => (
+        <div
+          key={n.id}
+          className={`cc-error ${n.level === 'success' ? 'success' : ''}`}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}
+        >
+          <span>
+            <strong>{n.title}</strong> {n.message}
+          </span>
+          <button type="button" onClick={() => removeNotification(n.id)} aria-label="Schließen">✕</button>
+        </div>
+      ))}
+    </div>
+  );
+
+  // ---------------------------------------------------------------- main
+
   if (view === 'main') {
     return (
-      <div className="main-menu">
-        <div className="menu-header">
-          <h1 className="menu-title">Serverbro's: Crime City</h1>
-          <p className="menu-slogan">One city. No rules.</p>
+      <AuthScreen>
+        <div className="cc-panel">
+          {notificationBar}
+          <div className="cc-form">
+            <button className="cc-btn cc-btn-primary" onClick={handlePlay} disabled={busy}>
+              {busy ? 'Verbinde…' : 'Play'}
+            </button>
+            <button className="cc-btn cc-btn-ghost" onClick={() => setView('register')}>
+              Registrieren
+            </button>
+          </div>
+          <div className="cc-link-row cc-connhint">
+            <span className={`cc-mini-dot ${isConnected ? 'ok' : 'off'}`} />
+            {isConnected ? 'Mit Server verbunden' : 'Keine Verbindung'}
+            {isAuthenticated ? ' · Account: eingeloggt' : ''}
+          </div>
         </div>
-        <div className="menu-server-info">
-          <span>Status: {isConnected ? '🟢 Connected' : '🔴 Disconnected'}</span>
-          <span>Players: {characters.length}/32</span>
-        </div>
-        <div className="menu-buttons">
-          <button className="menu-btn primary" onClick={() => setView('characterSelect')}>
-            Play
-          </button>
-          <button className="menu-btn secondary" onClick={() => setView('login')}>
-            Login
-          </button>
-          <button className="menu-btn secondary" onClick={() => setView('register')}>
-            Register
-          </button>
-          <button className="menu-btn secondary" onClick={() => window.open('https://github.com/christian-cvo/serverbros-crime-city', '_blank')}>
-            GitHub
-          </button>
-        </div>
-        <div className="menu-footer">
-          v0.1.0-alpha | https://scc.serverbro.de
-        </div>
-      </div>
+      </AuthScreen>
     );
   }
+
+  // ---------------------------------------------------------------- login
 
   if (view === 'login') {
     return (
-      <div className="auth-form">
-        <h2>Login</h2>
-        <form onSubmit={handleLogin}>
-          <div className="form-group">
-            <label>Username</label>
-            <input
-              type="text"
-              value={loginForm.username}
-              onChange={e => setLoginForm({ ...loginForm, username: e.target.value })}
-              required
-              autoFocus
-            />
-          </div>
-          <div className="form-group">
-            <label>Password</label>
-            <input
-              type="password"
-              value={loginForm.password}
-              onChange={e => setLoginForm({ ...loginForm, password: e.target.value })}
-              required
-            />
-          </div>
-          {error && <div className="form-error">{error}</div>}
-          <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Login</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setView('main')} style={{ flex: 1 }}>Back</button>
-          </div>
-        </form>
-      </div>
+      <AuthScreen>
+        <div className="cc-panel">
+          {notificationBar}
+          <form className="cc-form" onSubmit={handleLogin}>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="user" /></span>
+              <input
+                type="text"
+                placeholder="Benutzername"
+                value={loginForm.username}
+                onChange={e => setLoginForm({ ...loginForm, username: e.target.value })}
+                required
+                minLength={3}
+                maxLength={32}
+                autoFocus
+                autoComplete="username"
+              />
+            </div>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="lock" /></span>
+              <input
+                type={showLoginPassword ? 'text' : 'password'}
+                placeholder="Passwort"
+                value={loginForm.password}
+                onChange={e => setLoginForm({ ...loginForm, password: e.target.value })}
+                required
+                minLength={8}
+                autoComplete="current-password"
+              />
+              <button
+                type="button"
+                className="cc-eye"
+                onClick={() => setShowLoginPassword(v => !v)}
+                aria-label={showLoginPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
+              >
+                <EyeIcon open={showLoginPassword} />
+              </button>
+            </div>
+            {error && <div className="cc-error">{error}</div>}
+            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
+              {busy ? 'Verbinde…' : 'Anmelden'}
+            </button>
+            <button type="button" className="cc-btn cc-btn-ghost" onClick={() => setView('register')}>
+              Registrieren
+            </button>
+            <div className="cc-link-row">
+              <button
+                type="button"
+                className="cc-link"
+                onClick={() => setError('Passwort-Reset kommt mit dem nächsten Update.')}
+              >
+                Passwort vergessen?
+              </button>
+            </div>
+          </form>
+        </div>
+      </AuthScreen>
     );
   }
+
+  // ---------------------------------------------------------------- register
 
   if (view === 'register') {
     return (
-      <div className="auth-form">
-        <h2>Register</h2>
-        <form onSubmit={handleRegister}>
-          <div className="form-group">
-            <label>Username</label>
-            <input
-              type="text"
-              value={registerForm.username}
-              onChange={e => setRegisterForm({ ...registerForm, username: e.target.value })}
-              required
-              autoFocus
-            />
-          </div>
-          <div className="form-group">
-            <label>Email (optional)</label>
-            <input
-              type="email"
-              value={registerForm.email}
-              onChange={e => setRegisterForm({ ...registerForm, email: e.target.value })}
-            />
-          </div>
-          <div className="form-group">
-            <label>Password</label>
-            <input
-              type="password"
-              value={registerForm.password}
-              onChange={e => setRegisterForm({ ...registerForm, password: e.target.value })}
-              required
-              minLength={8}
-            />
-          </div>
-          <div className="form-group">
-            <label>Confirm Password</label>
-            <input
-              type="password"
-              value={registerForm.confirmPassword}
-              onChange={e => setRegisterForm({ ...registerForm, confirmPassword: e.target.value })}
-              required
-            />
-          </div>
-          {error && <div className="form-error">{error}</div>}
-          <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Register</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setView('main')} style={{ flex: 1 }}>Back</button>
-          </div>
-        </form>
-      </div>
+      <AuthScreen>
+        <div className="cc-panel">
+          {notificationBar}
+          <form className="cc-form" onSubmit={handleRegister}>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="user" /></span>
+              <input
+                type="text"
+                placeholder="Benutzername"
+                value={registerForm.username}
+                onChange={e => setRegisterForm({ ...registerForm, username: e.target.value })}
+                required
+                minLength={3}
+                maxLength={32}
+                autoFocus
+                autoComplete="username"
+              />
+            </div>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="mail" /></span>
+              <input
+                type="email"
+                placeholder="E-Mail (optional)"
+                value={registerForm.email}
+                onChange={e => setRegisterForm({ ...registerForm, email: e.target.value })}
+                autoComplete="email"
+              />
+            </div>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="lock" /></span>
+              <input
+                type={showRegisterPassword ? 'text' : 'password'}
+                placeholder="Passwort"
+                value={registerForm.password}
+                onChange={e => setRegisterForm({ ...registerForm, password: e.target.value })}
+                required
+                minLength={8}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                className="cc-eye"
+                onClick={() => setShowRegisterPassword(v => !v)}
+                aria-label={showRegisterPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
+              >
+                <EyeIcon open={showRegisterPassword} />
+              </button>
+            </div>
+            <div className="cc-field">
+              <span className="cc-field-icon"><FieldIcon name="lock" /></span>
+              <input
+                type={showRegisterPassword ? 'text' : 'password'}
+                placeholder="Passwort bestätigen"
+                value={registerForm.confirmPassword}
+                onChange={e => setRegisterForm({ ...registerForm, confirmPassword: e.target.value })}
+                required
+                autoComplete="new-password"
+              />
+            </div>
+            {error && <div className="cc-error">{error}</div>}
+            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
+              {busy ? 'Verbinde…' : 'Konto erstellen'}
+            </button>
+            <button type="button" className="cc-btn cc-btn-ghost" onClick={() => setView('login')}>
+              Zurück zum Login
+            </button>
+          </form>
+        </div>
+      </AuthScreen>
     );
   }
+
+  // ---------------------------------------------------------------- characters
 
   if (view === 'characterSelect') {
     return (
-      <div className="auth-form" style={{ maxWidth: '800px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h2>Select Character</h2>
-          <button className="btn btn-primary" onClick={() => setView('characterCreate')}>Create New</button>
-        </div>
-        {characters.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-            No characters yet. Create your first character!
+      <AuthScreen wide>
+        <div className="cc-panel wide">
+          {notificationBar}
+          <div className="cc-head-row">
+            <div className="cc-panel-title">Charakterauswahl</div>
+            <button className="cc-btn cc-btn-ghost" onClick={() => setView('characterCreate')}>
+              Neu erstellen
+            </button>
           </div>
-        ) : (
-          <div className="character-list">
-            {characters.map(char => (
-              <div
-                key={char.id}
-                className={`character-card ${selectedCharacter === char.id ? 'selected' : ''}`}
-                onClick={() => setSelectedCharacter(char.id)}
-              >
-                <div className="character-name">{char.characterName}</div>
-                <div className="character-stats">
-                  <span>Level {Math.max(1, Math.floor((char.cash / 10000) + 1))}</span>
-                  <span>${char.cash.toLocaleString()}</span>
-                  <span>Gang: {char.gangId || 'None'}</span>
+          {characters.length === 0 ? (
+            <div className="cc-empty">Noch kein Charakter. Erstelle deinen ersten!</div>
+          ) : (
+            <div className="cc-character-list">
+              {characters.map(char => (
+                <div
+                  key={char.id}
+                  className={`cc-character-card ${selectedCharacter === char.id ? 'selected' : ''}`}
+                  onClick={() => setSelectedCharacter(char.id)}
+                >
+                  <div className="cc-character-name">{char.characterName}</div>
+                  <div className="cc-character-stats">
+                    <span>Level {Math.max(1, Math.floor((char.cash / 10000) + 1))}</span>
+                    <span>${char.cash.toLocaleString()}</span>
+                    <span>Gang: {char.gangId || 'Keine'}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+          <div className="cc-row" style={{ marginTop: '14px' }}>
+            <button
+              className="cc-btn cc-btn-primary"
+              onClick={() => selectedCharacter && sendCharacterSelect(selectedCharacter)}
+              disabled={!selectedCharacter}
+            >
+              Spiel betreten
+            </button>
+            <button
+              className="cc-btn cc-btn-danger"
+              onClick={() => selectedCharacter && handleDeleteCharacter(selectedCharacter)}
+              disabled={!selectedCharacter}
+            >
+              Löschen
+            </button>
+            <button className="cc-btn cc-btn-ghost" onClick={() => setView('main')}>
+              Zurück
+            </button>
           </div>
-        )}
-        <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-          <button
-            className="btn btn-primary"
-            style={{ flex: 1 }}
-            onClick={() => selectedCharacter && handleSelectCharacter(selectedCharacter)}
-            disabled={!selectedCharacter}
-          >
-            Enter Game
-          </button>
-          <button
-            className="btn btn-danger"
-            style={{ flex: 1 }}
-            onClick={() => selectedCharacter && handleDeleteCharacter(selectedCharacter!)}
-            disabled={!selectedCharacter}
-          >
-            Delete
-          </button>
-          <button className="btn btn-secondary" onClick={() => setView('main')}>Back</button>
         </div>
-      </div>
+      </AuthScreen>
     );
   }
 
-  if (view === 'characterCreate') {
-    return (
-      <div className="auth-form">
-        <h2>Create Character</h2>
-        <form onSubmit={handleCreateCharacter}>
-          <div className="form-group">
-            <label>Character Name</label>
+  // ---------------------------------------------------------------- create character
+
+  return (
+    <AuthScreen>
+      <div className="cc-panel">
+        {notificationBar}
+        <div className="cc-panel-title" style={{ marginBottom: '16px' }}>Charakter erstellen</div>
+        <form className="cc-form" onSubmit={handleCreateCharacter}>
+          <div className="cc-field">
+            <span className="cc-field-icon"><FieldIcon name="user" /></span>
             <input
               type="text"
+              placeholder="Name des Charakters"
               value={createForm.name}
               onChange={e => setCreateForm({ ...createForm, name: e.target.value })}
               required
@@ -242,23 +368,32 @@ export function MainMenu() {
               autoFocus
             />
           </div>
-          <div className="form-group">
-            <label>Appearance</label>
-            <select value={createForm.skinId} onChange={e => setCreateForm({ ...createForm, skinId: e.target.value })}>
-              <option value="default">Default</option>
-              <option value="skin_1">Skin 1</option>
-              <option value="skin_2">Skin 2</option>
+          <div className="cc-field">
+            <span className="cc-field-icon"><FieldIcon name="user" /></span>
+            <select
+              value={createForm.skinId}
+              onChange={e => setCreateForm({ ...createForm, skinId: e.target.value })}
+              style={{
+                flex: 1,
+                height: '100%',
+                background: 'transparent',
+                border: 0,
+                outline: 'none',
+                color: '#ecebe8',
+                fontFamily: "'Barlow Semi Condensed', sans-serif",
+                fontSize: 'clamp(15px, 1.7vw, 20px)',
+              }}
+            >
+              <option value="default" style={{ background: '#0b0e13' }}>Standard</option>
+              <option value="skin_1" style={{ background: '#0b0e13' }}>Skin 1</option>
+              <option value="skin_2" style={{ background: '#0b0e13' }}>Skin 2</option>
             </select>
           </div>
-          {error && <div className="form-error">{error}</div>}
-          <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Create</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setView('characterSelect')} style={{ flex: 1 }}>Back</button>
-          </div>
+          {error && <div className="cc-error">{error}</div>}
+          <button type="submit" className="cc-btn cc-btn-primary">Erstellen</button>
+          <button type="button" className="cc-btn cc-btn-ghost" onClick={() => setView('characterSelect')}>Zurück</button>
         </form>
       </div>
-    );
-  }
-
-  return null;
+    </AuthScreen>
+  );
 }
