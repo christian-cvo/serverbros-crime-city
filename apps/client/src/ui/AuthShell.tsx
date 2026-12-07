@@ -265,7 +265,7 @@ export interface CharacterModel {
   id: string;
   label: string;
   /** walk sheet the sprite is cut from */
-  charId: 'apple' | 'banana';
+  charId: 'rocco' | 'vera' | 'milo' | 'nova';
   /** column of the standing frame used as the portrait */
   col: number;
   filter: string;
@@ -274,8 +274,10 @@ export interface CharacterModel {
 }
 
 export const CHARACTER_MODELS: CharacterModel[] = [
-  { id: 'iso_apple', label: 'Apfel', charId: 'apple', col: 0, filter: 'none', tint: 0xffffff },
-  { id: 'iso_banana', label: 'Banane', charId: 'banana', col: 0, filter: 'none', tint: 0xffffff },
+  { id: 'lpc_rocco', label: 'Rocco', charId: 'rocco', col: 0, filter: 'none', tint: 0xffffff },
+  { id: 'lpc_vera', label: 'Vera', charId: 'vera', col: 0, filter: 'none', tint: 0xffffff },
+  { id: 'lpc_milo', label: 'Milo', charId: 'milo', col: 0, filter: 'none', tint: 0xffffff },
+  { id: 'lpc_nova', label: 'Nova', charId: 'nova', col: 0, filter: 'none', tint: 0xffffff },
 ];
 
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];

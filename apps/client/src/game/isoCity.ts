@@ -18,6 +18,7 @@ export interface IsoCity {
   bounds: Phaser.Geom.Rectangle;
   spawn: { x: number; y: number };
   tiles: TileKind[];
+  blocked: Uint8Array;
   grid: number;
 }
 
@@ -37,6 +38,7 @@ interface Registry {
   characters: {
     id: string;
     sheet: string;
+    artHeight?: number;
     frameW: number;
     frameH: number;
     cols: number;
@@ -127,6 +129,7 @@ function tileKind(gx: number, gy: number): TileKind {
 export function buildIsoCity(scene: Phaser.Scene): IsoCity {
   const rnd = new Phaser.Math.RandomDataGenerator(['serverbro-iso-city-01']);
   const tiles: TileKind[] = new Array(GRID * GRID);
+  const blocked = new Uint8Array(GRID * GRID);
   const tileKeys = {
     0: keyFor.tile('grass'),
     1: keyFor.tile('asphalt'),
@@ -170,6 +173,11 @@ export function buildIsoCity(scene: Phaser.Scene): IsoCity {
           const dir = rnd.pick(['south', 'west', 'east', 'north'] as const);
           placeBuilding(scene, def, gx, gy, def.sprites[dir] ? dir : 'south');
           paveFootprint(scene, gx, gy, def.w, def.h);
+          for (let y = gy; y < gy + def.h; y += 1) {
+            for (let x = gx; x < gx + def.w; x += 1) {
+              if (x >= 0 && y >= 0 && x < GRID && y < GRID) blocked[y * GRID + x] = 1;
+            }
+          }
         }
       }
     }
@@ -207,8 +215,9 @@ export function buildIsoCity(scene: Phaser.Scene): IsoCity {
 
   return {
     bounds,
-    spawn: isoToScreen(GRID / 2, GRID / 2),
+    spawn: isoToScreen(GRID / 2 + 3, GRID / 2 + 3), // sidewalk corner, away from parked cars
     tiles,
+    blocked,
     grid: GRID,
   };
 }

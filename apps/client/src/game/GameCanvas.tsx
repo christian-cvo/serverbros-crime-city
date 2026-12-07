@@ -29,7 +29,9 @@ class GameScene extends Phaser.Scene {
   private aimAngle = 0;
   private lastShot = 0;
   private reloading = false;
+  private charCols = 9;
   private cityTiles: TileKind[] = [];
+  private cityBlocked: Uint8Array = new Uint8Array(0);
   private cityGrid = 40;
   private citySpawn = { x: 0, y: 0 };
   private minimapBase: HTMLCanvasElement | null = null;
@@ -68,6 +70,7 @@ class GameScene extends Phaser.Scene {
     // Isometric city from the Pogi City pack
     const city = buildIsoCity(this);
     this.cityTiles = city.tiles;
+    this.cityBlocked = city.blocked;
     this.cityGrid = city.grid;
     this.citySpawn = city.spawn;
     this.physics.world.setBounds(
@@ -116,7 +119,7 @@ class GameScene extends Phaser.Scene {
     east: 2,
     north: 3,
   };
-  private static readonly SHEET_COLS = 31;
+  private static readonly CHAR_HEIGHT = 64; // world px a standing character should be tall (one tile)
 
   createCrosshair() {
     // A DOM cursor ignores camera zoom and cannot drift out of the viewport.
@@ -213,22 +216,32 @@ class GameScene extends Phaser.Scene {
     if (!player) return;
 
     // a character saved outside the iso map (older world) starts at the spawn
-    const inBounds = Math.abs(player.position.x) < 1210 && player.position.y > -600 && player.position.y < 600;
-    const start = inBounds ? player.position : this.citySpawn;
+    // a saved position on a road tile (or outside the map) would put the player
+    // inside a parked car - drop those on the sidewalk spawn instead
+    const a = player.position.x / (TILE_W / 2);
+    const b = (player.position.y + (this.cityGrid * TILE_H) / 2) / (TILE_H / 2);
+    const tileX = Math.round((a + b) / 2);
+    const tileY = Math.round((b - a) / 2);
+    const inBounds =
+      tileX >= 0 && tileX < this.cityGrid && tileY >= 0 && tileY < this.cityGrid && Math.abs(player.position.x) < 1210;
+    const kind = inBounds ? this.cityTiles[tileY * this.cityGrid + tileX] : 1;
+    const start = inBounds && kind !== 1 ? player.position : this.citySpawn;
 
     this.playerContainer = this.add.container(start.x, start.y);
-    this.playerContainer.setDepth(depthAt(start.x, start.y));
+    this.playerContainer.setDepth(depthAt(start.x, start.y) + 40); // actors draw over a car on the same tile
 
     const model = modelFor(this.gameStore.currentCharacter?.appearance?.skinId);
     const char = characterDef(model.charId);
     this.playerSheet = char.id;
+    this.charCols = char.frames;
 
+    const charScale = GameScene.CHAR_HEIGHT / (char.artHeight ?? char.frameH);
     this.playerSprite = this.add.sprite(0, 0, keyFor.character(char.id), 0).setOrigin(0.5, 1);
-    this.playerSprite.setScale(1.9);
+    this.playerSprite.setScale(charScale);
     if (model.tint !== 0xffffff) this.playerSprite.setTint(model.tint);
     this.playerContainer.add(this.playerSprite);
 
-    const headY = -char.frameH * 1.9 - 10;
+    const headY = -GameScene.CHAR_HEIGHT - 10;
 
     const nameText = this.add.text(0, headY - 12, player.characterName, {
       fontSize: '12px',
@@ -301,7 +314,7 @@ class GameScene extends Phaser.Scene {
     this.handleMovement();
 
     // keep the player sorted against buildings and props
-    this.playerContainer.setDepth(depthAt(this.playerContainer.x, this.playerContainer.y));
+    this.playerContainer.setDepth(depthAt(this.playerContainer.x, this.playerContainer.y) + 40);
 
     // Update camera
     this.updateCamera();
@@ -338,6 +351,20 @@ class GameScene extends Phaser.Scene {
       vy /= len;
     }
 
+    // buildings block their footprint tiles; test each axis on its own so the
+    // player slides along a wall instead of sticking
+    const canStand = (wx: number, wy: number): boolean => {
+      const a = wx / (TILE_W / 2);
+      const b = (wy + (this.cityGrid * TILE_H) / 2) / (TILE_H / 2);
+      const gx = Math.round((a + b) / 2);
+      const gy = Math.round((b - a) / 2);
+      if (gx < 0 || gy < 0 || gx >= this.cityGrid || gy >= this.cityGrid) return false;
+      return this.cityBlocked[gy * this.cityGrid + gx] !== 1;
+    };
+    const look = 22;
+    if (vx !== 0 && !canStand(this.playerContainer!.x + vx * look, this.playerContainer!.y)) vx = 0;
+    if (vy !== 0 && !canStand(this.playerContainer!.x, this.playerContainer!.y + vy * look)) vy = 0;
+
     body.setVelocity(vx * speed, vy * speed);
 
     // The body always faces the cursor; the walk cycle plays while moving
@@ -345,7 +372,7 @@ class GameScene extends Phaser.Scene {
       this.playerSprite!.play(`${this.playerSheet}-walk-${this.facing}`, true);
     } else {
       this.playerSprite!.stop();
-      this.playerSprite!.setFrame(GameScene.FACING_ROW[this.facing] * GameScene.SHEET_COLS);
+      this.playerSprite!.setFrame(GameScene.FACING_ROW[this.facing] * this.charCols);
     }
     // Send input to server (throttled)
     this.sendInput(vx, vy);
@@ -441,12 +468,12 @@ class GameScene extends Phaser.Scene {
       let container = this.otherPlayers.get(id);
       if (!container) {
         container = this.add.container(p.position.x, p.position.y);
-        container.setDepth(depthAt(p.position.x, p.position.y));
+        container.setDepth(depthAt(p.position.x, p.position.y) + 40);
 
         const otherModel = modelFor(p.appearance?.skinId);
         const otherChar = characterDef(otherModel.charId);
         const sprite = this.add.sprite(0, 0, keyFor.character(otherChar.id), 0).setOrigin(0.5, 1);
-        sprite.setScale(1.9);
+        sprite.setScale(GameScene.CHAR_HEIGHT / (otherChar.artHeight ?? otherChar.frameH));
         container.add(sprite);
         container.setData('sprite', sprite);
         container.setData('charId', otherChar.id);
@@ -468,7 +495,7 @@ class GameScene extends Phaser.Scene {
       const dy = p.position.y - container.y;
       container.x = Phaser.Math.Linear(container.x, p.position.x, 0.2);
       container.y = Phaser.Math.Linear(container.y, p.position.y, 0.2);
-      container.setDepth(depthAt(container.x, container.y));
+      container.setDepth(depthAt(container.x, container.y) + 40);
       container.rotation = 0;
 
       const sprite = container.getData('sprite') as Phaser.GameObjects.Sprite | undefined;
@@ -510,7 +537,7 @@ class GameScene extends Phaser.Scene {
 
       container.x = Phaser.Math.Linear(container.x, v.position.x, 0.15);
       container.y = Phaser.Math.Linear(container.y, v.position.y, 0.15);
-      container.setDepth(depthAt(container.x, container.y));
+      container.setDepth(depthAt(container.x, container.y) + 40);
       container.rotation = v.rotation;
     });
 
