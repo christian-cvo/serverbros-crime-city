@@ -22,20 +22,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'apps/client/public/assets/iso')
 DATA = os.path.join(ROOT, 'apps/client/src/game/data')
 
+# the repo draws 44x22 diamonds; grass is authored at 64x32 and is scaled down
 TILES = {
-    'grass': 'Tiles/1x1grass.png',
-    'asphalt': 'Tiles/1x1asphalt.png',
-    'pavement': 'Tiles/1x1tile.png',
+    'grass': ('Tiles/1x1grass.png', (44, 22)),
+    'asphalt': ('Tiles/1x1asphalt_tile.png', None),
+    'pavement': ('Tiles/1x1square_tile.png', None),
+    'sidewalk': ('Tiles/1x1asphalt.png', (44, 22)),
 }
 
 BUILDINGS = [
     # residential
     'Building/residential/2x2english_townhouse',
+    'Building/residential/2x2limestone',
     'Building/residential/2x2yellow_apartments',
+    'Building/residential/2x2sf_marina_house',
+    'Building/residential/2x2strange_townhouse',
     'Building/residential/2x3brownstone',
     'Building/residential/2x3sf_victorian',
+    'Building/residential/2x3blue_painted_lady',
+    'Building/residential/2x3leafy_apartments',
+    'Building/residential/2x3small_rowhouses',
     'Building/residential/3x2brick',
+    'Building/residential/3x2limestones',
+    'Building/residential/3x2leafy_apartments',
     'Building/residential/3x3romanesque_duplex',
+    'Building/residential/3x3building',
+    'Building/residential/3x380s_small_apartment_building',
     # commercial
     'Building/commercial/2x2checkers',
     'Building/commercial/2x2dunkin',
@@ -43,9 +55,13 @@ BUILDINGS = [
     'Building/commercial/2x2popeyes',
     'Building/commercial/3x2promptlayer_office',
     'Building/commercial/3x4general_intelligence_office',
-    # landmark
-    'Building/landmark/6x6church',
+    'Building/commercial/4x4bookstore',
+    # civic / landmark
+    'Building/civic/6x3private_school',
     'Building/landmark/4x4hp_house',
+    'Building/landmark/6x6church',
+    'Building/landmark/6x6internet_archive',
+    'Building/landmark/6x3carnagie_mansion',
 ]
 
 PROPS = [
@@ -85,9 +101,13 @@ def main():
 
     # ---- tiles: keep native 64x32 diamonds
     tiles = {}
-    for key, rel in TILES.items():
+    for key, (rel, size) in TILES.items():
         dst = os.path.join(OUT, 'tiles', f'{key}.png')
-        copy_scaled(os.path.join(PUB, rel), dst)
+        src = os.path.join(PUB, rel)
+        if size:
+            Image.open(src).convert('RGBA').resize(size, Image.NEAREST).save(dst, optimize=True)
+        else:
+            copy_scaled(src, dst)
         tiles[key] = f'/assets/iso/tiles/{key}.png'
 
     # ---- buildings: filename carries footprint, name and direction
@@ -195,15 +215,25 @@ def main():
             'frames': len(frames['south']),
         })
 
+    # characters are produced by prep_lpc_characters.py; keep them when present
+    existing_chars = []
+    reg_path = os.path.join(DATA, 'iso-registry.json')
+    if os.path.exists(reg_path):
+        try:
+            with open(reg_path) as fh:
+                existing_chars = json.load(fh).get('characters', [])
+        except Exception:
+            existing_chars = []
+
     registry = {
-        'tileWidth': 64,
-        'tileHeight': 32,
+        'tileWidth': 44,
+        'tileHeight': 22,
         'artTileWidth': 44,
         'tiles': tiles,
         'buildings': list(buildings.values()),
         'props': props,
         'cars': list(cars.values()),
-        'characters': characters,
+        'characters': existing_chars or characters,
     }
     with open(os.path.join(DATA, 'iso-registry.json'), 'w') as fh:
         json.dump(registry, fh, indent=2)

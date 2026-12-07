@@ -30,6 +30,7 @@ class GameScene extends Phaser.Scene {
   private lastShot = 0;
   private reloading = false;
   private charCols = 9;
+  private gunSprite: Phaser.GameObjects.Sprite | null = null;
   private cityTiles: TileKind[] = [];
   private cityBlocked: Uint8Array = new Uint8Array(0);
   private cityGrid = 40;
@@ -65,7 +66,7 @@ class GameScene extends Phaser.Scene {
     // Setup camera
     this.camera = this.cameras.main;
     this.camera.setBackgroundColor('#8fc7e8');
-    this.camera.setZoom(1.15);
+    this.camera.setZoom(1.8);
 
     // Isometric city from the Pogi City pack
     const city = buildIsoCity(this);
@@ -80,6 +81,10 @@ class GameScene extends Phaser.Scene {
       city.bounds.height - TILE_H * 2,
     );
     this.cameras.main.setBounds(city.bounds.x, city.bounds.y, city.bounds.width, city.bounds.height);
+
+    // Aim reticle + pistol texture must exist before the player sprite
+    this.createGunTexture();
+    this.createCrosshair();
 
     // Create player
     this.createPlayer();
@@ -97,7 +102,8 @@ class GameScene extends Phaser.Scene {
     // Setup minimap
     this.setupMinimap();
 
-    // Aim reticle and hidden OS cursor
+    // Aim reticle, pistol sprite and hidden OS cursor
+    this.createGunTexture();
     this.createCrosshair();
     this.gameStore.setWeapon('Pistole', 12);
 
@@ -119,7 +125,20 @@ class GameScene extends Phaser.Scene {
     east: 2,
     north: 3,
   };
-  private static readonly CHAR_HEIGHT = 64; // world px a standing character should be tall (one tile)
+  private static readonly CHAR_HEIGHT = 44; // world px a standing character should be tall (one tile)
+
+  createGunTexture() {
+    if (this.textures.exists('pistol')) return;
+    const g = this.add.graphics();
+    g.fillStyle(0x2f343d, 1);
+    g.fillRect(0, 4, 16, 5); // slide
+    g.fillStyle(0x434a55, 1);
+    g.fillRect(2, 9, 6, 5); // grip
+    g.fillStyle(0x14181d, 1);
+    g.fillRect(15, 5, 4, 3); // muzzle
+    g.generateTexture('pistol', 20, 15);
+    g.destroy();
+  }
 
   createCrosshair() {
     // A DOM cursor ignores camera zoom and cannot drift out of the viewport.
@@ -157,6 +176,16 @@ class GameScene extends Phaser.Scene {
     else if (deg > -135 && deg <= -45) this.facing = 'north';
     else this.facing = 'east';
 
+    if (this.gunSprite && this.playerContainer) {
+      const handX = Math.cos(angle) * 9;
+      const handY = -26 + Math.sin(angle) * 6;
+      this.gunSprite.setPosition(handX, handY);
+      this.gunSprite.setRotation(angle);
+      this.gunSprite.setFlipY(Math.cos(angle) < 0);
+      // when aiming away from the camera the pistol belongs behind the body
+      this.gunSprite.setDepth(this.facing === 'north' ? -1 : 1);
+    }
+
     if (this.gameStore.currentCharacter) {
       this.gameStore.currentCharacter.aimDirection = { x: Math.cos(angle), y: Math.sin(angle) };
     }
@@ -190,8 +219,8 @@ class GameScene extends Phaser.Scene {
   spawnShot() {
     const px = this.playerContainer!.x;
     const py = this.playerContainer!.y - 26;
-    const mx = px + Math.cos(this.aimAngle) * 22;
-    const my = py + Math.sin(this.aimAngle) * 22;
+    const mx = px + Math.cos(this.aimAngle) * 26;
+    const my = py + Math.sin(this.aimAngle) * 26;
     const target = this.cameras.main.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y);
     const dist = Phaser.Math.Distance.Between(mx, my, target.x, target.y);
     const depth = 9000 + py;
@@ -240,6 +269,9 @@ class GameScene extends Phaser.Scene {
     this.playerSprite.setScale(charScale);
     if (model.tint !== 0xffffff) this.playerSprite.setTint(model.tint);
     this.playerContainer.add(this.playerSprite);
+
+    this.gunSprite = this.add.sprite(10, -26, 'pistol').setOrigin(0.15, 0.5).setDepth(1);
+    this.playerContainer.add(this.gunSprite);
 
     const headY = -GameScene.CHAR_HEIGHT - 10;
 
@@ -387,7 +419,7 @@ class GameScene extends Phaser.Scene {
     // Dynamic zoom based on speed
     const body = this.playerContainer!.body as Phaser.Physics.Arcade.Body;
     const speed = Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2);
-    const targetZoom = Phaser.Math.Clamp(1.15 + speed / 4000, 1.15, 1.35);
+    const targetZoom = Phaser.Math.Clamp(1.8 + speed / 4000, 1.8, 2.0);
     this.camera.zoom = Phaser.Math.Linear(this.camera.zoom, targetZoom, 0.05);
   }
 

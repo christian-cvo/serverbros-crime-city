@@ -7,9 +7,9 @@ import registry from './data/iso-registry.json';
 export const TILE_W = registry.tileWidth; // 64
 export const TILE_H = registry.tileHeight; // 32
 const ART_TILE = registry.artTileWidth; // 44 - the width the art was authored for
-const GRID = 40; // tiles per side
-const BLOCK = 10; // road + sidewalk + lot cadence
-const ROAD_W = 2; // asphalt width
+const GRID = 64; // tiles per side (the repo ships 48, we go denser)
+const BLOCK = 16; // road + sidewalk + lot cadence
+const ROAD_W = 4; // asphalt width, same 4x4 road segments the repo uses
 const MAP_OFFSET_Y = -(GRID * TILE_H) / 2; // centre the map on the spawn point
 
 export type TileKind = 0 | 1 | 2; // grass, asphalt, pavement
@@ -121,8 +121,9 @@ const ART_SCALE = TILE_W / ART_TILE;
 function tileKind(gx: number, gy: number): TileKind {
   const rx = gx % BLOCK;
   const ry = gy % BLOCK;
-  if (rx < ROAD_W || ry < ROAD_W) return 1;
-  if (rx === ROAD_W || ry === ROAD_W) return 2;
+  if (rx < ROAD_W || ry < ROAD_W) return 1; // asphalt
+  // one-tile sidewalk ring around every lot
+  if (rx === ROAD_W || ry === ROAD_W || rx === BLOCK - 1 || ry === BLOCK - 1) return 2;
   return 0;
 }
 
@@ -142,40 +143,67 @@ export function buildIsoCity(scene: Phaser.Scene): IsoCity {
       const kind = tileKind(gx, gy);
       tiles[gy * GRID + gx] = kind;
       const pos = isoToScreen(gx, gy);
-      scene.add.image(pos.x, pos.y, tileKeys[kind]).setOrigin(0.5, 0).setDepth(-100000 + gx + gy);
+      scene.add.image(pos.x, pos.y, tileKeys[kind]).setOrigin(0.5, 0).setDepth(-10_000_000 + gx + gy);
     }
   }
 
-  // ---- buildings: each lot is split into four 3x3 cells so blocks feel dense
-  const lotBuildings = ISO.buildings.filter(b => b.w <= 3 && b.h <= 3);
-  const bigBuildings = ISO.buildings.filter(b => b.w <= 7 && b.h <= 7);
+  // ---- buildings: inner lot is 10x10, split into four 5x5 yards
+  const smallBuildings = ISO.buildings.filter(b => b.w <= 4 && b.h <= 4);
+  const bigBuildings = ISO.buildings.filter(b => b.w >= 5 && b.w <= 6 && b.h >= 3 && b.h <= 6);
+  const lotInner = BLOCK - ROAD_W - 2; // 10 usable tiles after both sidewalks
+  const yard = Math.floor(lotInner / 2); // 5x5 yards
+
   for (let by = 0; by < GRID; by += BLOCK) {
     for (let bx = 0; bx < GRID; bx += BLOCK) {
       const lotX = bx + ROAD_W + 1;
       const lotY = by + ROAD_W + 1;
 
-      if (rnd.frac() < 0.1) {
-        // keep the odd empty lot as a park
-        for (let i = 0; i < 4; i += 1) {
-          placeProp(scene, rnd.pick(ISO.props).id, lotX + rnd.between(0, 5), lotY + rnd.between(0, 5));
+      // one block in eight stays a park
+      if (rnd.frac() < 0.12) {
+        for (let i = 0; i < 7; i += 1) {
+          placeProp(scene, rnd.pick(ISO.props).id, lotX + rnd.between(0, lotInner - 1), lotY + rnd.between(0, lotInner - 1));
+        }
+        continue;
+      }
+
+      // a landmark block: one big building plus a small neighbour
+      if (rnd.frac() < 0.18) {
+        const def = rnd.pick(bigBuildings);
+        const gx = lotX + Math.max(0, Math.floor((lotInner - def.w) / 2));
+        const gy = lotY + Math.max(0, Math.floor((lotInner - def.h) / 2));
+        const dir = pickDirection(def, rnd);
+        const placed = placeBuilding(scene, def, gx, gy, dir);
+        if (placed) {
+          paveFootprint(scene, gx, gy, def.w, def.h);
+          markBlocked(blocked, gx, gy, def.w, def.h);
+        } else {
+          for (let k = 0; k < 3; k += 1) {
+            placeProp(scene, rnd.pick(ISO.props).id, lotX + rnd.between(0, lotInner - 1), lotY + rnd.between(0, lotInner - 1));
+          }
         }
         continue;
       }
 
       for (let cy = 0; cy < 2; cy += 1) {
         for (let cx = 0; cx < 2; cx += 1) {
-          if (rnd.frac() < 0.18) continue;
-          const cellX = lotX + cx * 4;
-          const cellY = lotY + cy * 4;
-          const def = cx === 0 && cy === 0 && rnd.frac() < 0.25 ? rnd.pick(bigBuildings) : rnd.pick(lotBuildings);
-          const gx = cellX + rnd.between(0, Math.max(0, 3 - def.w));
-          const gy = cellY + rnd.between(0, Math.max(0, 3 - def.h));
-          const dir = rnd.pick(['south', 'west', 'east', 'north'] as const);
-          placeBuilding(scene, def, gx, gy, def.sprites[dir] ? dir : 'south');
-          paveFootprint(scene, gx, gy, def.w, def.h);
-          for (let y = gy; y < gy + def.h; y += 1) {
-            for (let x = gx; x < gx + def.w; x += 1) {
-              if (x >= 0 && y >= 0 && x < GRID && y < GRID) blocked[y * GRID + x] = 1;
+          const yardX = lotX + cx * yard;
+          const yardY = lotY + cy * yard;
+          if (rnd.frac() < 0.16) {
+            // empty yard: a bench or a tree
+            placeProp(scene, rnd.pick(ISO.props).id, yardX + rnd.between(0, yard - 1), yardY + rnd.between(0, yard - 1));
+            continue;
+          }
+          const def = rnd.pick(smallBuildings);
+          const gx = yardX + rnd.between(0, Math.max(0, yard - def.w));
+          const gy = yardY + rnd.between(0, Math.max(0, yard - def.h));
+          const dir = pickDirection(def, rnd);
+          const placed = placeBuilding(scene, def, gx, gy, dir);
+          if (placed) {
+            paveFootprint(scene, gx, gy, def.w, def.h);
+            markBlocked(blocked, gx, gy, def.w, def.h);
+          } else {
+            for (let k = 0; k < 2; k += 1) {
+              placeProp(scene, rnd.pick(ISO.props).id, yardX + rnd.between(0, yard - 1), yardY + rnd.between(0, yard - 1));
             }
           }
         }
@@ -183,28 +211,30 @@ export function buildIsoCity(scene: Phaser.Scene): IsoCity {
     }
   }
 
-  // ---- props: trees along the sidewalks, benches on lots
+  // ---- props along the sidewalk ring
   for (let gy = 0; gy < GRID; gy += 1) {
     for (let gx = 0; gx < GRID; gx += 1) {
-      if (tileKind(gx, gy) !== 0) continue;
-      const nearWalk = gx % BLOCK === ROAD_W + 1 || gy % BLOCK === ROAD_W + 1;
-      if (!nearWalk) continue;
-      if (rnd.frac() > 0.1) continue;
-      const prop = rnd.pick(ISO.props);
-      placeProp(scene, prop.id, gx, gy);
+      if (tileKind(gx, gy) !== 2) continue;
+      if (rnd.frac() > 0.08) continue;
+      placeProp(scene, rnd.pick(ISO.props).id, gx, gy);
     }
   }
 
-  // ---- cars on the road lanes
+  // ---- cars in the outer lane of every road
   for (let gy = 0; gy < GRID; gy += 1) {
     for (let gx = 0; gx < GRID; gx += 1) {
       if (tileKind(gx, gy) !== 1) continue;
-      const vertical = gx % BLOCK < ROAD_W;
-      const horizontal = gy % BLOCK < ROAD_W;
-      if (vertical === horizontal) continue; // skip intersections
-      if (rnd.frac() > 0.1) continue;
+      const laneX = gx % BLOCK;
+      const laneY = gy % BLOCK;
+      const onVertical = laneX < ROAD_W && laneY >= ROAD_W;
+      const onHorizontal = laneY < ROAD_W && laneX >= ROAD_W;
+      if (!onVertical && !onHorizontal) continue;
+      // keep one lane free: park only on the outermost lane
+      if (onVertical && laneX !== ROAD_W - 1) continue;
+      if (onHorizontal && laneY !== ROAD_W - 1) continue;
+      if (rnd.frac() > 0.14) continue;
       const car = rnd.pick(ISO.cars);
-      const dir = vertical ? (rnd.frac() < 0.5 ? 'north' : 'south') : (rnd.frac() < 0.5 ? 'east' : 'west');
+      const dir = onVertical ? (rnd.frac() < 0.5 ? 'north' : 'south') : (rnd.frac() < 0.5 ? 'east' : 'west');
       placeCar(scene, car.id, gx, gy, dir);
     }
   }
@@ -215,7 +245,7 @@ export function buildIsoCity(scene: Phaser.Scene): IsoCity {
 
   return {
     bounds,
-    spawn: isoToScreen(GRID / 2 + 3, GRID / 2 + 3), // sidewalk corner, away from parked cars
+    spawn: isoToScreen(GRID / 2 + 4, GRID / 2 + 4), // sidewalk tile, away from parked cars
     tiles,
     blocked,
     grid: GRID,
@@ -248,9 +278,9 @@ function placeBuilding(
   gx: number,
   gy: number,
   dir: 'south' | 'west' | 'east' | 'north',
-): void {
+): boolean {
   const textureKey = keyFor.building(def.id, dir);
-  if (!scene.textures.exists(textureKey)) return;
+  if (!scene.textures.exists(textureKey)) return false;
 
   const source = scene.textures.get(textureKey).getSourceImage() as HTMLImageElement;
   const texW = source.width;
@@ -283,6 +313,23 @@ function placeBuilding(
     const sortY = (gridSum * TILE_H) / 2 + MAP_OFFSET_Y + TILE_H / 2;
     img.setDepth(depthAt(0, sortY));
   }
+  return true;
+}
+
+
+function pickDirection(def: BuildingSprite, rnd: Phaser.Math.RandomDataGenerator): 'south' | 'west' | 'east' | 'north' {
+  const available = Object.keys(def.sprites) as Array<'south' | 'west' | 'east' | 'north'>;
+  const wanted = rnd.pick(['south', 'west', 'east', 'north'] as const);
+  if (def.sprites[wanted]) return wanted;
+  return available.length ? available[0] : 'south';
+}
+
+function markBlocked(blocked: Uint8Array, gx: number, gy: number, w: number, h: number): void {
+  for (let y = gy; y < gy + h; y += 1) {
+    for (let x = gx; x < gx + w; x += 1) {
+      if (x >= 0 && y >= 0 && x < GRID && y < GRID) blocked[y * GRID + x] = 1;
+    }
+  }
 }
 
 function paveFootprint(scene: Phaser.Scene, gx: number, gy: number, w: number, h: number): void {
@@ -292,7 +339,7 @@ function paveFootprint(scene: Phaser.Scene, gx: number, gy: number, w: number, h
       scene.add
         .image(pos.x, pos.y, keyFor.tile('pavement'))
         .setOrigin(0.5, 0)
-        .setDepth(-99999 + x + y);
+        .setDepth(-9_999_000 + x + y);
     }
   }
 }
