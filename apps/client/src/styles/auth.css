@@ -1084,11 +1084,8 @@
   display: block;
   width: 100%;
   height: 100%;
-  background-image: url('/assets/urban/tilemap_packed.png');
-  background-size: 2700% 1800%;
-  background-repeat: no-repeat;
+  object-fit: contain;
   image-rendering: pixelated;
-  transform: scale(0.92);
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
 }
 
@@ -1165,5 +1162,5 @@
 }
 
 .cc-model-thumb .cc-portrait-img {
-  transform: scale(1.05);
+  object-fit: contain;
 }

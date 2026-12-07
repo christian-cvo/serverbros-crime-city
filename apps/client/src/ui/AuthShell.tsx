@@ -264,26 +264,18 @@ export interface CharacterAppearance {
 export interface CharacterModel {
   id: string;
   label: string;
-  /** frame index in the packed 16x16 tilesheet (27 columns) */
-  frame: number;
-  /** css filter used for the menu portrait */
+  /** walk sheet the sprite is cut from */
+  charId: 'apple' | 'banana';
+  /** column of the standing frame used as the portrait */
+  col: number;
   filter: string;
   /** multiply tint used for the in-game sprite */
   tint: number;
-  /** walk sheet built from this character's frames */
-  sheet: 'hero_a' | 'hero_b';
 }
 
-/** Playable characters taken from the Kenney RPG Urban Pack tilesheet. */
 export const CHARACTER_MODELS: CharacterModel[] = [
-  { id: 'urban_green', label: 'Rocco', frame: 24, filter: 'none', tint: 0xffffff, sheet: 'hero_a' },
-  { id: 'urban_red', label: 'Vera', frame: 132, filter: 'none', tint: 0xffffff, sheet: 'hero_b' },
-  { id: 'urban_blue', label: 'Milo', frame: 51, filter: 'hue-rotate(190deg) saturate(1.15)', tint: 0x9fd2ff, sheet: 'hero_a' },
-  { id: 'urban_gold', label: 'Dez', frame: 78, filter: 'hue-rotate(-25deg) saturate(1.35)', tint: 0xffcf8f, sheet: 'hero_a' },
-  { id: 'urban_violet', label: 'Roxy', frame: 105, filter: 'hue-rotate(260deg) saturate(1.2)', tint: 0xd6a6ff, sheet: 'hero_b' },
-  { id: 'urban_mint', label: 'Nova', frame: 132, filter: 'hue-rotate(120deg) saturate(1.1)', tint: 0xa6ffd8, sheet: 'hero_b' },
-  { id: 'urban_ash', label: 'Tank', frame: 24, filter: 'grayscale(0.55) contrast(1.15)', tint: 0xb4b4b4, sheet: 'hero_a' },
-  { id: 'urban_cyan', label: 'Sal', frame: 107, filter: 'hue-rotate(150deg) saturate(1.25)', tint: 0x8fe9ff, sheet: 'hero_b' },
+  { id: 'iso_apple', label: 'Apfel', charId: 'apple', col: 0, filter: 'none', tint: 0xffffff },
+  { id: 'iso_banana', label: 'Banane', charId: 'banana', col: 0, filter: 'none', tint: 0xffffff },
 ];
 
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];
@@ -299,22 +291,19 @@ export function modelFor(skinId?: string): CharacterModel {
 }
 
 export function modelFrame(skinId?: string): number {
-  return modelFor(skinId).frame;
+  return modelFor(skinId).col;
 }
 
 /** Portrait cut from the packed tilesheet with pure CSS background maths. */
 export function CharacterPortrait({ seed, appearance }: { seed: number; appearance?: CharacterAppearance }) {
   const model = modelFor(appearance?.skinId);
-  const col = model.frame % 27;
-  const row = Math.floor(model.frame / 27);
   return (
-    <div
+    <img
       className="cc-portrait-img"
       data-seed={seed}
-      style={{
-        backgroundPosition: `${(col / 26) * 100}% ${(row / 17) * 100}%`,
-        filter: model.filter === 'none' ? undefined : model.filter,
-      }}
+      alt={model.label}
+      src={`/assets/iso/chars/${model.charId}_portrait.png`}
+      style={{ filter: model.filter === 'none' ? undefined : model.filter }}
     />
   );
 }

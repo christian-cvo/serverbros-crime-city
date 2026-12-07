@@ -5,6 +5,17 @@ import Phaser from 'phaser';
 import { useGameStore } from '../stores/gameStore';
 import { sendInput } from '../network/colyseusClient';
 import { modelFor } from '../ui/AuthShell';
+import {
+  buildIsoCity,
+  characterDef,
+  createIsoCharacterAnims,
+  depthAt,
+  keyFor,
+  preloadIsoCity,
+  TILE_H,
+  TILE_W,
+  type TileKind,
+} from './isoCity';
 
 // Handed to the scene before the Phaser game is constructed. Phaser's scene
 // manager boots asynchronously, so the component cannot call scene.init() itself.
@@ -13,11 +24,15 @@ let sceneStore: any = null;
 class GameScene extends Phaser.Scene {
   private gameStore: any;
   private playerSprite: Phaser.GameObjects.Sprite | null = null;
-  private playerSheet: 'hero_a' | 'hero_b' = 'hero_a';
-  private facing: 'down' | 'left' | 'right' | 'up' = 'down';
+  private playerSheet = 'apple';
+  private facing: 'south' | 'north' | 'east' | 'west' = 'south';
   private aimAngle = 0;
   private lastShot = 0;
   private reloading = false;
+  private cityTiles: TileKind[] = [];
+  private cityGrid = 40;
+  private citySpawn = { x: 0, y: 0 };
+  private minimapBase: HTMLCanvasElement | null = null;
   private playerContainer: Phaser.GameObjects.Container | null = null;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private wasd: Record<string, Phaser.Input.Keyboard.Key> = {};
@@ -41,30 +56,27 @@ class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    // Kenney RPG Urban Pack: one 16x16 tilesheet drives tiles and sprites.
-    this.load.image('urban-tiles', '/assets/urban/tilemap_packed_3x.png');
-    this.load.spritesheet('urban-chars', '/assets/urban/tilemap_packed_3x.png', {
-      frameWidth: 48,
-      frameHeight: 48,
-    });
-    // 4x4 walk sheets: one row per direction, four frames each
-    this.load.spritesheet('hero_a', '/assets/urban/hero_a_3x.png', { frameWidth: 48, frameHeight: 48 });
-    this.load.spritesheet('hero_b', '/assets/urban/hero_b_3x.png', { frameWidth: 48, frameHeight: 48 });
+    preloadIsoCity(this);
   }
 
   create() {
     // Setup camera
     this.camera = this.cameras.main;
-    this.camera.setBackgroundColor('#7fb6d9');
-    this.camera.setZoom(1.75);
+    this.camera.setBackgroundColor('#8fc7e8');
+    this.camera.setZoom(1.15);
 
-    // Create world bounds
-    // keep the player inside the drawn city and clamp the camera to it
-    this.physics.world.setBounds(-4400, -4400, 8800, 8800);
-    this.cameras.main.setBounds(-4800, -4800, 9600, 9600);
-
-    // Create simple tilemap background
-    this.createBackground();
+    // Isometric city from the Pogi City pack
+    const city = buildIsoCity(this);
+    this.cityTiles = city.tiles;
+    this.cityGrid = city.grid;
+    this.citySpawn = city.spawn;
+    this.physics.world.setBounds(
+      city.bounds.x + TILE_W,
+      city.bounds.y + TILE_H,
+      city.bounds.width - TILE_W * 2,
+      city.bounds.height - TILE_H * 2,
+    );
+    this.cameras.main.setBounds(city.bounds.x, city.bounds.y, city.bounds.width, city.bounds.height);
 
     // Create player
     this.createPlayer();
@@ -94,174 +106,17 @@ class GameScene extends Phaser.Scene {
   }
 
   createAnimations() {
-    // rows are directions (down, left, right, up), four frames per row
-    const dirs = ['down', 'left', 'right', 'up'];
-    for (const sheet of ['hero_a', 'hero_b']) {
-      dirs.forEach((dir, row) => {
-        const key = `${sheet}-walk-${dir}`;
-        if (this.anims.exists(key)) return;
-        this.anims.create({
-          key,
-          frames: [0, 1, 2, 3].map(col => ({ key: sheet, frame: row * 4 + col })),
-          frameRate: 9,
-          repeat: -1,
-        });
-      });
-    }
+    createIsoCharacterAnims(this);
   }
 
-  /** Tile ids inside the packed Kenney tilesheet (27 columns). */
-  private static readonly TILES = {
-    grass: 28,
-    grassAlt: 33,
-    pavement: 36,
-    road: 441,
-    dash: 406,
-    crossing: 407,
-    crosswalkH: 432,
-    crosswalkV: 436,
-    roofA: 16,
-    roofB: 18,
-    roofC: 20,
-    roofD: 17,
-    park: 0,
-    carRed: 251,
-    carBlue: 252,
-    carVan: 253,
+  /** Row order of the walk sheets: south, west, east, north. */
+  private static readonly FACING_ROW: Record<'south' | 'north' | 'east' | 'west', number> = {
+    south: 0,
+    west: 1,
+    east: 2,
+    north: 3,
   };
-
-  createBackground() {
-    const T = GameScene.TILES;
-    const TILE = 48;
-    const SCALE = 1;
-    const PX = TILE * SCALE; // 48px on screen
-    const MAP = 200; // tiles per side (9600px, larger than the playable world)
-    const OFFSET = -(MAP * PX) / 2;
-    const ROAD_EVERY = 12;
-
-    const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: MAP, height: MAP });
-    const tileset = map.addTilesetImage('urban', 'urban-tiles', TILE, TILE, 0, 0);
-    if (!tileset) return;
-    const layer = map.createBlankLayer('city', tileset, OFFSET, OFFSET);
-    if (!layer) return;
-    layer.setDepth(-1000);
-
-    const rnd = new Phaser.Math.RandomDataGenerator(['serverbro-city-urban']);
-
-    // lawn base
-    for (let y = 0; y < MAP; y++) {
-      for (let x = 0; x < MAP; x++) {
-        layer.putTileAt(rnd.frac() < 0.1 ? T.grassAlt : T.grass, x, y);
-      }
-    }
-
-    const roadLine = (v: number) => v % ROAD_EVERY < 3;
-    const sideWalk = (v: number) => v % ROAD_EVERY === 3 || v % ROAD_EVERY === ROAD_EVERY - 1;
-
-    for (let y = 0; y < MAP; y++) {
-      for (let x = 0; x < MAP; x++) {
-        const rx = roadLine(x);
-        const ry = roadLine(y);
-        if (rx && ry) layer.putTileAt(T.road, x, y);
-        else if (rx || ry) layer.putTileAt(T.road, x, y);
-        else if (sideWalk(x) || sideWalk(y)) layer.putTileAt(T.pavement, x, y);
-      }
-    }
-
-    // centre dashes on the middle lane of every road
-    for (let x = 0; x < MAP; x++) {
-      for (let y = 0; y < MAP; y++) {
-        const midX = x % ROAD_EVERY === 1;
-        const midY = y % ROAD_EVERY === 1;
-        if (midX && !roadLine(y) && y % 4 === 0) layer.putTileAt(T.dash, x, y);
-        if (midY && !roadLine(x) && x % 4 === 0) layer.putTileAt(T.dash, x, y);
-      }
-    }
-
-    // junction plate + zebra crossings on the four approaches
-    for (let k = 0; k * ROAD_EVERY < MAP; k++) {
-      const base = k * ROAD_EVERY;
-      layer.putTileAt(T.crossing, base + 1, base + 1);
-      for (let i = 0; i < 3; i++) {
-        for (const y of [base - 1, base + 3]) {
-          if (y >= 0 && y < MAP) layer.putTileAt(T.crosswalkV, base + i, y);
-        }
-        for (const x of [base - 1, base + 3]) {
-          if (x >= 0 && x < MAP) layer.putTileAt(T.crosswalkH, x, base + i);
-        }
-      }
-    }
-
-    const roofIds = [T.roofA, T.roofB, T.roofC, T.roofD];
-    const blocks = Math.floor(MAP / ROAD_EVERY);
-
-    for (let bx = 0; bx < blocks; bx++) {
-      for (let by = 0; by < blocks; by++) {
-        const x0 = bx * ROAD_EVERY + 4;
-        const y0 = by * ROAD_EVERY + 4;
-        const size = ROAD_EVERY - 5; // 7 usable tiles
-
-        if (rnd.frac() < 0.16) {
-          // small park with a fenced plot
-          const px0 = x0 + rnd.between(0, 1);
-          const py0 = y0 + rnd.between(0, 1);
-          for (let dy = 0; dy < 4; dy++) {
-            for (let dx = 0; dx < 4; dx++) {
-              layer.putTileAt(T.park, px0 + dx, py0 + dy);
-            }
-          }
-          continue;
-        }
-
-        const roof = roofIds[rnd.between(0, roofIds.length - 1)];
-        const bw = rnd.between(5, size);
-        const bh = rnd.between(4, size);
-        const px0 = x0 + rnd.between(0, Math.max(0, size - bw));
-        const py0 = y0 + rnd.between(0, Math.max(0, size - bh));
-        for (let dy = 0; dy < bh; dy++) {
-          for (let dx = 0; dx < bw; dx++) {
-            layer.putTileAt(roof, px0 + dx, py0 + dy);
-          }
-        }
-
-        // second, smaller building on the same lot
-        if (rnd.frac() < 0.55) {
-          const roof2 = roofIds[rnd.between(0, roofIds.length - 1)];
-          const sx = x0 + rnd.between(0, 2);
-          const sy = y0 + rnd.between(0, 2);
-          for (let dy = 0; dy < 2; dy++) {
-            for (let dx = 0; dx < 2; dx++) {
-              layer.putTileAt(roof2, sx + dx, sy + dy);
-            }
-          }
-        }
-      }
-    }
-
-    // parked cars along the kerbs
-    const carFrames = [T.carRed, T.carBlue, T.carVan];
-    for (let i = 0; i < 40; i++) {
-      const onVertical = rnd.frac() < 0.5;
-      const lane = rnd.between(0, blocks - 1) * ROAD_EVERY;
-      const along = rnd.between(0, MAP - 1);
-      const tx = onVertical ? lane + 1 : along;
-      const ty = onVertical ? along : lane + 1;
-      const wx = OFFSET + tx * PX + PX / 2;
-      const wy = OFFSET + ty * PX + PX / 2;
-      const car = this.add
-        .image(wx, wy, 'urban-chars', carFrames[rnd.between(0, carFrames.length - 1)])
-        .setScale(1)
-        .setDepth(8000 + wy);
-      if (!onVertical) car.setAngle(90);
-    }
-  }
-
-  private static readonly FACING_ROW: Record<'down' | 'left' | 'right' | 'up', number> = {
-    down: 0,
-    left: 1,
-    right: 2,
-    up: 3,
-  };
+  private static readonly SHEET_COLS = 31;
 
   createCrosshair() {
     // A DOM cursor ignores camera zoom and cannot drift out of the viewport.
@@ -289,15 +144,15 @@ class GameScene extends Phaser.Scene {
 
     const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const originX = this.playerContainer.x;
-    const originY = this.playerContainer.y - 10;
+    const originY = this.playerContainer.y - 26;
     const angle = Math.atan2(world.y - originY, world.x - originX);
     this.aimAngle = angle;
 
     const deg = Phaser.Math.RadToDeg(angle);
-    if (deg > 45 && deg <= 135) this.facing = 'down';
-    else if (deg > 135 || deg <= -135) this.facing = 'left';
-    else if (deg > -135 && deg <= -45) this.facing = 'up';
-    else this.facing = 'right';
+    if (deg > 45 && deg <= 135) this.facing = 'south';
+    else if (deg > 135 || deg <= -135) this.facing = 'west';
+    else if (deg > -135 && deg <= -45) this.facing = 'north';
+    else this.facing = 'east';
 
     if (this.gameStore.currentCharacter) {
       this.gameStore.currentCharacter.aimDirection = { x: Math.cos(angle), y: Math.sin(angle) };
@@ -331,7 +186,7 @@ class GameScene extends Phaser.Scene {
 
   spawnShot() {
     const px = this.playerContainer!.x;
-    const py = this.playerContainer!.y - 10;
+    const py = this.playerContainer!.y - 26;
     const mx = px + Math.cos(this.aimAngle) * 22;
     const my = py + Math.sin(this.aimAngle) * 22;
     const target = this.cameras.main.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y);
@@ -357,20 +212,25 @@ class GameScene extends Phaser.Scene {
     const player = this.gameStore.currentCharacter;
     if (!player) return;
 
-    this.playerContainer = this.add.container(player.position.x, player.position.y);
-    this.playerContainer.setDepth(8000 + player.position.y);
+    // a character saved outside the iso map (older world) starts at the spawn
+    const inBounds = Math.abs(player.position.x) < 1210 && player.position.y > -600 && player.position.y < 600;
+    const start = inBounds ? player.position : this.citySpawn;
 
-    // Player sprite: pixel character from the urban pack
+    this.playerContainer = this.add.container(start.x, start.y);
+    this.playerContainer.setDepth(depthAt(start.x, start.y));
+
     const model = modelFor(this.gameStore.currentCharacter?.appearance?.skinId);
-    this.playerSheet = model.sheet;
-    this.playerSprite = this.add.sprite(0, 0, model.sheet, 0);
-    this.playerSprite.setScale(1);
+    const char = characterDef(model.charId);
+    this.playerSheet = char.id;
+
+    this.playerSprite = this.add.sprite(0, 0, keyFor.character(char.id), 0).setOrigin(0.5, 1);
+    this.playerSprite.setScale(1.9);
     if (model.tint !== 0xffffff) this.playerSprite.setTint(model.tint);
     this.playerContainer.add(this.playerSprite);
-    this.playerContainer.add(this.playerSprite);
 
-    // Name label
-    const nameText = this.add.text(0, -40, player.characterName, {
+    const headY = -char.frameH * 1.9 - 10;
+
+    const nameText = this.add.text(0, headY - 12, player.characterName, {
       fontSize: '12px',
       color: '#ffffff',
       stroke: '#000000',
@@ -379,24 +239,22 @@ class GameScene extends Phaser.Scene {
     }).setOrigin(0.5);
     this.playerContainer.add(nameText);
 
-    // Health bar above player
     const healthBarBg = this.add.graphics();
     healthBarBg.fillStyle(0x000000, 0.8);
-    healthBarBg.fillRect(-30, -55, 60, 6);
+    healthBarBg.fillRect(-30, headY, 60, 6);
     this.playerContainer.add(healthBarBg);
 
     const healthBar = this.add.graphics();
     healthBar.fillStyle(0x00ff00);
-    healthBar.fillRect(-28, -53, 56 * (player.health / 100), 2);
+    healthBar.fillRect(-28, headY + 2, 56 * (player.health / 100), 2);
     this.playerContainer.add(healthBar);
     this.playerContainer.setData('healthBar', healthBar);
     this.playerContainer.setData('healthBarBg', healthBarBg);
 
-    // Enable physics
     this.physics.add.existing(this.playerContainer);
     const body = this.playerContainer.body as Phaser.Physics.Arcade.Body;
-    body.setSize(26, 20);
-    body.setOffset(-13, -6);
+    body.setSize(30, 18);
+    body.setOffset(-15, -18);
     body.setCollideWorldBounds(true);
     body.setMaxVelocity(300, 300);
   }
@@ -443,7 +301,7 @@ class GameScene extends Phaser.Scene {
     this.handleMovement();
 
     // keep the player sorted against buildings and props
-    this.playerContainer.setDepth(8000 + this.playerContainer.y);
+    this.playerContainer.setDepth(depthAt(this.playerContainer.x, this.playerContainer.y));
 
     // Update camera
     this.updateCamera();
@@ -484,12 +342,10 @@ class GameScene extends Phaser.Scene {
 
     // The body always faces the cursor; the walk cycle plays while moving
     if (vx !== 0 || vy !== 0) {
-      this.playerContainer!.rotation = 0;
-      this.playerSprite!.rotation = 0;
       this.playerSprite!.play(`${this.playerSheet}-walk-${this.facing}`, true);
     } else {
       this.playerSprite!.stop();
-      this.playerSprite!.setFrame(GameScene.FACING_ROW[this.facing] * 4);
+      this.playerSprite!.setFrame(GameScene.FACING_ROW[this.facing] * GameScene.SHEET_COLS);
     }
     // Send input to server (throttled)
     this.sendInput(vx, vy);
@@ -504,52 +360,62 @@ class GameScene extends Phaser.Scene {
     // Dynamic zoom based on speed
     const body = this.playerContainer!.body as Phaser.Physics.Arcade.Body;
     const speed = Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2);
-    const targetZoom = Phaser.Math.Clamp(1.75 + speed / 2000, 1.75, 2.05);
+    const targetZoom = Phaser.Math.Clamp(1.15 + speed / 4000, 1.15, 1.35);
     this.camera.zoom = Phaser.Math.Linear(this.camera.zoom, targetZoom, 0.05);
   }
 
   updateMinimap() {
     if (!this.minimapCtx || !this.minimapCanvas) return;
 
-    const ctx = this.minimapCtx;
     const canvas = this.minimapCanvas;
+    const ctx = this.minimapCtx;
     const player = this.gameStore.currentCharacter;
     if (!player) return;
 
-    // city bounds: 120 tiles * 48px, centred on the origin
-    const CITY = 5760;
-    const HALF = CITY / 2;
-    const scale = canvas.width / CITY;
-    const toMini = (x: number, y: number) => ({
-      x: (x + HALF) * scale,
-      y: (y + HALF) * scale,
-    });
-
-    // lawn
-    ctx.fillStyle = '#2ac3a0';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // road grid, every 12 tiles (576px) with 3 tiles (144px) width
-    ctx.fillStyle = '#5b6478';
-    for (let i = 0; i <= 10; i++) {
-      const road = -HALF + i * 576;
-      ctx.fillRect((road + HALF) * scale, 0, 144 * scale, canvas.height);
-      ctx.fillRect(0, (road + HALF) * scale, canvas.width, 144 * scale);
+    // static city grid rendered once, then blitted with the live markers
+    if (!this.minimapBase) {
+      const base = document.createElement('canvas');
+      base.width = this.cityGrid;
+      base.height = this.cityGrid;
+      const bctx = base.getContext('2d');
+      if (!bctx) return;
+      const colors: Record<number, string> = { 0: '#4b6b34', 1: '#3b3f45', 2: '#b9b3a3' };
+      for (let gy = 0; gy < this.cityGrid; gy += 1) {
+        for (let gx = 0; gx < this.cityGrid; gx += 1) {
+          bctx.fillStyle = colors[this.cityTiles[gy * this.cityGrid + gx]] ?? '#4b6b34';
+          bctx.fillRect(gx, gy, 1, 1);
+        }
+      }
+      this.minimapBase = base;
     }
 
-    // player
+    const size = canvas.width;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(this.minimapBase, 0, 0, size, size);
+
+    // world px -> grid coords -> minimap px
+    const halfW = TILE_W / 2;
+    const halfH = TILE_H / 2;
+    const toMini = (x: number, y: number) => {
+      const a = x / halfW;
+      const b = (y + (this.cityGrid * TILE_H) / 2) / halfH;
+      const gx = (a + b) / 2;
+      const gy = (b - a) / 2;
+      return { x: (gx / this.cityGrid) * size, y: (gy / this.cityGrid) * size };
+    };
+
     const p = toMini(player.position.x, player.position.y);
     ctx.fillStyle = '#ff5a1f';
     ctx.beginPath();
     ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,120,60,0.9)';
+    ctx.strokeStyle = 'rgba(255,140,80,0.9)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2);
     ctx.stroke();
 
-    // other players
     this.otherPlayers.forEach((container: Phaser.GameObjects.Container) => {
       const op = toMini(container.x, container.y);
       ctx.fillStyle = '#59b6ff';
@@ -558,7 +424,6 @@ class GameScene extends Phaser.Scene {
       ctx.fill();
     });
 
-    // vehicles
     this.vehicles.forEach((container: Phaser.GameObjects.Container) => {
       const vp = toMini(container.x, container.y);
       ctx.fillStyle = '#ffd166';
@@ -576,12 +441,15 @@ class GameScene extends Phaser.Scene {
       let container = this.otherPlayers.get(id);
       if (!container) {
         container = this.add.container(p.position.x, p.position.y);
-        container.setDepth(8000 + p.position.y);
+        container.setDepth(depthAt(p.position.x, p.position.y));
 
-        const sprite = this.add.sprite(0, 0, 'hero_a', 0);
-        sprite.setScale(1);
+        const otherModel = modelFor(p.appearance?.skinId);
+        const otherChar = characterDef(otherModel.charId);
+        const sprite = this.add.sprite(0, 0, keyFor.character(otherChar.id), 0).setOrigin(0.5, 1);
+        sprite.setScale(1.9);
         container.add(sprite);
         container.setData('sprite', sprite);
+        container.setData('charId', otherChar.id);
 
         const nameText = this.add.text(0, -40, p.characterName, {
           fontSize: '10px',
@@ -600,14 +468,15 @@ class GameScene extends Phaser.Scene {
       const dy = p.position.y - container.y;
       container.x = Phaser.Math.Linear(container.x, p.position.x, 0.2);
       container.y = Phaser.Math.Linear(container.y, p.position.y, 0.2);
-      container.setDepth(8000 + container.y);
+      container.setDepth(depthAt(container.x, container.y));
       container.rotation = 0;
 
       const sprite = container.getData('sprite') as Phaser.GameObjects.Sprite | undefined;
       if (sprite) {
         if (Math.abs(dx) + Math.abs(dy) > 1.5) {
-          const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-          sprite.play(`hero_a-walk-${dir}`, true);
+          const dir: 'south' | 'north' | 'east' | 'west' =
+            Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
+          sprite.play(`${container.getData('charId')}-walk-${dir}`, true);
         } else {
           sprite.stop();
         }
@@ -641,7 +510,7 @@ class GameScene extends Phaser.Scene {
 
       container.x = Phaser.Math.Linear(container.x, v.position.x, 0.15);
       container.y = Phaser.Math.Linear(container.y, v.position.y, 0.15);
-      container.setDepth(8000 + container.y);
+      container.setDepth(depthAt(container.x, container.y));
       container.rotation = v.rotation;
     });
 
