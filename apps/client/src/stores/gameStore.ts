@@ -4,6 +4,12 @@ import { create } from 'zustand';
 import { VehicleState, NpcState } from '@serverbros/protocol';
 import { Vec2 } from '@serverbros/shared';
 
+export type FxEvent =
+  | { kind: 'shot'; shooterId: string; x0: number; y0: number; x1: number; y1: number; hitId: string | null }
+  | { kind: 'impact'; x: number; y: number; hitId: string | null }
+  | { kind: 'hit'; victimId: string; damage: number; headshot: boolean };
+
+
 // crypto.randomUUID() only exists in secure contexts (HTTPS/localhost).
 // The game can be served over plain HTTP, so fall back to a simple ID.
 function createId(): string {
@@ -85,10 +91,10 @@ interface GameState {
   upsertPlayer: (id: string, data: Partial<Player>) => void;
   removePlayer: (id: string) => void;
 
-  /** tracers received from the server (other players shooting) */
-  pendingShots: Array<{ shooterId: string; x0: number; y0: number; x1: number; y1: number; hitId: string | null }>;
-  addShot: (shot: { shooterId: string; x0: number; y0: number; x1: number; y1: number; hitId: string | null }) => void;
-  clearShots: () => void;
+  /** combat effects pushed by the server, drained by the Phaser scene */
+  pendingFx: FxEvent[];
+  addFx: (fx: FxEvent) => void;
+  clearFx: () => void;
   updateVehicle: (id: string, data: Partial<VehicleState>) => void;
   addVehicle: (vehicle: VehicleState) => void;
   removeVehicle: (id: string) => void;
@@ -167,10 +173,10 @@ export const useGameStore = create<GameState>()((set) => ({
     return { players };
   }),
 
-  pendingShots: [],
+  pendingFx: [],
 
-  addShot: (shot) => set((state) => ({ pendingShots: [...state.pendingShots, shot].slice(-24) })),
-  clearShots: () => set({ pendingShots: [] }),
+  addFx: (fx) => set((state) => ({ pendingFx: [...state.pendingFx, fx].slice(-32) })),
+  clearFx: () => set({ pendingFx: [] }),
 
   removePlayer: (id) => set((state) => {
     const players = new Map(state.players);

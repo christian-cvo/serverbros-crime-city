@@ -14,6 +14,7 @@ export function HUD() {
   const armor = Math.max(0, Math.round(me?.armor ?? player.armor));
   const stamina = Math.max(0, Math.round(player.stamina));
   const dead = !!me?.dead;
+  const wanted = Math.max(0, Math.min(6, me?.wantedLevel ?? player.wantedLevel));
 
   return (
     <div className="hud">
@@ -56,14 +57,14 @@ export function HUD() {
             <span className="hud-value">${player.bank.toLocaleString()}</span>
           </div>
         </div>
-        {player.wantedLevel > 0 && (
+        {wanted > 0 && (
           <div className="hud-panel">
             <div className="hud-row">
               <span className="hud-label">WANTED</span>
               <div className="wanted-bar" style={{ flex: 1 }}>
-                <div className="bar-fill wanted-fill" style={{ width: `${(player.wantedLevel / 6) * 100}%` }}></div>
+                <div className="bar-fill wanted-fill" style={{ width: `${(wanted / 6) * 100}%` }}></div>
               </div>
-              <span className="hud-value danger">{'★'.repeat(player.wantedLevel)}</span>
+              <span className="hud-value danger">{'★'.repeat(wanted) || '—'}</span>
             </div>
           </div>
         )}

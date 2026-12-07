@@ -7,7 +7,7 @@ import { getDatabase, schema } from '../database/index.js';
 import { config } from '../configuration/index.js';
 import { validateClientMessage, createServerMessage, PlayerInput } from '@serverbros/protocol';
 import { simulateCharacter, simulateVehicle, createVehicleState, createDefaultVehicleConfig, VehiclePhysicsState, CharacterPhysicsState, PhysicsWorld, createPhysicsWorld, physicsWorldAddBody, physicsWorldRemoveBody, physicsWorldStep, COLLISION_GROUPS, COLLISION_MASKS, createBoxBody, vec2, AABB, aabbFromCenterSize } from '@serverbros/physics';
-import { GAME_CONSTANTS, isInsideIsoWorld } from '@serverbros/shared';
+import { GAME_CONSTANTS, isBlockedTile, isInsideIsoWorld, isWallBetweenWorld, isoWorldToTile } from '@serverbros/shared';
 import { registerSession, unregisterSession } from '../stats.js';
 import { v4 as uuidv4 } from 'uuid';
 import { sql } from 'drizzle-orm';
@@ -22,6 +22,21 @@ const RELOAD_MS = 1300;
 const SHOT_RANGE = 850;
 const HIT_RADIUS = 22;
 const RESPAWN_MS = 4500;
+const BULLET_SPEED = 1500; // px/s
+const HEADSHOT_RADIUS = 9;
+const HEADSHOT_MULTIPLIER = 2;
+const BULLET_SUBSTEP = 10; // px per collision probe
+
+interface Bullet {
+  id: number;
+  ownerId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  travelled: number;
+  damage: number;
+}
 
 /** Rooms that are currently alive, for /api/v1/rooms. */
 export const liveGames = new Map<string, { roomId: string; sessions: Set<string>; players: Set<string> }>();
@@ -114,6 +129,8 @@ export class GameRoom extends Room<GameState> {
   private lastSnapshotAt = 0;
   private combat = new Map<string, { lastShotAt: number; ammo: number; reloadUntil: number }>();
   private deathAt = new Map<string, number>();
+  private bullets: Bullet[] = [];
+  private nextBulletId = 1;
   private lastTickTime = 0;
   private tickAccumulator = 0;
   private frameCount = 0;
@@ -188,7 +205,7 @@ export class GameRoom extends Room<GameState> {
   }
 
   private broadcastSnapshot() {
-    const players: Array<{ id: string; name: string; model: string; x: number; y: number; aim: number; animation: string; hp: number; armor: number; dead: boolean }> = [];
+    const players: Array<{ id: string; name: string; model: string; x: number; y: number; aim: number; animation: string; hp: number; armor: number; dead: boolean; wanted: number }> = [];
     for (const [id, p] of this.state.players) {
       players.push({
         id,
@@ -201,6 +218,7 @@ export class GameRoom extends Room<GameState> {
         hp: p.health,
         armor: p.armor,
         dead: p.dead,
+        wanted: p.wantedLevel,
       });
     }
     this.broadcast('world_snapshot', { serverTime: this.state.serverTime, players });
@@ -220,6 +238,27 @@ export class GameRoom extends Room<GameState> {
       }
 
       const newPhysics = simulateCharacter(physics, dt);
+
+      // buildings block their footprint tiles - enforced here, not only in the
+      // client, so a modified client cannot walk through a house
+      const walkable = (x: number, y: number): boolean => {
+        const tile = isoWorldToTile(x, y);
+        return !isBlockedTile(tile.gx, tile.gy);
+      };
+      if (!walkable(newPhysics.position.x, newPhysics.position.y)) {
+        const slideX = walkable(newPhysics.position.x, physics.position.y);
+        const slideY = walkable(physics.position.x, newPhysics.position.y);
+        if (slideX) {
+          newPhysics.position.y = physics.position.y;
+          newPhysics.velocity.y = 0;
+        } else if (slideY) {
+          newPhysics.position.x = physics.position.x;
+          newPhysics.velocity.x = 0;
+        } else {
+          newPhysics.position = { x: physics.position.x, y: physics.position.y };
+          newPhysics.velocity = { x: 0, y: 0 };
+        }
+      }
 
       const body = this.physicsWorld.bodies.get(`player_${playerId}`);
       if (body) {
@@ -272,6 +311,7 @@ export class GameRoom extends Room<GameState> {
       this.vehiclePhysics.set(vehicleId, newPhysics);
     }
 
+    this.updateBullets(dt);
     this.updateNpcs(dt);
     this.updateTimeOfDay(dt);
     this.updateRespawns();
@@ -307,8 +347,9 @@ export class GameRoom extends Room<GameState> {
   }
 
   /**
-   * Authoritative hitscan: the client only reports the aim angle, the server
-   * owns the ray, the damage and the kill.
+   * Authoritative projectiles: the client only reports the aim angle. The
+   * server spawns a bullet, travels it with the simulation and resolves the
+   * hit (including wall cover) a few frames later.
    */
   private handleShoot(client: Client, angle: number) {
     const characterId = this.clientPlayers.get(client.sessionId);
@@ -336,57 +377,130 @@ export class GameRoom extends Room<GameState> {
 
     const ox = shooter.position.x;
     const oy = shooter.position.y;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
 
-    let best: { id: string; t: number } | null = null;
-    for (const [otherId, other] of this.state.players) {
-      if (otherId === characterId || other.dead) continue;
-      const px = other.position.x - ox;
-      const py = other.position.y - oy;
-      const along = px * dx + py * dy;
-      if (along < 0 || along > SHOT_RANGE) continue;
-      const perpendicular = Math.abs(-px * dy + py * dx);
-      if (perpendicular > HIT_RADIUS) continue;
-      if (!best || along < best.t) best = { id: otherId, t: along };
-    }
+    this.bullets.push({
+      id: this.nextBulletId++,
+      ownerId: characterId,
+      x: ox,
+      y: oy,
+      vx: dirX * BULLET_SPEED,
+      vy: dirY * BULLET_SPEED,
+      travelled: 0,
+      damage: PISTOL_DAMAGE,
+    });
 
-    const endX = ox + dx * (best ? best.t : SHOT_RANGE);
-    const endY = oy + dy * (best ? best.t : SHOT_RANGE);
-
-    if (best) {
-      const victim = this.state.players.get(best.id);
-      if (victim) {
-        let damage = PISTOL_DAMAGE;
-        if (victim.armor > 0) {
-          const absorbed = Math.min(victim.armor, damage * 0.6);
-          victim.armor = Math.max(0, victim.armor - absorbed);
-          damage -= absorbed;
-        }
-        victim.health = Math.max(0, victim.health - damage);
-
-        if (victim.health <= 0) {
-          victim.dead = true;
-          this.deathAt.set(best.id, now);
-          shooter.wantedLevel = Math.min(5, shooter.wantedLevel + 1);
-          this.broadcast('kill', {
-            killerId: characterId,
-            victimId: best.id,
-            victimName: victim.characterName || victim.username || 'Spieler',
-          });
-          logger.info('Player killed', { killer: characterId, victim: best.id });
-        }
+    // visual tracer stops at the first wall so nobody draws through a house
+    let endX = ox + dirX * SHOT_RANGE;
+    let endY = oy + dirY * SHOT_RANGE;
+    for (let d = 20; d <= SHOT_RANGE; d += 14) {
+      const tx = ox + dirX * d;
+      const ty = oy + dirY * d;
+      const tile = isoWorldToTile(tx, ty);
+      if (isBlockedTile(tile.gx, tile.gy)) {
+        endX = tx;
+        endY = ty;
+        break;
       }
     }
 
-    this.broadcast('shot', {
-      shooterId: characterId,
-      x0: ox,
-      y0: oy,
-      x1: endX,
-      y1: endY,
-      hitId: best?.id ?? null,
-    });
+    this.broadcast('shot', { shooterId: characterId, x0: ox, y0: oy, x1: endX, y1: endY, hitId: null });
+  }
+
+  private updateBullets(dt: number) {
+    for (let i = this.bullets.length - 1; i >= 0; i -= 1) {
+      const bullet = this.bullets[i];
+      const speed = Math.hypot(bullet.vx, bullet.vy);
+      const travel = speed * dt;
+
+      // 1500 px/s at 30 Hz is 50 px per tick - larger than the 22 px hit radius,
+      // so step in <=10 px slices or bullets tunnel straight through a player
+      const subSteps = Math.max(1, Math.ceil(travel / BULLET_SUBSTEP));
+      const subDt = dt / subSteps;
+      let finished = false;
+
+      for (let step = 0; step < subSteps && !finished; step += 1) {
+        const nextX = bullet.x + bullet.vx * subDt;
+        const nextY = bullet.y + bullet.vy * subDt;
+
+        if (isWallBetweenWorld(bullet.x, bullet.y, nextX, nextY)) {
+          this.broadcast('impact', { x: nextX, y: nextY, hitId: null });
+          finished = true;
+          break;
+        }
+
+        const target = this.findBulletTarget(bullet, nextX, nextY);
+        if (target) {
+          this.resolveBulletHit(bullet, target.victimId, target.headshot);
+          this.broadcast('impact', { x: nextX, y: nextY, hitId: target.victimId });
+          finished = true;
+          break;
+        }
+
+        bullet.x = nextX;
+        bullet.y = nextY;
+        bullet.travelled += speed * subDt;
+
+        if (bullet.travelled >= SHOT_RANGE) {
+          this.broadcast('impact', { x: bullet.x, y: bullet.y, hitId: null });
+          finished = true;
+          break;
+        }
+      }
+
+      if (finished) this.bullets.splice(i, 1);
+    }
+  }
+
+  private findBulletTarget(bullet: Bullet, x: number, y: number): { victimId: string; headshot: boolean } | null {
+    const dirLength = Math.hypot(bullet.vx, bullet.vy) || 1;
+    const ux = bullet.vx / dirLength;
+    const uy = bullet.vy / dirLength;
+
+    for (const [otherId, other] of this.state.players) {
+      if (otherId === bullet.ownerId || other.dead) continue;
+      const dx = other.position.x - x;
+      const dy = other.position.y - y;
+      if (Math.hypot(dx, dy) > HIT_RADIUS) continue;
+      // a bullet that passes through the centre counts as a headshot
+      const perpendicular = Math.abs(-dx * uy + dy * ux);
+      return { victimId: otherId, headshot: perpendicular < HEADSHOT_RADIUS };
+    }
+    return null;
+  }
+
+  private resolveBulletHit(bullet: Bullet, victimId: string, headshot: boolean) {
+    const victim = this.state.players.get(victimId);
+    if (!victim) return;
+
+    let damage = bullet.damage * (headshot ? HEADSHOT_MULTIPLIER : 1);
+    if (victim.armor > 0) {
+      const absorbed = Math.min(victim.armor, damage * 0.6);
+      victim.armor = Math.max(0, Math.round(victim.armor - absorbed));
+      damage -= absorbed;
+    }
+    damage = Math.max(1, Math.round(damage));
+    victim.health = Math.max(0, victim.health - damage);
+
+    for (const c of this.clients) {
+      if (this.clientPlayers.get(c.sessionId) !== bullet.ownerId) continue;
+      c.send('hit', { victimId, damage, headshot });
+      break;
+    }
+
+    if (victim.health <= 0) {
+      victim.dead = true;
+      this.deathAt.set(victimId, Date.now());
+      const shooter = this.state.players.get(bullet.ownerId);
+      if (shooter) shooter.wantedLevel = Math.min(5, shooter.wantedLevel + 1);
+      this.broadcast('kill', {
+        killerId: bullet.ownerId,
+        victimId,
+        victimName: victim.characterName || victim.username || 'Spieler',
+      });
+      logger.info('Player killed', { killer: bullet.ownerId, victim: victimId, headshot });
+    }
   }
 
   private async spawnPlayer(client: Client, characterId: string) {
@@ -419,7 +533,9 @@ export class GameRoom extends Room<GameState> {
       // the map changed twice; stored coordinates from older builds (or from a
       // bad schema decode) can be millions - clamp them back into the world
       const atOrigin = character.positionX === 0 && character.positionY === 0;
-      const badPos = atOrigin || !isInsideIsoWorld(character.positionX, character.positionY);
+      const spawnTile = isoWorldToTile(character.positionX, character.positionY);
+      const inWall = isBlockedTile(spawnTile.gx, spawnTile.gy);
+      const badPos = atOrigin || inWall || !isInsideIsoWorld(character.positionX, character.positionY);
       player.position.x = badPos ? GAME_CONSTANTS.SPAWN_X : character.positionX;
       player.position.y = badPos ? GAME_CONSTANTS.SPAWN_Y : character.positionY;
       player.rotation = character.rotation;
@@ -700,7 +816,12 @@ export class GameRoom extends Room<GameState> {
 
   private getLatestInput(playerId: string): PlayerInput | null {
     const inputs = this.playerInputs.get(playerId);
-    return inputs && inputs.length > 0 ? inputs[inputs.length - 1] : null;
+    if (!inputs || inputs.length === 0) return null;
+    const latest = inputs[inputs.length - 1];
+    // stale inputs are how a throttled background tab keeps walking forever:
+    // the server treats anything older than 400ms as "no movement"
+    if (Date.now() - latest.timestamp > 400) return null;
+    return latest;
   }
 
   private getDriverSeat(vehicleId: string): string | null {

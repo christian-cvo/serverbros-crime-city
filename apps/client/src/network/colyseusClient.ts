@@ -271,6 +271,7 @@ function handleGameMessage(msg: ServerMessage) {
           health: p.hp,
           armor: p.armor,
           dead: p.dead,
+          wantedLevel: p.wanted,
         } as any);
       }
       const live = useGameStore.getState().players;
@@ -282,7 +283,8 @@ function handleGameMessage(msg: ServerMessage) {
 
     case 'shot': {
       if (msg.shooterId !== useGameStore.getState().playerId) {
-        useGameStore.getState().addShot({
+        useGameStore.getState().addFx({
+          kind: 'shot',
           shooterId: msg.shooterId,
           x0: msg.x0,
           y0: msg.y0,
@@ -291,6 +293,16 @@ function handleGameMessage(msg: ServerMessage) {
           hitId: msg.hitId,
         });
       }
+      break;
+    }
+
+    case 'impact': {
+      useGameStore.getState().addFx({ kind: 'impact', x: msg.x, y: msg.y, hitId: msg.hitId });
+      break;
+    }
+
+    case 'hit': {
+      useGameStore.getState().addFx({ kind: 'hit', victimId: msg.victimId, damage: msg.damage, headshot: msg.headshot });
       break;
     }
 

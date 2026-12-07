@@ -69,6 +69,14 @@ export type GameConstants = typeof GAME_CONSTANTS;
 // Isometric world geometry (client and server must agree)
 // ============================================
 
+import { CITY_GRID, CITY_MASK } from './city-mask.generated';
+
+export function isBlockedTile(gx: number, gy: number): boolean {
+  if (gx < 0 || gy < 0 || gx >= CITY_GRID || gy >= CITY_GRID) return false;
+  return CITY_MASK[gy * CITY_GRID + gx] === '1';
+}
+
+
 export const ISO_WORLD = {
   GRID: 64,
   TILE_W: 44,
@@ -82,6 +90,21 @@ export function isoWorldToTile(x: number, y: number): { gx: number; gy: number }
   const a = x / (ISO_WORLD.TILE_W / 2);
   const b = (y - ISO_WORLD.OFFSET_Y) / (ISO_WORLD.TILE_H / 2);
   return { gx: Math.round((a + b) / 2), gy: Math.round((b - a) / 2) };
+}
+
+/**
+ * True when a world-space segment crosses a building footprint.
+ * Sampling every 7 px is denser than a 44x22 tile, so a shot cannot skip a slot.
+ */
+export function isWallBetweenWorld(x0: number, y0: number, x1: number, y1: number): boolean {
+  const distance = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(distance / 7));
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    const { gx, gy } = isoWorldToTile(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+    if (isBlockedTile(gx, gy)) return true;
+  }
+  return false;
 }
 
 /** True when a position falls inside the diamond-shaped city. */

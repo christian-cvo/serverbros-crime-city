@@ -400,6 +400,8 @@ export const ServerMessageType = z.enum([
   'sync_complete',
   'world_snapshot',
   'shot',
+  'impact',
+  'hit',
   'kill',
 ]);
 
@@ -708,6 +710,7 @@ export const SnapshotPlayerSchema = z.object({
   hp: z.number().default(100),
   armor: z.number().default(0),
   dead: z.boolean().default(false),
+  wanted: z.number().default(0),
 });
 
 export const ServerWorldSnapshotSchema = z.object({
@@ -724,6 +727,22 @@ export const ServerShotSchema = z.object({
   x1: z.number(),
   y1: z.number(),
   hitId: z.string().nullable(),
+});
+
+/** a bullet ended: hit a player, a wall, or ran out of range */
+export const ServerImpactSchema = z.object({
+  type: z.literal('impact'),
+  x: z.number(),
+  y: z.number(),
+  hitId: z.string().nullable(),
+});
+
+/** only sent to the shooter: confirmed damage for the hit marker */
+export const ServerHitSchema = z.object({
+  type: z.literal('hit'),
+  victimId: z.string(),
+  damage: z.number(),
+  headshot: z.boolean(),
 });
 
 export const ServerKillSchema = z.object({
@@ -764,6 +783,8 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   ServerSyncCompleteSchema,
   ServerWorldSnapshotSchema,
   ServerShotSchema,
+  ServerImpactSchema,
+  ServerHitSchema,
   ServerKillSchema,
 ]);
 

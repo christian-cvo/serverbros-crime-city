@@ -205,9 +205,19 @@ class GameScene extends Phaser.Scene {
       return;
     }
     this.gameStore.setAmmo(ammo - 1);
+
+    // the server spawns the bullet at ITS position, so the angle has to be
+    // measured from the authoritative position - measuring from the locally
+    // predicted one makes centre hits miss by the prediction gap
+    const live = useGameStore.getState();
+    const me = live.playerId ? live.players.get(live.playerId) : undefined;
+    const origin = me?.position ?? { x: this.playerContainer!.x, y: this.playerContainer!.y };
+    const target = this.cameras.main.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y);
+    const angle = Math.atan2(target.y - origin.y, target.x - origin.x);
+    this.aimAngle = angle;
+
     this.spawnShot();
-    // the server owns the hit: it derives the ray from its own position
-    sendShoot(this.aimAngle);
+    sendShoot(angle);
   }
 
   startReload() {
@@ -364,7 +374,7 @@ class GameScene extends Phaser.Scene {
     this.updateOtherPlayers();
 
     // Remote shots and damage feedback
-    this.renderRemoteShots();
+    this.renderFx();
     this.updateCombatFeedback();
 
     // Update vehicles
@@ -403,9 +413,19 @@ class GameScene extends Phaser.Scene {
       if (gx < 0 || gy < 0 || gx >= this.cityGrid || gy >= this.cityGrid) return false;
       return this.cityBlocked[gy * this.cityGrid + gx] !== 1;
     };
-    const look = 22;
-    if (vx !== 0 && !canStand(this.playerContainer!.x + vx * look, this.playerContainer!.y)) vx = 0;
-    if (vy !== 0 && !canStand(this.playerContainer!.x, this.playerContainer!.y + vy * look)) vy = 0;
+    // test the actual destination (16px = body radius) instead of a fixed
+    // look-ahead, otherwise the player slips a corner into a building
+    const look = 16;
+    if ((vx !== 0 || vy !== 0) && !canStand(this.playerContainer!.x + vx * look, this.playerContainer!.y + vy * look)) {
+      if (vx !== 0 && !canStand(this.playerContainer!.x + vx * look, this.playerContainer!.y)) {
+        vx = 0;
+      } else if (vy !== 0 && !canStand(this.playerContainer!.x, this.playerContainer!.y + vy * look)) {
+        vy = 0;
+      } else {
+        vx = 0;
+        vy = 0;
+      }
+    }
 
     body.setVelocity(vx * speed, vy * speed);
 
@@ -425,9 +445,15 @@ class GameScene extends Phaser.Scene {
     const me = live.players.get(live.playerId ?? '');
     if (me && me.position) {
       const gap = Math.hypot(me.position.x - this.playerContainer!.x, me.position.y - this.playerContainer!.y);
-      if (gap > 220) {
+      if (gap > 160) {
         this.playerContainer!.setPosition(me.position.x, me.position.y);
         body.reset(me.position.x, me.position.y);
+      } else if (gap > 4) {
+        // soft correction: prediction drifts from the server, ease back so
+        // aiming, hits and the camera all agree on one position
+        const pull = gap > 60 ? 0.25 : 0.12;
+        this.playerContainer!.x += (me.position.x - this.playerContainer!.x) * pull;
+        this.playerContainer!.y += (me.position.y - this.playerContainer!.y) * pull;
       }
     }
   }
@@ -512,33 +538,76 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Tracers the server broadcast for other players' shots. */
-  renderRemoteShots() {
+  /** Combat effects the server pushed: tracers, impacts, hit confirmation. */
+  renderFx() {
     const live = useGameStore.getState();
-    const shots = live.pendingShots;
-    if (!shots.length) return;
-    live.clearShots();
+    const events = live.pendingFx;
+    if (!events.length) return;
+    live.clearFx();
 
-    for (const shot of shots) {
-      const dist = Phaser.Math.Distance.Between(shot.x0, shot.y0, shot.x1, shot.y1);
-      const angle = Math.atan2(shot.y1 - shot.y0, shot.x1 - shot.x0);
-      const midX = (shot.x0 + shot.x1) / 2;
-      const midY = (shot.y0 + shot.y1) / 2;
-      const depth = depthAt(midX, midY) + 60;
+    for (const fx of events) {
+      if (fx.kind === 'shot') {
+        const dist = Phaser.Math.Distance.Between(fx.x0, fx.y0, fx.x1, fx.y1);
+        const angle = Math.atan2(fx.y1 - fx.y0, fx.x1 - fx.x0);
+        const midX = (fx.x0 + fx.x1) / 2;
+        const midY = (fx.y0 + fx.y1) / 2;
+        const depth = depthAt(midX, midY) + 60;
 
-      const tracer = this.add
-        .rectangle(midX, midY - 22, Math.max(dist, 14), 2, 0xffe08a, 0.9)
-        .setRotation(angle)
-        .setDepth(depth);
-      this.tweens.add({ targets: tracer, alpha: 0, duration: 110, onComplete: () => tracer.destroy() });
+        const tracer = this.add
+          .rectangle(midX, midY - 22, Math.max(dist, 14), 2, 0xffe08a, 0.9)
+          .setRotation(angle)
+          .setDepth(depth);
+        this.tweens.add({ targets: tracer, alpha: 0, duration: 130, onComplete: () => tracer.destroy() });
 
-      const flash = this.add.circle(shot.x0, shot.y0 - 22, 5, 0xffe9a3, 0.9).setDepth(depth + 1);
-      this.tweens.add({ targets: flash, alpha: 0, scale: 1.8, duration: 120, onComplete: () => flash.destroy() });
-
-      if (shot.hitId) {
-        const spark = this.add.circle(shot.x1, shot.y1 - 22, 4, 0xff5a5a, 0.95).setDepth(depth + 2);
-        this.tweens.add({ targets: spark, alpha: 0, scale: 2.2, duration: 160, onComplete: () => spark.destroy() });
+        const flash = this.add.circle(fx.x0, fx.y0 - 22, 5, 0xffe9a3, 0.9).setDepth(depth + 1);
+        this.tweens.add({ targets: flash, alpha: 0, scale: 1.8, duration: 120, onComplete: () => flash.destroy() });
+        continue;
       }
+
+      if (fx.kind === 'impact') {
+        const depth = depthAt(fx.x, fx.y) + 62;
+        const color = fx.hitId ? 0xff5a5a : 0xfff1b8;
+        const spark = this.add.circle(fx.x, fx.y - 22, 4, color, 0.95).setDepth(depth);
+        this.tweens.add({ targets: spark, alpha: 0, scale: 2.4, duration: 170, onComplete: () => spark.destroy() });
+        continue;
+      }
+
+      // hit confirmed: white cross at the victim plus a floating damage number
+      const victim = live.players.get(fx.victimId);
+      if (!victim) continue;
+      const vx = victim.position.x;
+      const vy = victim.position.y - 44;
+      const depth = depthAt(victim.position.x, victim.position.y) + 70;
+
+      const cross = this.add.text(vx, vy, '✕', {
+        fontSize: fx.headshot ? '22px' : '16px',
+        color: fx.headshot ? '#ff3b30' : '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 3,
+        fontFamily: 'Arial',
+      }).setOrigin(0.5).setDepth(depth).setScale(0.6);
+      this.tweens.add({
+        targets: cross,
+        alpha: 0,
+        scale: 1.25,
+        duration: 260,
+        onComplete: () => cross.destroy(),
+      });
+
+      const dmg = this.add.text(vx + 16, vy - 6, `-${fx.damage}${fx.headshot ? ' KOPF' : ''}`, {
+        fontSize: '13px',
+        color: fx.headshot ? '#ff7a5c' : '#ffd76e',
+        stroke: '#000000',
+        strokeThickness: 3,
+        fontFamily: 'Arial',
+      }).setOrigin(0.5).setDepth(depth);
+      this.tweens.add({
+        targets: dmg,
+        y: vy - 34,
+        alpha: 0,
+        duration: 620,
+        onComplete: () => dmg.destroy(),
+      });
     }
   }
 
