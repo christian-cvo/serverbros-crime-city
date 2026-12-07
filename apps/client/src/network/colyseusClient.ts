@@ -211,6 +211,10 @@ async function transferToGameRoom(characterId: string): Promise<void> {
       lobbyRoom = null;
     }
 
+    // the character id IS our id inside the room; set it before the first
+    // snapshot arrives so we never render ourselves as a remote player
+    useGameStore.getState().setPlayerId(characterId);
+
     gameRoom = await client.joinOrCreate('game', { characterId });
 
     setupGameHandlers(gameRoom);
@@ -252,6 +256,27 @@ function handleGameMessage(msg: ServerMessage) {
   const store = useGameStore.getState();
 
   switch (msg.type) {
+    case 'world_snapshot': {
+      const seen = new Set<string>();
+      for (const p of msg.players) {
+        seen.add(p.id);
+        store.upsertPlayer(p.id, {
+          id: p.id,
+          characterName: p.name,
+          skinId: p.model,
+          appearance: { skinId: p.model },
+          position: { x: p.x, y: p.y },
+          aimDirection: { x: Math.cos(p.aim), y: Math.sin(p.aim) },
+          animationState: p.animation,
+        } as any);
+      }
+      const live = useGameStore.getState().players;
+      for (const id of Array.from(live.keys())) {
+        if (!seen.has(id)) useGameStore.getState().removePlayer(id);
+      }
+      break;
+    }
+
     case 'player_joined': {
       const p = msg.player;
       store.addPlayer({
@@ -342,24 +367,18 @@ function handleGameMessage(msg: ServerMessage) {
 function syncGameState(state: any) {
   const store = useGameStore.getState();
 
-  if (state.players) {
-    state.players.forEach((player: any, _id: string) => {
-      store.updatePlayer(_id, {
-        position: { x: player.position?.x ?? 0, y: player.position?.y ?? 0 },
-        health: player.health,
-        armor: player.armor,
-        stamina: player.stamina,
-        cash: player.cash,
-        animationState: player.animationState,
-        aimDirection: { x: player.aimDirection?.x ?? 1, y: player.aimDirection?.y ?? 0 },
-      });
-    });
-  }
+  // NOTE: player positions come from the `world_snapshot` message only.
+  // The Colyseus schema patch decodes unreliably here (players map arrived empty,
+  // then positions landed as ~1.5e6 values), and the snapshot is Zod-validated,
+  // so the schema is deliberately ignored for the player list.
 
   if (state.vehicles) {
     state.vehicles.forEach((vehicle: any, _id: string) => {
+      const vx = vehicle.position?.x ?? 0;
+      const vy = vehicle.position?.y ?? 0;
+      if (!Number.isFinite(vx) || !Number.isFinite(vy) || Math.abs(vx) > 20000 || Math.abs(vy) > 20000) return;
       store.updateVehicle(_id, {
-        position: { x: vehicle.position?.x ?? 0, y: vehicle.position?.y ?? 0 },
+        position: { x: vx, y: vy },
         rotation: vehicle.rotation,
         health: vehicle.health,
         fuel: vehicle.fuel,

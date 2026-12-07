@@ -13,7 +13,7 @@ import { monitor } from '@colyseus/monitor';
 import { config } from './configuration/index.js';
 import { logger } from './monitoring/logger.js';
 import { statsPayload } from './stats.js';
-import { GameRoom } from './rooms/GameRoom.js';
+import { GameRoom, liveGames } from './rooms/GameRoom.js';
 import { LobbyRoom } from './rooms/LobbyRoom.js';
 import { setupRoutes } from './administration/routes.js';
 import { setupAuthRoutes } from './authentication/routes.js';
@@ -53,7 +53,10 @@ const limiter = rateLimit({
   legacyHeaders: false,
   skip: (req) => req.headers.upgrade === 'websocket',
 });
-app.use(limiter);
+// only the API is rate limited: the client pulls ~120 sprite files on a cold
+// cache and a global limiter answered 429 to everything after the first 100,
+// which left players on a black canvas
+app.use('/api', limiter);
 
 // Body parsing
 app.use(express.json({ limit: '1mb' }));
@@ -78,6 +81,18 @@ app.get('/health/ready', (_req, res) => {
 // Public server stats for the menu status bar
 app.get('/api/v1/stats', (_req, res) => {
   res.status(200).json(statsPayload());
+});
+
+// Live room inspection: how many clients sit in which room instance and which
+// characters the room believes it is simulating.
+app.get('/api/v1/rooms', (_req, res) => {
+  const source = liveGames as unknown as Map<string, { roomId: string; sessions: Set<string>; players: Set<string> }>;
+  const rooms = Array.from(source.values()).map((r) => ({
+    roomId: r.roomId,
+    sessions: Array.from(r.sessions),
+    players: Array.from(r.players),
+  }));
+  res.status(200).json({ count: rooms.length, rooms });
 });
 
 // TEST ROUTE

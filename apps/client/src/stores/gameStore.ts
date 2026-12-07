@@ -29,6 +29,9 @@ interface Player {
   vehicleSeat: number;
   animationState: string;
   aimDirection: Vec2;
+  velocity?: Vec2;
+  /** model id straight from the server schema */
+  skinId?: string;
   appearance?: { skinId?: string; hairId?: string; clothingId?: string };
 }
 
@@ -78,6 +81,7 @@ interface GameState {
   clearCharacter: () => void;
   updatePlayer: (id: string, data: Partial<Player>) => void;
   addPlayer: (player: Player) => void;
+  upsertPlayer: (id: string, data: Partial<Player>) => void;
   removePlayer: (id: string) => void;
   updateVehicle: (id: string, data: Partial<VehicleState>) => void;
   addVehicle: (vehicle: VehicleState) => void;
@@ -145,6 +149,15 @@ export const useGameStore = create<GameState>()((set) => ({
   addPlayer: (player) => set((state) => {
     const players = new Map(state.players);
     players.set(player.id, player);
+    return { players };
+  }),
+
+  // the server never tells the client "this player is new": every state patch
+  // just carries positions, so the store has to create the entry on first sight
+  upsertPlayer: (id: string, data: Partial<Player>) => set((state) => {
+    const players = new Map(state.players);
+    const existing = players.get(id);
+    players.set(id, existing ? { ...existing, ...data } : ({ id, ...data } as any));
     return { players };
   }),
 

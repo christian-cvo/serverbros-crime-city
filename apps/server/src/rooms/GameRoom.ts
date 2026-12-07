@@ -7,12 +7,15 @@ import { getDatabase, schema } from '../database/index.js';
 import { config } from '../configuration/index.js';
 import { validateClientMessage, createServerMessage, PlayerInput } from '@serverbros/protocol';
 import { simulateCharacter, simulateVehicle, createVehicleState, createDefaultVehicleConfig, VehiclePhysicsState, CharacterPhysicsState, PhysicsWorld, createPhysicsWorld, physicsWorldAddBody, physicsWorldRemoveBody, physicsWorldStep, COLLISION_GROUPS, COLLISION_MASKS, createBoxBody, vec2, AABB, aabbFromCenterSize } from '@serverbros/physics';
-import { GAME_CONSTANTS } from '@serverbros/shared';
+import { GAME_CONSTANTS, isInsideIsoWorld } from '@serverbros/shared';
 import { registerSession, unregisterSession } from '../stats.js';
 import { v4 as uuidv4 } from 'uuid';
 import { sql } from 'drizzle-orm';
 
 const logger = createLogger('game-room');
+
+/** Rooms that are currently alive, for /api/v1/rooms. */
+export const liveGames = new Map<string, { roomId: string; sessions: Set<string>; players: Set<string> }>();
 
 // ============================================
 // Colyseus State Schema
@@ -97,6 +100,8 @@ export class GameRoom extends Room<GameState> {
   private playerPhysics = new Map<string, CharacterPhysicsState>();
   private vehiclePhysics = new Map<string, VehiclePhysicsState>();
   private playerInputs = new Map<string, PlayerInput[]>();
+  private clientPlayers = new Map<string, string>(); // sessionId -> characterId
+  private lastSnapshotAt = 0;
   private lastTickTime = 0;
   private tickAccumulator = 0;
   private frameCount = 0;
@@ -106,6 +111,8 @@ export class GameRoom extends Room<GameState> {
 
   onCreate(options: any) {
     logger.info('Game room created', { options });
+
+    liveGames.set(this.roomId, { roomId: this.roomId, sessions: new Set(), players: new Set() });
 
     this.setState(new GameState());
     this.state.timeOfDay = 12;
@@ -120,6 +127,7 @@ export class GameRoom extends Room<GameState> {
 
   onJoin(client: Client, options: any) {
     registerSession(client.sessionId);
+    liveGames.get(this.roomId)?.sessions.add(client.sessionId);
     logger.debug('Client joined game room', { sessionId: client.sessionId, options });
 
     if (options.characterId) {
@@ -129,27 +137,58 @@ export class GameRoom extends Room<GameState> {
 
   onLeave(client: Client, consented: boolean) {
     unregisterSession(client.sessionId);
+    liveGames.get(this.roomId)?.sessions.delete(client.sessionId);
     logger.debug('Client left game room', { sessionId: client.sessionId, consented });
     this.despawnPlayer(client);
   }
 
   onDispose() {
+    liveGames.delete(this.roomId);
     logger.info('Game room disposed');
     this.saveAllPlayers();
   }
 
-  private gameLoop(dt: number) {
+  private gameLoop(dtMs: number) {
     const fixedDt = 1 / config.TICK_RATE;
-    this.tickAccumulator += dt;
+    // setSimulationInterval hands us MILLISECONDS; feeding them to a
+    // seconds-based accumulator ran the simulation ~1000x too fast (players
+    // travelled 200,000 px/s and the position overflowed the world)
+    this.tickAccumulator += Math.min(dtMs / 1000, 0.25);
 
-    while (this.tickAccumulator >= fixedDt) {
+    let steps = 0;
+    while (this.tickAccumulator >= fixedDt && steps < 4) {
       this.fixedUpdate(fixedDt);
       this.tickAccumulator -= fixedDt;
+      steps += 1;
     }
+    if (steps === 4) this.tickAccumulator = 0;
 
     this.state.serverTime = Date.now();
     this.state.tickNumber++;
     this.frameCount++;
+
+    // 10 Hz authoritative player list: mirrors the schema, but as a plain
+    // message so a client never misses a player because of a schema patch
+    if (this.state.serverTime - this.lastSnapshotAt >= 100) {
+      this.lastSnapshotAt = this.state.serverTime;
+      this.broadcastSnapshot();
+    }
+  }
+
+  private broadcastSnapshot() {
+    const players: Array<{ id: string; name: string; model: string; x: number; y: number; aim: number; animation: string }> = [];
+    for (const [id, p] of this.state.players) {
+      players.push({
+        id,
+        name: p.characterName || p.username || 'Spieler',
+        model: p.skinId || 'default',
+        x: Math.round(p.position.x * 100) / 100,
+        y: Math.round(p.position.y * 100) / 100,
+        aim: p.rotation,
+        animation: p.animationState,
+      });
+    }
+    this.broadcast('world_snapshot', { serverTime: this.state.serverTime, players });
   }
 
   private fixedUpdate(dt: number) {
@@ -249,17 +288,23 @@ export class GameRoom extends Room<GameState> {
       player.wantedLevel = character.wantedLevel;
       player.gangId = character.gangId || '';
       player.gangRank = character.gangRank;
-      player.position.x = character.positionX;
-      player.position.y = character.positionY;
+      // the map changed twice; stored coordinates from older builds (or from a
+      // bad schema decode) can be millions - clamp them back into the world
+      const atOrigin = character.positionX === 0 && character.positionY === 0;
+      const badPos = atOrigin || !isInsideIsoWorld(character.positionX, character.positionY);
+      player.position.x = badPos ? GAME_CONSTANTS.SPAWN_X : character.positionX;
+      player.position.y = badPos ? GAME_CONSTANTS.SPAWN_Y : character.positionY;
       player.rotation = character.rotation;
       player.aimDirection.x = Math.cos(character.rotation);
       player.aimDirection.y = Math.sin(character.rotation);
       player.lastInputSequence = 0;
 
       this.state.players.set(characterId, player);
+      this.clientPlayers.set(client.sessionId, characterId);
+      liveGames.get(this.roomId)?.players.add(characterId);
 
       const physics: CharacterPhysicsState = {
-        position: { x: character.positionX, y: character.positionY },
+        position: { x: player.position.x, y: player.position.y },
         velocity: { x: 0, y: 0 },
         onGround: true,
         moveInput: { x: 0, y: 0 },
@@ -268,7 +313,7 @@ export class GameRoom extends Room<GameState> {
       };
       this.playerPhysics.set(characterId, physics);
 
-      const body = createBoxBody(`player_${characterId}`, 'dynamic', { x: character.positionX, y: character.positionY }, 16, 16, 80);
+      const body = createBoxBody(`player_${characterId}`, 'dynamic', { x: player.position.x, y: player.position.y }, 16, 16, 80);
       body.collisionGroup = COLLISION_GROUPS.PLAYER;
       body.collisionMask = COLLISION_MASKS.PLAYER;
       body.userData = { characterId };
@@ -304,10 +349,23 @@ export class GameRoom extends Room<GameState> {
   }
 
   private despawnPlayer(client: Client) {
-    // Find and remove player for this client
-    for (const [id, player] of this.state.players) {
-      // In real implementation, track client->player mapping
+    const characterId = this.clientPlayers.get(client.sessionId);
+    if (!characterId) return;
+
+    this.savePlayer(characterId);
+
+    this.state.players.delete(characterId);
+    this.playerPhysics.delete(characterId);
+    this.playerInputs.delete(characterId);
+    const body = this.physicsWorld.bodies.get(`player_${characterId}`);
+    if (body) {
+      physicsWorldRemoveBody(this.physicsWorld, `player_${characterId}`, aabbFromCenterSize(body.position, { x: 16, y: 16 }));
     }
+
+    this.clientPlayers.delete(client.sessionId);
+    liveGames.get(this.roomId)?.players.delete(characterId);
+
+    logger.info('Player despawned', { characterId, sessionId: client.sessionId });
   }
 
   private saveAllPlayers() {
@@ -321,9 +379,11 @@ export class GameRoom extends Room<GameState> {
     const physics = this.playerPhysics.get(characterId);
     if (!player || !physics) return;
 
+    const saveX = isInsideIsoWorld(player.position.x, player.position.y) ? player.position.x : GAME_CONSTANTS.SPAWN_X;
+    const saveY = isInsideIsoWorld(player.position.x, player.position.y) ? player.position.y : GAME_CONSTANTS.SPAWN_Y;
     this.db.update(schema.characters).set({
-      positionX: player.position.x,
-      positionY: player.position.y,
+      positionX: saveX,
+      positionY: saveY,
       rotation: player.rotation,
       health: player.health,
       armor: player.armor,
@@ -483,21 +543,27 @@ export class GameRoom extends Room<GameState> {
   }
 
   private handleInput(client: Client, input: PlayerInput) {
-    for (const [id, player] of this.state.players) {
-      player.lastInputSequence = input.sequence;
+    // route by session: the old loop took the first player in the map and
+    // applied every client's input to them, so only one player ever moved
+    const characterId = this.clientPlayers.get(client.sessionId);
+    if (!characterId) return;
 
-      if (!this.playerInputs.has(id)) {
-        this.playerInputs.set(id, []);
-      }
-      const inputs = this.playerInputs.get(id)!;
-      inputs.push(input);
-      if (inputs.length > 60) inputs.shift();
+    const player = this.state.players.get(characterId);
+    if (!player) return;
 
-      if (input.aim) {
-        player.aimDirection.x = input.aim.x;
-        player.aimDirection.y = input.aim.y;
-      }
-      break;
+    player.lastInputSequence = input.sequence;
+
+    if (!this.playerInputs.has(characterId)) {
+      this.playerInputs.set(characterId, []);
+    }
+    const inputs = this.playerInputs.get(characterId)!;
+    inputs.push(input);
+    if (inputs.length > 60) inputs.shift();
+
+    if (input.aim) {
+      player.aimDirection.x = input.aim.x;
+      player.aimDirection.y = input.aim.y;
+      player.rotation = Math.atan2(input.aim.y, input.aim.x);
     }
   }
 

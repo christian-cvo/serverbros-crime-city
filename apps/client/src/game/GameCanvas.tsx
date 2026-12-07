@@ -408,6 +408,18 @@ class GameScene extends Phaser.Scene {
     }
     // Send input to server (throttled)
     this.sendInput(vx, vy);
+
+    // reconcile: local prediction runs ahead of the server, but if the gap gets
+    // large (respawn, wrong spawn point) snap to the authoritative position
+    const live = useGameStore.getState();
+    const me = live.players.get(live.playerId ?? '');
+    if (me && me.position) {
+      const gap = Math.hypot(me.position.x - this.playerContainer!.x, me.position.y - this.playerContainer!.y);
+      if (gap > 220) {
+        this.playerContainer!.setPosition(me.position.x, me.position.y);
+        body.reset(me.position.x, me.position.y);
+      }
+    }
   }
 
   updateCamera() {
@@ -491,18 +503,21 @@ class GameScene extends Phaser.Scene {
   }
 
   updateOtherPlayers() {
-    const players = this.gameStore.players;
-    const currentId = this.gameStore.playerId;
+    const live = useGameStore.getState();
+    const players = live.players;
+    const currentId = live.playerId;
 
     players.forEach((p: any, id: string) => {
       if (id === currentId) return;
+      if (!p.position || !Number.isFinite(p.position.x) || !Number.isFinite(p.position.y)) return;
+      if (Math.abs(p.position.x) > 5000 || Math.abs(p.position.y) > 5000) return;
 
       let container = this.otherPlayers.get(id);
       if (!container) {
         container = this.add.container(p.position.x, p.position.y);
         container.setDepth(depthAt(p.position.x, p.position.y) + 40);
 
-        const otherModel = modelFor(p.appearance?.skinId);
+        const otherModel = modelFor(p.appearance?.skinId ?? p.skinId);
         const otherChar = characterDef(otherModel.charId);
         const sprite = this.add.sprite(0, 0, keyFor.character(otherChar.id), 0).setOrigin(0.5, 1);
         sprite.setScale(GameScene.CHAR_HEIGHT / (otherChar.artHeight ?? otherChar.frameH));
@@ -510,7 +525,7 @@ class GameScene extends Phaser.Scene {
         container.setData('sprite', sprite);
         container.setData('charId', otherChar.id);
 
-        const nameText = this.add.text(0, -40, p.characterName, {
+        const nameText = this.add.text(0, -GameScene.CHAR_HEIGHT - 12, p.characterName || 'Spieler', {
           fontSize: '10px',
           color: '#00aaff',
           stroke: '#000000',
@@ -525,8 +540,8 @@ class GameScene extends Phaser.Scene {
       // Interpolate position
       const dx = p.position.x - container.x;
       const dy = p.position.y - container.y;
-      container.x = Phaser.Math.Linear(container.x, p.position.x, 0.2);
-      container.y = Phaser.Math.Linear(container.y, p.position.y, 0.2);
+      container.x = Phaser.Math.Linear(container.x, p.position.x, 0.25);
+      container.y = Phaser.Math.Linear(container.y, p.position.y, 0.25);
       container.setDepth(depthAt(container.x, container.y) + 40);
       container.rotation = 0;
 
@@ -670,6 +685,7 @@ export function GameCanvas() {
     };
 
     gameRef.current = new Phaser.Game(config);
+    (window as any).__game = gameRef.current;
 
     // Expose sendInput globally for scene
     (window as any).sendInput = (input: any) => {

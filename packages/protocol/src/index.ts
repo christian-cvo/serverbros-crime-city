@@ -389,6 +389,7 @@ export const ServerMessageType = z.enum([
   'ban',
   'pong',
   'sync_complete',
+  'world_snapshot',
 ]);
 
 export type ServerMessageType = z.infer<typeof ServerMessageType>;
@@ -405,7 +406,8 @@ export const ServerWelcomeSchema = z.object({
   mapHeight: z.number().int().positive(),
   chunkSize: z.number().int().positive(),
   playerId: PlayerIdSchema.nullish(),
-  sessionId: z.string().uuid(),
+  // Colyseus session ids look like "b6Dpp4WH1", not like UUIDs
+  sessionId: z.string().min(1),
 });
 
 export const ServerAuthResultSchema = z.object({
@@ -676,6 +678,30 @@ export const ServerSyncCompleteSchema = z.object({
   serverTime: z.number().int().nonnegative(),
 });
 
+
+// ------------------------------------------------------------
+// World snapshot: the authoritative player list pushed ~10x per second.
+// Colyseus' schema patches are the primary channel, but a plain message
+// guarantees every client sees every player even when a nested MapSchema
+// fails to decode on the client.
+// ------------------------------------------------------------
+export const SnapshotPlayerSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  model: z.string(),
+  x: z.number(),
+  y: z.number(),
+  /** aim angle in radians */
+  aim: z.number(),
+  animation: z.string(),
+});
+
+export const ServerWorldSnapshotSchema = z.object({
+  type: z.literal('world_snapshot'),
+  serverTime: z.number(),
+  players: z.array(SnapshotPlayerSchema),
+});
+
 export const ServerMessageSchema = z.discriminatedUnion('type', [
   ServerWelcomeSchema,
   ServerAuthResultSchema,
@@ -705,6 +731,7 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   ServerBanSchema,
   ServerPongSchema,
   ServerSyncCompleteSchema,
+  ServerWorldSnapshotSchema,
 ]);
 
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;
