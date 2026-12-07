@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { useGameStore } from '../stores/gameStore';
 import { sendInput, sendShoot } from '../network/colyseusClient';
+import { isCircleWalkable, PLAYER_RADIUS, resolveCircleMove } from '@serverbros/shared';
 import { modelFor } from '../ui/AuthShell';
 import {
   buildIsoCity,
@@ -28,6 +29,9 @@ class GameScene extends Phaser.Scene {
   private facing: 'south' | 'north' | 'east' | 'west' = 'south';
   private aimAngle = 0;
   private lastShot = 0;
+  private pos = { x: 0, y: 0 };
+  private vel = { x: 0, y: 0 };
+  private moveSpeed = 0;
   private lastHealth = 100;
   private wasDead = false;
   private playerTint = 0xffffff;
@@ -35,7 +39,6 @@ class GameScene extends Phaser.Scene {
   private charCols = 9;
   private gunSprite: Phaser.GameObjects.Sprite | null = null;
   private cityTiles: TileKind[] = [];
-  private cityBlocked: Uint8Array = new Uint8Array(0);
   private cityGrid = 40;
   private citySpawn = { x: 0, y: 0 };
   private minimapBase: HTMLCanvasElement | null = null;
@@ -74,7 +77,6 @@ class GameScene extends Phaser.Scene {
     // Isometric city from the Pogi City pack
     const city = buildIsoCity(this);
     this.cityTiles = city.tiles;
-    this.cityBlocked = city.blocked;
     this.cityGrid = city.grid;
     this.citySpawn = city.spawn;
     this.physics.world.setBounds(
@@ -99,8 +101,8 @@ class GameScene extends Phaser.Scene {
     this.setupInput();
 
     // Setup camera follow
-    this.camera.startFollow(this.playerContainer!, true, 0.1, 0.1);
-    this.camera.setDeadzone(100, 100);
+    this.camera.startFollow(this.playerContainer!, true, 0.18, 0.18);
+    this.camera.setDeadzone(40, 28);
 
     // Setup minimap
     this.setupMinimap();
@@ -312,12 +314,10 @@ class GameScene extends Phaser.Scene {
     this.playerContainer.setData('healthBar', healthBar);
     this.playerContainer.setData('healthBarBg', healthBarBg);
 
-    this.physics.add.existing(this.playerContainer);
-    const body = this.playerContainer.body as Phaser.Physics.Arcade.Body;
-    body.setSize(30, 18);
-    body.setOffset(-15, -18);
-    body.setCollideWorldBounds(true);
-    body.setMaxVelocity(300, 300);
+    // the player is integrated manually (see handleMovement); an Arcade body
+    // would fight the shared collision resolver and jitter the position
+    this.pos = { x: start.x, y: start.y };
+    this.vel = { x: 0, y: 0 };
   }
 
   setupInput() {
@@ -385,77 +385,78 @@ class GameScene extends Phaser.Scene {
   }
 
   handleMovement() {
-    const body = this.playerContainer!.body as Phaser.Physics.Arcade.Body;
-    const speed = this.wasd.SHIFT.isDown ? 300 : 200;
+    if (!this.playerContainer) return;
 
-    let vx = 0, vy = 0;
+    // manual integration: the player is moved by the shared collision resolver,
+    // not by an Arcade body, so client prediction and server simulation agree
+    const dt = Math.min(this.game.loop.delta / 1000, 0.05);
+    const maxSpeed = this.wasd.SHIFT.isDown ? 300 : 200;
 
-    if (this.cursors!.left.isDown || this.wasd.A.isDown) vx = -1;
-    else if (this.cursors!.right.isDown || this.wasd.D.isDown) vx = 1;
+    let ix = 0;
+    let iy = 0;
+    if (this.cursors!.left.isDown || this.wasd.A.isDown) ix = -1;
+    else if (this.cursors!.right.isDown || this.wasd.D.isDown) ix = 1;
+    if (this.cursors!.up.isDown || this.wasd.W.isDown) iy = -1;
+    else if (this.cursors!.down.isDown || this.wasd.S.isDown) iy = 1;
 
-    if (this.cursors!.up.isDown || this.wasd.W.isDown) vy = -1;
-    else if (this.cursors!.down.isDown || this.wasd.S.isDown) vy = 1;
-
-    // Normalize diagonal
-    if (vx !== 0 && vy !== 0) {
-      const len = Math.sqrt(vx * vx + vy * vy);
-      vx /= len;
-      vy /= len;
+    if (ix !== 0 && iy !== 0) {
+      const length = Math.hypot(ix, iy);
+      ix /= length;
+      iy /= length;
     }
 
-    // buildings block their footprint tiles; test each axis on its own so the
-    // player slides along a wall instead of sticking
-    const canStand = (wx: number, wy: number): boolean => {
-      const a = wx / (TILE_W / 2);
-      const b = (wy + (this.cityGrid * TILE_H) / 2) / (TILE_H / 2);
-      const gx = Math.round((a + b) / 2);
-      const gy = Math.round((b - a) / 2);
-      if (gx < 0 || gy < 0 || gx >= this.cityGrid || gy >= this.cityGrid) return false;
-      return this.cityBlocked[gy * this.cityGrid + gx] !== 1;
-    };
-    // test the actual destination (16px = body radius) instead of a fixed
-    // look-ahead, otherwise the player slips a corner into a building
-    const look = 16;
-    if ((vx !== 0 || vy !== 0) && !canStand(this.playerContainer!.x + vx * look, this.playerContainer!.y + vy * look)) {
-      if (vx !== 0 && !canStand(this.playerContainer!.x + vx * look, this.playerContainer!.y)) {
-        vx = 0;
-      } else if (vy !== 0 && !canStand(this.playerContainer!.x, this.playerContainer!.y + vy * look)) {
-        vy = 0;
-      } else {
-        vx = 0;
-        vy = 0;
+    // short ease-in/ease-out; instant velocity changes feel like teleporting
+    const blend = 1 - Math.exp(-dt / 0.055);
+    this.vel.x += (ix * maxSpeed - this.vel.x) * blend;
+    this.vel.y += (iy * maxSpeed - this.vel.y) * blend;
+    if (Math.abs(this.vel.x) < 2) this.vel.x = 0;
+    if (Math.abs(this.vel.y) < 2) this.vel.y = 0;
+
+    const targetX = this.pos.x + this.vel.x * dt;
+    const targetY = this.pos.y + this.vel.y * dt;
+    const moved = resolveCircleMove(this.pos.x, this.pos.y, targetX, targetY, PLAYER_RADIUS);
+
+    // hitting a wall kills that axis of the velocity, so the slide stays smooth
+    if (moved.x === this.pos.x && this.vel.x !== 0) this.vel.x = 0;
+    if (moved.y === this.pos.y && this.vel.y !== 0) this.vel.y = 0;
+
+    // reconcile against the authoritative position: ease small gaps, snap big
+    const live = useGameStore.getState();
+    const me = live.playerId ? live.players.get(live.playerId) : undefined;
+    if (me?.position) {
+      const gap = Math.hypot(me.position.x - moved.x, me.position.y - moved.y);
+      if (gap > 160) {
+        moved.x = me.position.x;
+        moved.y = me.position.y;
+        this.vel.x = 0;
+        this.vel.y = 0;
+      } else if (gap > 3) {
+        const pull = gap > 60 ? 0.3 : 0.14;
+        moved.x += (me.position.x - moved.x) * pull;
+        moved.y += (me.position.y - moved.y) * pull;
       }
     }
 
-    body.setVelocity(vx * speed, vy * speed);
+    // never let a correction push the player inside a building
+    if (!isCircleWalkable(moved.x, moved.y)) {
+      moved.x = this.pos.x;
+      moved.y = this.pos.y;
+    }
 
-    // The body always faces the cursor; the walk cycle plays while moving
-    if (vx !== 0 || vy !== 0) {
+    this.pos = moved;
+    this.playerContainer.setPosition(this.pos.x, this.pos.y);
+    this.moveSpeed = Math.hypot(this.vel.x, this.vel.y);
+
+    const walking = this.moveSpeed > 12;
+    if (walking) {
       this.playerSprite!.play(`${this.playerSheet}-walk-${this.facing}`, true);
     } else {
       this.playerSprite!.stop();
       this.playerSprite!.setFrame(GameScene.FACING_ROW[this.facing] * this.charCols);
     }
-    // Send input to server (throttled)
-    this.sendInput(vx, vy);
 
-    // reconcile: local prediction runs ahead of the server, but if the gap gets
-    // large (respawn, wrong spawn point) snap to the authoritative position
-    const live = useGameStore.getState();
-    const me = live.players.get(live.playerId ?? '');
-    if (me && me.position) {
-      const gap = Math.hypot(me.position.x - this.playerContainer!.x, me.position.y - this.playerContainer!.y);
-      if (gap > 160) {
-        this.playerContainer!.setPosition(me.position.x, me.position.y);
-        body.reset(me.position.x, me.position.y);
-      } else if (gap > 4) {
-        // soft correction: prediction drifts from the server, ease back so
-        // aiming, hits and the camera all agree on one position
-        const pull = gap > 60 ? 0.25 : 0.12;
-        this.playerContainer!.x += (me.position.x - this.playerContainer!.x) * pull;
-        this.playerContainer!.y += (me.position.y - this.playerContainer!.y) * pull;
-      }
-    }
+    // input goes out as a normalised direction, independent of the easing
+    this.sendInput(ix, iy);
   }
 
   updateCamera() {
@@ -464,11 +465,9 @@ class GameScene extends Phaser.Scene {
     const player = this.gameStore.currentCharacter;
     if (!player) return;
 
-    // Dynamic zoom based on speed
-    const body = this.playerContainer!.body as Phaser.Physics.Arcade.Body;
-    const speed = Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2);
-    const targetZoom = Phaser.Math.Clamp(1.8 + speed / 4000, 1.8, 2.0);
-    this.camera.zoom = Phaser.Math.Linear(this.camera.zoom, targetZoom, 0.05);
+    // gentle zoom-out while sprinting, no pumping on direction changes
+    const targetZoom = Phaser.Math.Clamp(1.8 + this.moveSpeed / 6000, 1.8, 1.92);
+    this.camera.zoom = Phaser.Math.Linear(this.camera.zoom, targetZoom, 0.03);
   }
 
   updateMinimap() {
@@ -787,8 +786,7 @@ class GameScene extends Phaser.Scene {
         y: this.playerContainer.y,
       };
       this.gameStore.currentCharacter.rotation = this.playerContainer.rotation;
-      const body = this.playerContainer.body as Phaser.Physics.Arcade.Body;
-      (this.gameStore.currentCharacter as any).velocity = { x: body.velocity.x, y: body.velocity.y };
+      (this.gameStore.currentCharacter as any).velocity = { x: this.vel.x, y: this.vel.y };
     }
   }
 }

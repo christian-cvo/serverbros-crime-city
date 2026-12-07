@@ -114,3 +114,50 @@ export function isInsideIsoWorld(x: number, y: number): boolean {
   const { gx, gy } = isoWorldToTile(x, y);
   return gx >= 0 && gy >= 0 && gx < ISO_WORLD.GRID && gy < ISO_WORLD.GRID;
 }
+
+
+/** Collision radius of a character body in world pixels. */
+export const PLAYER_RADIUS = 10;
+
+/**
+ * True when a circle of `radius` fits at (x, y) without touching a building.
+ * The centre plus eight points on the rim are sampled in tile space, which is
+ * a good approximation of the iso diamond tiles.
+ */
+export function isCircleWalkable(x: number, y: number, radius = PLAYER_RADIUS): boolean {
+  if (!isInsideIsoWorld(x, y)) return false;
+  const centre = isoWorldToTile(x, y);
+  if (isBlockedTile(centre.gx, centre.gy)) return false;
+
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i * Math.PI) / 4;
+    const tile = isoWorldToTile(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+    if (isBlockedTile(tile.gx, tile.gy)) return false;
+  }
+  return true;
+}
+
+/**
+ * Move from (fromX, fromY) towards (toX, toY) with wall sliding.
+ * Tries the full step first, then each axis on its own, so the player glides
+ * along a facade instead of sticking to it.
+ */
+export function resolveCircleMove(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  radius = PLAYER_RADIUS,
+): { x: number; y: number } {
+  if (isCircleWalkable(toX, toY, radius)) return { x: toX, y: toY };
+
+  const canX = isCircleWalkable(toX, fromY, radius);
+  const canY = isCircleWalkable(fromX, toY, radius);
+
+  if (canX && canY) {
+    return Math.abs(toX - fromX) >= Math.abs(toY - fromY) ? { x: toX, y: fromY } : { x: fromX, y: toY };
+  }
+  if (canX) return { x: toX, y: fromY };
+  if (canY) return { x: fromX, y: toY };
+  return { x: fromX, y: fromY };
+}

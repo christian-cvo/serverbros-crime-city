@@ -7,7 +7,7 @@ import { getDatabase, schema } from '../database/index.js';
 import { config } from '../configuration/index.js';
 import { validateClientMessage, createServerMessage, PlayerInput } from '@serverbros/protocol';
 import { simulateCharacter, simulateVehicle, createVehicleState, createDefaultVehicleConfig, VehiclePhysicsState, CharacterPhysicsState, PhysicsWorld, createPhysicsWorld, physicsWorldAddBody, physicsWorldRemoveBody, physicsWorldStep, COLLISION_GROUPS, COLLISION_MASKS, createBoxBody, vec2, AABB, aabbFromCenterSize } from '@serverbros/physics';
-import { GAME_CONSTANTS, isBlockedTile, isInsideIsoWorld, isWallBetweenWorld, isoWorldToTile } from '@serverbros/shared';
+import { GAME_CONSTANTS, isBlockedTile, isCircleWalkable, isInsideIsoWorld, isWallBetweenWorld, isoWorldToTile, resolveCircleMove } from '@serverbros/shared';
 import { registerSession, unregisterSession } from '../stats.js';
 import { v4 as uuidv4 } from 'uuid';
 import { sql } from 'drizzle-orm';
@@ -237,28 +237,20 @@ export class GameRoom extends Room<GameState> {
         physics.isSprinting = input.actions?.sprint || false;
       }
 
+      // simulateCharacter writes into the SAME position object (out-param
+      // helpers), so the "before" position has to be captured up front
+      const prevX = physics.position.x;
+      const prevY = physics.position.y;
       const newPhysics = simulateCharacter(physics, dt);
 
       // buildings block their footprint tiles - enforced here, not only in the
-      // client, so a modified client cannot walk through a house
-      const walkable = (x: number, y: number): boolean => {
-        const tile = isoWorldToTile(x, y);
-        return !isBlockedTile(tile.gx, tile.gy);
-      };
-      if (!walkable(newPhysics.position.x, newPhysics.position.y)) {
-        const slideX = walkable(newPhysics.position.x, physics.position.y);
-        const slideY = walkable(physics.position.x, newPhysics.position.y);
-        if (slideX) {
-          newPhysics.position.y = physics.position.y;
-          newPhysics.velocity.y = 0;
-        } else if (slideY) {
-          newPhysics.position.x = physics.position.x;
-          newPhysics.velocity.x = 0;
-        } else {
-          newPhysics.position = { x: physics.position.x, y: physics.position.y };
-          newPhysics.velocity = { x: 0, y: 0 };
-        }
-      }
+      // client, so a modified client cannot walk through a house. The shared
+      // resolver slides along facades instead of stopping dead.
+      const resolved = resolveCircleMove(prevX, prevY, newPhysics.position.x, newPhysics.position.y);
+      if (resolved.x !== newPhysics.position.x) newPhysics.velocity.x = 0;
+      if (resolved.y !== newPhysics.position.y) newPhysics.velocity.y = 0;
+      newPhysics.position.x = resolved.x;
+      newPhysics.position.y = resolved.y;
 
       const body = this.physicsWorld.bodies.get(`player_${playerId}`);
       if (body) {
