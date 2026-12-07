@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { useGameStore } from '../stores/gameStore';
-import { sendInput } from '../network/colyseusClient';
+import { sendInput, sendShoot } from '../network/colyseusClient';
 import { modelFor } from '../ui/AuthShell';
 import {
   buildIsoCity,
@@ -28,6 +28,9 @@ class GameScene extends Phaser.Scene {
   private facing: 'south' | 'north' | 'east' | 'west' = 'south';
   private aimAngle = 0;
   private lastShot = 0;
+  private lastHealth = 100;
+  private wasDead = false;
+  private playerTint = 0xffffff;
   private reloading = false;
   private charCols = 9;
   private gunSprite: Phaser.GameObjects.Sprite | null = null;
@@ -192,7 +195,7 @@ class GameScene extends Phaser.Scene {
   }
 
   tryShoot() {
-    if (this.reloading || !this.playerContainer) return;
+    if (this.reloading || !this.playerContainer || this.wasDead) return;
     if (this.time.now - this.lastShot < 115) return;
     this.lastShot = this.time.now;
 
@@ -203,6 +206,8 @@ class GameScene extends Phaser.Scene {
     }
     this.gameStore.setAmmo(ammo - 1);
     this.spawnShot();
+    // the server owns the hit: it derives the ray from its own position
+    sendShoot(this.aimAngle);
   }
 
   startReload() {
@@ -267,6 +272,7 @@ class GameScene extends Phaser.Scene {
     const charScale = GameScene.CHAR_HEIGHT / (char.artHeight ?? char.frameH);
     this.playerSprite = this.add.sprite(0, 0, keyFor.character(char.id), 0).setOrigin(0.5, 1);
     this.playerSprite.setScale(charScale);
+    this.playerTint = model.tint;
     if (model.tint !== 0xffffff) this.playerSprite.setTint(model.tint);
     this.playerContainer.add(this.playerSprite);
 
@@ -356,6 +362,10 @@ class GameScene extends Phaser.Scene {
 
     // Update other players
     this.updateOtherPlayers();
+
+    // Remote shots and damage feedback
+    this.renderRemoteShots();
+    this.updateCombatFeedback();
 
     // Update vehicles
     this.updateVehicles();
@@ -502,6 +512,59 @@ class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Tracers the server broadcast for other players' shots. */
+  renderRemoteShots() {
+    const live = useGameStore.getState();
+    const shots = live.pendingShots;
+    if (!shots.length) return;
+    live.clearShots();
+
+    for (const shot of shots) {
+      const dist = Phaser.Math.Distance.Between(shot.x0, shot.y0, shot.x1, shot.y1);
+      const angle = Math.atan2(shot.y1 - shot.y0, shot.x1 - shot.x0);
+      const midX = (shot.x0 + shot.x1) / 2;
+      const midY = (shot.y0 + shot.y1) / 2;
+      const depth = depthAt(midX, midY) + 60;
+
+      const tracer = this.add
+        .rectangle(midX, midY - 22, Math.max(dist, 14), 2, 0xffe08a, 0.9)
+        .setRotation(angle)
+        .setDepth(depth);
+      this.tweens.add({ targets: tracer, alpha: 0, duration: 110, onComplete: () => tracer.destroy() });
+
+      const flash = this.add.circle(shot.x0, shot.y0 - 22, 5, 0xffe9a3, 0.9).setDepth(depth + 1);
+      this.tweens.add({ targets: flash, alpha: 0, scale: 1.8, duration: 120, onComplete: () => flash.destroy() });
+
+      if (shot.hitId) {
+        const spark = this.add.circle(shot.x1, shot.y1 - 22, 4, 0xff5a5a, 0.95).setDepth(depth + 2);
+        this.tweens.add({ targets: spark, alpha: 0, scale: 2.2, duration: 160, onComplete: () => spark.destroy() });
+      }
+    }
+  }
+
+  /** Red flash + grey sprite while the server says we are down. */
+  updateCombatFeedback() {
+    const live = useGameStore.getState();
+    const me = live.players.get(live.playerId ?? '');
+    if (!me) return;
+
+    const hp = typeof me.health === 'number' ? me.health : 100;
+    if (hp < this.lastHealth) {
+      this.cameras.main.flash(150, 170, 25, 25);
+      this.cameras.main.shake(90, 0.004);
+    }
+    this.lastHealth = hp;
+
+    const dead = !!me.dead;
+    if (dead !== this.wasDead) {
+      this.wasDead = dead;
+      if (this.playerSprite) {
+        if (dead) this.playerSprite.setTint(0x777777);
+        else this.playerSprite.setTint(this.playerTint);
+      }
+    }
+  }
+
   updateOtherPlayers() {
     const live = useGameStore.getState();
     const players = live.players;
@@ -525,6 +588,10 @@ class GameScene extends Phaser.Scene {
         container.setData('sprite', sprite);
         container.setData('charId', otherChar.id);
 
+        const bar = this.add.graphics();
+        container.setData('hpBar', bar);
+        container.add(bar);
+
         const nameText = this.add.text(0, -GameScene.CHAR_HEIGHT - 12, p.characterName || 'Spieler', {
           fontSize: '10px',
           color: '#00aaff',
@@ -545,8 +612,19 @@ class GameScene extends Phaser.Scene {
       container.setDepth(depthAt(container.x, container.y) + 40);
       container.rotation = 0;
 
+      const hpBar = container.getData('hpBar') as Phaser.GameObjects.Graphics | undefined;
+      if (hpBar) {
+        const hp = Math.max(0, Math.min(100, typeof p.health === 'number' ? p.health : 100));
+        hpBar.clear();
+        hpBar.fillStyle(0x000000, 0.75);
+        hpBar.fillRect(-22, -GameScene.CHAR_HEIGHT - 8, 44, 4);
+        hpBar.fillStyle(hp > 60 ? 0x53d769 : hp > 30 ? 0xffcc00 : 0xff3b30, 1);
+        hpBar.fillRect(-22, -GameScene.CHAR_HEIGHT - 8, (44 * hp) / 100, 4);
+      }
+
       const sprite = container.getData('sprite') as Phaser.GameObjects.Sprite | undefined;
       if (sprite) {
+        sprite.setTint(p.dead ? 0x777777 : 0xffffff);
         if (Math.abs(dx) + Math.abs(dy) > 1.5) {
           const dir: 'south' | 'north' | 'east' | 'west' =
             Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';

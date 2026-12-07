@@ -30,6 +30,7 @@ interface Player {
   animationState: string;
   aimDirection: Vec2;
   velocity?: Vec2;
+  dead?: boolean;
   /** model id straight from the server schema */
   skinId?: string;
   appearance?: { skinId?: string; hairId?: string; clothingId?: string };
@@ -83,6 +84,11 @@ interface GameState {
   addPlayer: (player: Player) => void;
   upsertPlayer: (id: string, data: Partial<Player>) => void;
   removePlayer: (id: string) => void;
+
+  /** tracers received from the server (other players shooting) */
+  pendingShots: Array<{ shooterId: string; x0: number; y0: number; x1: number; y1: number; hitId: string | null }>;
+  addShot: (shot: { shooterId: string; x0: number; y0: number; x1: number; y1: number; hitId: string | null }) => void;
+  clearShots: () => void;
   updateVehicle: (id: string, data: Partial<VehicleState>) => void;
   addVehicle: (vehicle: VehicleState) => void;
   removeVehicle: (id: string) => void;
@@ -160,6 +166,11 @@ export const useGameStore = create<GameState>()((set) => ({
     players.set(id, existing ? { ...existing, ...data } : ({ id, ...data } as any));
     return { players };
   }),
+
+  pendingShots: [],
+
+  addShot: (shot) => set((state) => ({ pendingShots: [...state.pendingShots, shot].slice(-24) })),
+  clearShots: () => set({ pendingShots: [] }),
 
   removePlayer: (id) => set((state) => {
     const players = new Map(state.players);

@@ -3,10 +3,17 @@
 import { useGameStore } from '../stores/gameStore';
 
 export function HUD() {
-  const { currentCharacter, weaponName, ammo, magSize, reloading } = useGameStore();
+  const { currentCharacter, weaponName, ammo, magSize, reloading, players, playerId } = useGameStore();
   const player = currentCharacter;
 
   if (!player) return null;
+
+  // health comes from the authoritative snapshot, not from the character record
+  const me = playerId ? players.get(playerId) : undefined;
+  const hp = Math.max(0, Math.round(me?.health ?? player.health));
+  const armor = Math.max(0, Math.round(me?.armor ?? player.armor));
+  const stamina = Math.max(0, Math.round(player.stamina));
+  const dead = !!me?.dead;
 
   return (
     <div className="hud">
@@ -16,23 +23,23 @@ export function HUD() {
           <div className="hud-row">
             <span className="hud-label">HP</span>
             <div className="health-bar" style={{ flex: 1 }}>
-              <div className="bar-fill health-fill" style={{ width: `${Math.min(100, Math.max(0, player.health))}%` }}></div>
+              <div className="bar-fill health-fill" style={{ width: `${Math.min(100, hp)}%` }}></div>
             </div>
-            <span className="hud-value">{Math.max(0, player.health)}</span>
+            <span className="hud-value">{hp}</span>
           </div>
           <div className="hud-row">
             <span className="hud-label">ARMOR</span>
             <div className="armor-bar" style={{ flex: 1 }}>
-              <div className="bar-fill armor-fill" style={{ width: `${Math.min(100, Math.max(0, player.armor))}%` }}></div>
+              <div className="bar-fill armor-fill" style={{ width: `${Math.min(100, armor)}%` }}></div>
             </div>
-            <span className="hud-value">{Math.max(0, player.armor)}</span>
+            <span className="hud-value">{armor}</span>
           </div>
           <div className="hud-row">
             <span className="hud-label">STAMINA</span>
             <div className="stamina-bar" style={{ flex: 1 }}>
-              <div className="bar-fill stamina-fill" style={{ width: `${Math.min(100, Math.max(0, player.stamina))}%` }}></div>
+              <div className="bar-fill stamina-fill" style={{ width: `${Math.min(100, stamina)}%` }}></div>
             </div>
-            <span className="hud-value">{Math.max(0, player.stamina)}</span>
+            <span className="hud-value">{stamina}</span>
           </div>
         </div>
       </div>
@@ -105,6 +112,29 @@ export function HUD() {
 
       {/* Player List (Tab) */}
       {/* TODO: Implement player list overlay */}
+
+      {/* Death overlay */}
+      {dead && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'radial-gradient(circle at 50% 50%, rgba(120,0,0,0.25), rgba(90,0,0,0.75))',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            zIndex: 40,
+            pointerEvents: 'none',
+          }}
+        >
+          <div style={{ fontFamily: 'Anton, sans-serif', fontSize: '2.4rem', color: '#ff4d4d', letterSpacing: '2px', textShadow: '0 2px 12px #000' }}>
+            AUSGESCHALTET
+          </div>
+          <div style={{ color: '#ffd9d9', fontSize: '0.95rem' }}>Respawning…</div>
+        </div>
+      )}
 
       {/* Notifications */}
       <Notifications />

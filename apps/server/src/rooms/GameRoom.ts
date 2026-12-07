@@ -14,6 +14,15 @@ import { sql } from 'drizzle-orm';
 
 const logger = createLogger('game-room');
 
+// Combat tuning (server authoritative)
+const PISTOL_DAMAGE = 18;
+const PISTOL_COOLDOWN_MS = 110;
+const PISTOL_MAG = 12;
+const RELOAD_MS = 1300;
+const SHOT_RANGE = 850;
+const HIT_RADIUS = 22;
+const RESPAWN_MS = 4500;
+
 /** Rooms that are currently alive, for /api/v1/rooms. */
 export const liveGames = new Map<string, { roomId: string; sessions: Set<string>; players: Set<string> }>();
 
@@ -48,6 +57,7 @@ class NetworkPlayer extends Schema {
   @type('number') rotation: number = 0;
   @type('number') angularVelocity: number = 0;
   @type(NetworkVec2) aimDirection = new NetworkVec2();
+  @type('boolean') dead: boolean = false;
   @type('number') lastInputSequence: number = 0;
   @type('number') ping: number = 0;
 }
@@ -102,6 +112,8 @@ export class GameRoom extends Room<GameState> {
   private playerInputs = new Map<string, PlayerInput[]>();
   private clientPlayers = new Map<string, string>(); // sessionId -> characterId
   private lastSnapshotAt = 0;
+  private combat = new Map<string, { lastShotAt: number; ammo: number; reloadUntil: number }>();
+  private deathAt = new Map<string, number>();
   private lastTickTime = 0;
   private tickAccumulator = 0;
   private frameCount = 0;
@@ -176,7 +188,7 @@ export class GameRoom extends Room<GameState> {
   }
 
   private broadcastSnapshot() {
-    const players: Array<{ id: string; name: string; model: string; x: number; y: number; aim: number; animation: string }> = [];
+    const players: Array<{ id: string; name: string; model: string; x: number; y: number; aim: number; animation: string; hp: number; armor: number; dead: boolean }> = [];
     for (const [id, p] of this.state.players) {
       players.push({
         id,
@@ -186,6 +198,9 @@ export class GameRoom extends Room<GameState> {
         y: Math.round(p.position.y * 100) / 100,
         aim: p.rotation,
         animation: p.animationState,
+        hp: p.health,
+        armor: p.armor,
+        dead: p.dead,
       });
     }
     this.broadcast('world_snapshot', { serverTime: this.state.serverTime, players });
@@ -196,7 +211,7 @@ export class GameRoom extends Room<GameState> {
 
     for (const [playerId, physics] of this.playerPhysics) {
       const player = this.state.players.get(playerId);
-      if (!player || player.isInVehicle) continue;
+      if (!player || player.isInVehicle || player.dead) continue;
 
       const input = this.getLatestInput(playerId);
       if (input) {
@@ -259,6 +274,119 @@ export class GameRoom extends Room<GameState> {
 
     this.updateNpcs(dt);
     this.updateTimeOfDay(dt);
+    this.updateRespawns();
+  }
+
+  private updateRespawns() {
+    const now = Date.now();
+    for (const [id, player] of this.state.players) {
+      if (!player.dead) continue;
+      const diedAt = this.deathAt.get(id) ?? now;
+      if (now - diedAt < RESPAWN_MS) continue;
+
+      player.dead = false;
+      player.health = 100;
+      player.armor = 0;
+      player.position.x = GAME_CONSTANTS.SPAWN_X + (Math.random() * 40 - 20);
+      player.position.y = GAME_CONSTANTS.SPAWN_Y + (Math.random() * 40 - 20);
+
+      const physics = this.playerPhysics.get(id);
+      if (physics) {
+        physics.position = { x: player.position.x, y: player.position.y };
+        physics.velocity = { x: 0, y: 0 };
+      }
+      const body = this.physicsWorld.bodies.get(`player_${id}`);
+      if (body) {
+        body.position = { x: player.position.x, y: player.position.y };
+        body.velocity = { x: 0, y: 0 };
+      }
+      this.combat.set(id, { lastShotAt: 0, ammo: PISTOL_MAG, reloadUntil: 0 });
+      this.deathAt.delete(id);
+      logger.info('Player respawned', { characterId: id });
+    }
+  }
+
+  /**
+   * Authoritative hitscan: the client only reports the aim angle, the server
+   * owns the ray, the damage and the kill.
+   */
+  private handleShoot(client: Client, angle: number) {
+    const characterId = this.clientPlayers.get(client.sessionId);
+    if (!characterId) return;
+
+    const shooter = this.state.players.get(characterId);
+    if (!shooter || shooter.dead) return;
+
+    const now = Date.now();
+    const state = this.combat.get(characterId) ?? { lastShotAt: 0, ammo: PISTOL_MAG, reloadUntil: 0 };
+
+    if (state.reloadUntil > now) return;
+    if (now - state.lastShotAt < PISTOL_COOLDOWN_MS) return;
+
+    if (state.ammo <= 0) {
+      state.reloadUntil = now + RELOAD_MS;
+      state.ammo = PISTOL_MAG;
+      this.combat.set(characterId, state);
+      return;
+    }
+
+    state.lastShotAt = now;
+    state.ammo -= 1;
+    this.combat.set(characterId, state);
+
+    const ox = shooter.position.x;
+    const oy = shooter.position.y;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+
+    let best: { id: string; t: number } | null = null;
+    for (const [otherId, other] of this.state.players) {
+      if (otherId === characterId || other.dead) continue;
+      const px = other.position.x - ox;
+      const py = other.position.y - oy;
+      const along = px * dx + py * dy;
+      if (along < 0 || along > SHOT_RANGE) continue;
+      const perpendicular = Math.abs(-px * dy + py * dx);
+      if (perpendicular > HIT_RADIUS) continue;
+      if (!best || along < best.t) best = { id: otherId, t: along };
+    }
+
+    const endX = ox + dx * (best ? best.t : SHOT_RANGE);
+    const endY = oy + dy * (best ? best.t : SHOT_RANGE);
+
+    if (best) {
+      const victim = this.state.players.get(best.id);
+      if (victim) {
+        let damage = PISTOL_DAMAGE;
+        if (victim.armor > 0) {
+          const absorbed = Math.min(victim.armor, damage * 0.6);
+          victim.armor = Math.max(0, victim.armor - absorbed);
+          damage -= absorbed;
+        }
+        victim.health = Math.max(0, victim.health - damage);
+
+        if (victim.health <= 0) {
+          victim.dead = true;
+          this.deathAt.set(best.id, now);
+          shooter.wantedLevel = Math.min(5, shooter.wantedLevel + 1);
+          this.broadcast('kill', {
+            killerId: characterId,
+            victimId: best.id,
+            victimName: victim.characterName || victim.username || 'Spieler',
+          });
+          logger.info('Player killed', { killer: characterId, victim: best.id });
+        }
+      }
+    }
+
+    this.broadcast('shot', {
+      shooterId: characterId,
+      x0: ox,
+      y0: oy,
+      x1: endX,
+      y1: endY,
+      hitId: best?.id ?? null,
+    });
   }
 
   private async spawnPlayer(client: Client, characterId: string) {
@@ -508,6 +636,9 @@ export class GameRoom extends Room<GameState> {
     switch (msg.type) {
       case 'input':
         this.handleInput(client, msg.payload);
+        break;
+      case 'shoot':
+        this.handleShoot(client, msg.angle);
         break;
       case 'chat':
         this.handleChat(client, msg.channel, msg.message, msg.targetId);

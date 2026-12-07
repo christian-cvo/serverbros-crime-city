@@ -192,6 +192,7 @@ export const ClientMessageType = z.enum([
   'admin_action',
   'ping',
   'request_sync',
+  'shoot',
 ]);
 
 export type ClientMessageType = z.infer<typeof ClientMessageType>;
@@ -321,6 +322,13 @@ export const ClientAdminActionSchema = z.object({
   args: z.record(z.string(), z.unknown()).optional(),
 });
 
+export const ClientShootSchema = z.object({
+  type: z.literal('shoot'),
+  sequence: z.number().int().nonnegative(),
+  /** aim angle in radians; the server derives the ray from its own position */
+  angle: z.number(),
+});
+
 export const ClientPingSchema = z.object({
   type: z.literal('ping'),
   timestamp: z.number().int().nonnegative(),
@@ -352,6 +360,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   ClientAdminActionSchema,
   ClientPingSchema,
   ClientRequestSyncSchema,
+  ClientShootSchema,
 ]);
 
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -390,6 +399,8 @@ export const ServerMessageType = z.enum([
   'pong',
   'sync_complete',
   'world_snapshot',
+  'shot',
+  'kill',
 ]);
 
 export type ServerMessageType = z.infer<typeof ServerMessageType>;
@@ -694,12 +705,32 @@ export const SnapshotPlayerSchema = z.object({
   /** aim angle in radians */
   aim: z.number(),
   animation: z.string(),
+  hp: z.number().default(100),
+  armor: z.number().default(0),
+  dead: z.boolean().default(false),
 });
 
 export const ServerWorldSnapshotSchema = z.object({
   type: z.literal('world_snapshot'),
   serverTime: z.number(),
   players: z.array(SnapshotPlayerSchema),
+});
+
+export const ServerShotSchema = z.object({
+  type: z.literal('shot'),
+  shooterId: z.string(),
+  x0: z.number(),
+  y0: z.number(),
+  x1: z.number(),
+  y1: z.number(),
+  hitId: z.string().nullable(),
+});
+
+export const ServerKillSchema = z.object({
+  type: z.literal('kill'),
+  killerId: z.string(),
+  victimId: z.string(),
+  victimName: z.string(),
 });
 
 export const ServerMessageSchema = z.discriminatedUnion('type', [
@@ -732,6 +763,8 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   ServerPongSchema,
   ServerSyncCompleteSchema,
   ServerWorldSnapshotSchema,
+  ServerShotSchema,
+  ServerKillSchema,
 ]);
 
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;

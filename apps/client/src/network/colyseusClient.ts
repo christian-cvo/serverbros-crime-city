@@ -268,11 +268,40 @@ function handleGameMessage(msg: ServerMessage) {
           position: { x: p.x, y: p.y },
           aimDirection: { x: Math.cos(p.aim), y: Math.sin(p.aim) },
           animationState: p.animation,
+          health: p.hp,
+          armor: p.armor,
+          dead: p.dead,
         } as any);
       }
       const live = useGameStore.getState().players;
       for (const id of Array.from(live.keys())) {
         if (!seen.has(id)) useGameStore.getState().removePlayer(id);
+      }
+      break;
+    }
+
+    case 'shot': {
+      if (msg.shooterId !== useGameStore.getState().playerId) {
+        useGameStore.getState().addShot({
+          shooterId: msg.shooterId,
+          x0: msg.x0,
+          y0: msg.y0,
+          x1: msg.x1,
+          y1: msg.y1,
+          hitId: msg.hitId,
+        });
+      }
+      break;
+    }
+
+    case 'kill': {
+      const me = useGameStore.getState().playerId;
+      if (msg.killerId === me) {
+        store.addNotification({ level: 'success', title: 'Kill', message: `${msg.victimName} ausgeschaltet` });
+      } else if (msg.victimId === me) {
+        store.addNotification({ level: 'error', title: 'Erwischt', message: `Du wurdest von ${msg.victimName === 'Spieler' ? 'jemandem' : 'einem Spieler'} erledigt` });
+      } else {
+        store.addNotification({ level: 'info', title: 'Kampf', message: `${msg.victimName} wurde ausgeschaltet` });
       }
       break;
     }
@@ -403,6 +432,10 @@ function sendTyped(room: Room<any> | null, msg: any): boolean {
     console.error('[net] send failed', error);
     return false;
   }
+}
+
+export function sendShoot(angle: number) {
+  sendTyped(gameRoom, { type: 'shoot', sequence: Date.now() % 1_000_000, angle });
 }
 
 export function sendInput(input: any) {
