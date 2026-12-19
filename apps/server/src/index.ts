@@ -3,6 +3,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
+import { isIP } from 'node:net';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -31,7 +32,10 @@ const httpServer = createServer(app);
 
 // Trust proxy for correct IP detection behind reverse proxy
 if (config.TRUST_PROXY) {
-  app.set('trust proxy', true);
+  // Wings publishes the host's address as SERVER_IP. Nginx runs there;
+  // connections arriving directly at the allocation must not be trusted.
+  const host = process.env.SERVER_IP;
+  app.set('trust proxy', host && isIP(host) ? ['loopback', host] : ['loopback']);
 }
 
 // Security middleware

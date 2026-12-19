@@ -14,7 +14,7 @@ const ConfigSchema = z.object({
   PUBLIC_URL: z.string().url().default('http://localhost:3000'),
   PUBLIC_HOST: z.string().default('localhost'),
   ALLOWED_ORIGINS: z.string().default('http://localhost:3000'),
-  TRUST_PROXY: z.coerce.boolean().default(false),
+  TRUST_PROXY: z.preprocess(value => value === true || value === '1' || value === 'true', z.boolean()),
 
   // Game Settings
   MAX_PLAYERS: z.coerce.number().int().positive().default(32),
