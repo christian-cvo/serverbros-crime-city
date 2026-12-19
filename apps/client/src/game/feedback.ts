@@ -635,6 +635,7 @@ export function feedback(signal: AbortSignal, id: string) {
   return {
     observe,
     silence: sound.silence,
+    shout: sound.shout,
     age,
     prepare,
     draw,

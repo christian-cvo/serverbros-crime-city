@@ -12,6 +12,10 @@ import * as T from "three";
 import { Client, type Room } from "colyseus.js";
 import {
   Arena,
+  ShoutDeck,
+  shouts,
+  shoutCooldown,
+  type Shout,
   rest,
   step,
   clearPath,
@@ -114,6 +118,24 @@ export function mount(host: HTMLElement, room?: Room) {
       if (e.code === "Tab" || e.code === "Space") e.preventDefault();
       key.add(e.code);
       if (e.repeat) return;
+      if (
+        e.code === "KeyV" &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !mapOpen &&
+        !disconnected
+      ) {
+        const me = frame?.players.find((a) => a.id === id),
+          now = performance.now();
+        if (!me || me.dead || !me.hp || now < nextShout) return;
+        nextShout = now + shoutCooldown;
+        if (room) room.send("shout");
+        else {
+          const event = deck.pick(id, now);
+          if (event) hear(event);
+        }
+      }
       if (e.code === "KeyR") reloadTap = true;
       if (e.code === "KeyE") useTap = true;
       if (e.code === "Space") rollTap = true;
@@ -220,6 +242,27 @@ export function mount(host: HTMLElement, room?: Room) {
     while (pending.length && pending[0].seq <= p.ack) pending.shift();
     if (!p.dead) for (const k of pending) step(p, k, f);
   }
+  const deck = new ShoutDeck();
+  let nextShout = 0;
+  let caption: { speaker: string; line: string; until: number } | undefined;
+  function hear(event: Shout) {
+    const actor = frame?.players.find((a) => a.id === event.speaker),
+      me = frame?.players.find((a) => a.id === id);
+    const line = shouts[event.clip];
+    if (!actor || !me || !line || document.hidden) return;
+    const now = performance.now();
+    if (actor.id !== id && caption?.speaker === id && caption.until > now)
+      return;
+    caption = { speaker: actor.id, line, until: now + 1950 };
+    const dx = actor.x - me.x,
+      dz = actor.z - me.z;
+    void effects.shout(
+      event.clip,
+      (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / 10,
+      0.95 / (1 + 0.092 * Math.hypot(dx, dz)),
+    );
+  }
+  const offShout = room?.onMessage<Shout>("shout", hear);
   const off = room?.onMessage<Frame>("frame", receive);
   const left = () => {
     disconnected = true;
@@ -542,6 +585,9 @@ export function mount(host: HTMLElement, room?: Room) {
           (a.shield ? " ◇" : ""),
         a.hit ? "#ffcd42" : "white",
       );
+      if (caption?.speaker === a.id && caption.until > now) {
+        tag(tx, ty - 36, caption.line, "#ffde72", 16);
+      }
       panel(tx - 38, ty + 10, 76, 8);
       ctx.fillStyle = a.id === id ? "#4aeafa" : "#ff4754";
       ctx.fillRect(tx - 35, ty + 12, a.hp * 0.7, 4);
@@ -752,7 +798,7 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 95,
-        "Mausrad: Kamera & Zoom · E Auto · B Karte · M Ton · H Hilfe",
+        "Mausrad: Kamera & Zoom · E Auto · V Pöbeln · B Karte · M Ton · H Hilfe",
         cyan,
         13,
       );
@@ -760,7 +806,7 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 32,
-        "B  Karte   ·   H  Hilfe    ·    Tab  Rangliste    ·    Esc  Menü",
+        "V  Pöbeln   ·   B  Karte   ·   H  Hilfe    ·    Tab  Rangliste    ·    Esc  Menü",
         "#ffedcf",
         12,
       );
@@ -819,6 +865,7 @@ export function mount(host: HTMLElement, room?: Room) {
   return () => {
     cancelAnimationFrame(raf);
     controller.abort();
+    offShout?.();
     off?.();
     room?.onLeave.remove(left);
     dispose(world);

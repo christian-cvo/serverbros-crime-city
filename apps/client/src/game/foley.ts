@@ -1,5 +1,5 @@
 import { motorMix } from "./motors";
-import type { Actor, Frame } from "@serverbros/shared";
+import { shouts, type Actor, type Frame } from "@serverbros/shared";
 // Original mono effects. Each buffer is synthesised once per audio context;
 // the mixer, not another buffer allocation, handles each round in a burst.
 const lengths = {
@@ -181,13 +181,73 @@ export function foley(signal: AbortSignal) {
       enable();
       if (e.code === "KeyM" && !e.repeat) {
         muted = !muted;
+        if (muted) stopVoice();
         if (audio && bus)
           bus.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.005);
       }
     },
     { signal },
   );
+  const voices = new Map<number, Promise<AudioBuffer>>();
+  let voice: AudioBufferSourceNode | undefined,
+    generation = 0;
+  async function shout(clip: number, pan: number, volume: number) {
+    enable();
+    if (
+      !audio ||
+      !bus ||
+      muted ||
+      document.hidden ||
+      !Number.isInteger(clip) ||
+      !shouts[clip]
+    )
+      return;
+    const ctx = audio,
+      output = bus,
+      token = ++generation;
+    try {
+      const pending =
+        voices.get(clip) ??
+        fetch(`/assets/shouts/${clip + 1}.mp3`, { signal }).then(
+          async (res) => {
+            if (!res.ok) throw Error("Missing shout");
+            return ctx.decodeAudioData(await res.arrayBuffer());
+          },
+        );
+      voices.set(clip, pending);
+      const buffer = await pending;
+      if (
+        signal.aborted ||
+        token !== generation ||
+        muted ||
+        document.hidden ||
+        ctx.state !== "running"
+      )
+        return;
+      voice?.stop();
+      const src = ctx.createBufferSource(),
+        gain = ctx.createGain(),
+        panner = ctx.createStereoPanner();
+      voice = src;
+      src.buffer = buffer;
+      gain.gain.value = volume;
+      panner.pan.value = Math.max(-0.9, Math.min(0.9, pan));
+      src.connect(gain).connect(panner).connect(output);
+      src.onended = () => {
+        if (voice === src) voice = undefined;
+      };
+      src.start();
+    } catch {
+      voices.delete(clip);
+    } // A missing file must not interrupt game audio or captions.
+  }
+  function stopVoice() {
+    generation++;
+    voice?.stop();
+    voice = undefined;
+  }
   function silence() {
+    stopVoice();
     traffic?.silence();
   }
   document.addEventListener(
@@ -223,6 +283,7 @@ export function foley(signal: AbortSignal) {
   }
   return {
     play,
+    shout,
     silence,
     get muted() {
       return muted;

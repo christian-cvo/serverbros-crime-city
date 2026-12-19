@@ -1,7 +1,7 @@
 // Game Room - Main gameplay simulation room (Colyseus state-based)
 
 import { Room, Client, ServerError } from "colyseus";
-import { Arena, controls, type Keys } from "@serverbros/shared";
+import { Arena, controls, ShoutDeck, type Keys } from "@serverbros/shared";
 import { verifySessionToken } from "../authentication/session.js";
 import { getDatabase, schema } from "../database/index.js";
 import { sql } from "drizzle-orm";
@@ -13,6 +13,7 @@ export const liveGames = new Map<
 export class GameRoom extends Room {
   maxClients = 8;
   private arena = new Arena();
+  private shouts = new ShoutDeck();
   private keys = new Map<string, Keys>();
   private edges = new Map<string, Keys>();
   private last = new Map<string, number>();
@@ -22,6 +23,18 @@ export class GameRoom extends Room {
       roomId: this.roomId,
       sessions: new Set(),
       players: new Set(),
+    });
+    this.onMessage("shout", (client: Client) => {
+      const actor = this.arena.people.get(client.sessionId);
+      if (!actor || actor.dead || !actor.hp) return;
+      const event = this.shouts.pick(actor.id, performance.now());
+      if (!event) return;
+      for (const listener of this.clients) {
+        if (!this.arena.people.has(listener.sessionId)) continue;
+        // Never leak hidden players via voice events.
+        if (this.arena.view(listener.sessionId).players.includes(actor))
+          listener.send("shout", event);
+      }
     });
     this.onMessage("keys", (c: Client, data: unknown) => {
       const id = c.sessionId,
@@ -109,6 +122,7 @@ export class GameRoom extends Room {
     this.edges.delete(id);
     this.last.delete(id);
     this.quotas.delete(id);
+    this.shouts.leave(id);
     const actor = this.arena.people.get(id);
     if (actor) {
       actor.dead = 1;
