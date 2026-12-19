@@ -64,6 +64,7 @@ export function pose(
   phase: number,
   still: boolean,
   age: number,
+  sway: number,
 ) {
   const { gun, arms, clip, spare, pump, bodies, slide, casing, muzzle, port } =
     rig;
@@ -94,12 +95,12 @@ export function pose(
   const brace = p.focus && !changing && !fish ? 0.063 : 0;
   gun.position.set(
     0.51 + brace - 0.09 * lift - kick * 0.64 * recoil,
-    1.095 + 0.16 * lift + 0.052 * recoil + brace,
-    -0.032 + 0.15 * lift,
+    1.095 + 0.16 * lift + 0.052 * recoil + brace - 6 * sway * sway,
+    -0.032 + 0.15 * lift + 0.8 * sway,
   );
   gun.rotation.set(
-    -(shotgun ? 1.13 : 0.68) * lift,
-    -0.31 * lift,
+    -(shotgun ? 1.13 : 0.68) * lift + 2 * sway,
+    -0.31 * lift - sway,
     (shotgun ? 0.24 : smg ? 0.38 : 0.56) * lift + kick * recoil,
     "YZX",
   );

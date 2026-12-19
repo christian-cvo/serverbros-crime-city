@@ -2,6 +2,7 @@ import {
   guns,
   volley,
   aimAngle,
+  strideAt,
   firingOrigin,
   type Trace,
   type Contact,
@@ -200,6 +201,9 @@ function make(id: string, name: string) {
     dz: 0,
     mag: guns.map((g) => Number(g.size)),
     bloom: 0,
+    stride: 0,
+    pace: 0,
+    sway: 0,
     focus: false,
     firedAt: -100,
     firedSlot: -1,
@@ -222,6 +226,7 @@ const starts = [
   [0, -3],
 ].map(([x, z]) => ({ x, z }));
 export function step(p: Actor, k: Keys, street?: Street) {
+  p.pace = 0;
   p.focus = !!k.focus && !p.driver && k.slot !== 3;
   p.angle = aimAngle(firingOrigin(p, street?.cars ?? []), k.aimPoint, k.angle);
   if (p.car >= 0) return;
@@ -240,16 +245,20 @@ export function step(p: Actor, k: Keys, street?: Street) {
   const factor = k.x || k.z ? 0.59 : 0.77;
   p.vx += (k.x - p.vx) * factor;
   p.vz += (k.z - p.vz) * factor;
-  Object.assign(
+  const walkSpeed = 0.145;
+  const next = walk(
     p,
-    walk(
-      p,
-      dash ? p.dx : p.vx,
-      dash ? p.dz : p.vz,
-      dash ? 0.32 : p.focus ? 0.094 : k.run ? 0.205 : 0.145,
-      street,
-    ),
+    dash ? p.dx : p.vx,
+    dash ? p.dz : p.vz,
+    dash ? 0.32 : p.focus ? 0.094 : k.run ? 0.205 : walkSpeed,
+    street,
   );
+  // Count actual ground covered: pressing into a wall is not a step.
+  if (!dash && (k.x || k.z)) {
+    p.pace = dist(p, next) / walkSpeed;
+    p.stride = strideAt(p, 1) % (2 * Math.PI);
+  }
+  Object.assign(p, next);
 }
 export class Arena {
   people = new Map<string, Actor>();
@@ -292,6 +301,7 @@ export class Arena {
     p.driver = !c.driver;
     c[p.driver ? "driver" : "rider"] = p.id;
     p.car = index;
+    p.sway = p.pace = 0;
     p.roll = p.reload = p.loading = p.air = p.vx = p.vz = 0;
     p.x = c.x;
     p.z = c.z;
@@ -506,6 +516,7 @@ export class Arena {
     t.hp = Math.max(0, t.hp - damage);
     if (t.hp) return;
     t.dead = 90;
+    t.sway = t.pace = 0;
     t.reload = t.loading = 0;
     t.fallAngle = p === t ? t.angle : Math.atan2(t.z - p.z, t.x - p.x);
     this.leave(t);
@@ -630,7 +641,7 @@ export class Arena {
       if (p.hit) p.hit--;
       if (k.slot !== p.slot) {
         p.slot = k.slot;
-        p.reload = 0;
+        p.sway = p.reload = 0;
       }
       const { size, delay } = guns[p.slot];
       // Cool while the trigger rests, not during the minimum firing interval.
@@ -658,8 +669,22 @@ export class Arena {
         p.mag[p.slot] < size
       )
         p.reload = p.loading = reloadDuration(p.slot, size - p.mag[p.slot]);
-      if (p.driver || (!pressed && !k.fire) || p.cd || p.reload || p.roll > 46)
-        continue;
+      const firing =
+        (pressed || k.fire) && !p.driver && !p.cd && !p.reload && p.roll <= 46;
+      // Only a valid moving shot starts sway. Sustain across fire intervals,
+      // then settle over four ticks for a tap. Never modify the input angle.
+      if (
+        !p.pace ||
+        p.car >= 0 ||
+        p.air ||
+        p.reload ||
+        p.slot === 3 ||
+        p.roll > 46
+      )
+        p.sway = 0;
+      else if (firing || (k.fire && p.sway > 0)) p.sway = 1;
+      else p.sway = Math.max(0, p.sway - 0.25);
+      if (!firing) continue;
       p.shield = 0;
       p.cd = delay;
       p.firedAt = this.time;

@@ -4,6 +4,7 @@ import type { Actor, Arena, Point } from "./burger.js";
 export const guns = [
   {
     name: "Pistole",
+    sway: 0.036,
     size: 12,
     delay: 7,
     power: 26,
@@ -15,6 +16,7 @@ export const guns = [
   },
   {
     name: "SMG",
+    sway: 0.048,
     size: 30,
     delay: 3,
     power: 13,
@@ -26,6 +28,7 @@ export const guns = [
   },
   {
     name: "Schrot",
+    sway: 0.043,
     size: 5,
     delay: 21,
     power: 17,
@@ -37,6 +40,7 @@ export const guns = [
   },
   {
     name: "Fisch",
+    sway: 0,
     size: 1,
     delay: 15,
     power: 52,
@@ -101,6 +105,17 @@ export function aimAngle(p: Point, point: Point | undefined, fallback: number) {
     return fallback;
   return Math.atan2(point.z - p.z, point.x - p.x);
 }
+// Phase is measured in simulation ticks beyond the last movement sample.
+export function strideAt(p: Actor, phase = 0) {
+  return p.stride + 0.4 * p.pace * phase;
+}
+export function swayWidth(p: Actor) {
+  return p.sway * p.pace * guns[p.slot].sway * (p.focus ? 0.5 : 1);
+}
+export function weaponSway(p: Actor, phase = 0) {
+  const width = swayWidth(p);
+  return width ? width * Math.sin(strideAt(p, phase)) : 0;
+}
 export function spread(slot: number, bloom: number, focus: boolean) {
   const max = guns[slot].cone;
   if (slot === 1) return max * (Math.min(8, bloom) / 8) * (focus ? 0.49 : 1);
@@ -150,6 +165,7 @@ export function volley(
   visible: (from: Point, to: Point) => boolean,
 ): Contact[] {
   const gun = guns[p.slot],
+    axis = p.angle + weaponSway(p),
     cone = spread(p.slot, p.bloom, p.focus),
     contacts: Contact[] = [];
   const groups = new Map<Actor, number>();
@@ -160,7 +176,7 @@ export function volley(
         : p.bloom
           ? spray[1 + ((gun.size - p.mag[p.slot]) % (spray.length - 1))]
           : 0;
-    const a = p.angle + cone * offset,
+    const a = axis + cone * offset,
       dx = Math.cos(a),
       dz = Math.sin(a);
     let nearest: number = gun.range,

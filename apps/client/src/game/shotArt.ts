@@ -1,4 +1,10 @@
-import { guns, spread, type Actor, type Impact } from "@serverbros/shared";
+import {
+  guns,
+  spread,
+  swayWidth,
+  type Actor,
+  type Impact,
+} from "@serverbros/shared";
 type Pen = CanvasRenderingContext2D;
 const ink = "#101422",
   brass = "#ffbf4a",
@@ -167,10 +173,10 @@ export function reticle(
   const recoil = still
     ? 0
     : Math.max(0, 1 - kickAge / 0.18) * (shotgun ? 8 : 4);
+  // Reduced motion: show the possible arc without moving the reticle.
+  const cone = spread(p.slot, p.bloom, aim) + (still ? swayWidth(p) : 0);
   const radius =
-    (aim ? 4.5 : 6.5) +
-    recoil +
-    Math.min(16, spread(p.slot, p.bloom, aim) * distance * scale * 0.3);
+    (aim ? 4.5 : 6.5) + recoil + Math.min(16, cone * distance * scale * 0.3);
   const ring = p.reload ? "#ffcd5b" : aim ? teal : pearl;
   c.save();
   c.translate(x, y);

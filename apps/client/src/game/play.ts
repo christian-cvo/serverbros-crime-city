@@ -13,6 +13,8 @@ import {
   clearPath,
   dist,
   aimAngle,
+  strideAt,
+  weaponSway,
   firingOrigin,
   solids,
   type Keys,
@@ -269,8 +271,10 @@ export function mount(host: HTMLElement, room?: Room) {
         me.roll <= 46 &&
         me.slot === slot &&
         me.mag[slot]
-      )
+      ) {
         effects.anticipate(slot, input.seq);
+        if ((input.x || input.z) && me.car < 0 && !me.air) me.sway = 1;
+      }
       room.send("keys", input);
       if (pending.length < 9 && !me.dead) {
         pending.push(input);
@@ -426,6 +430,7 @@ export function mount(host: HTMLElement, room?: Room) {
     const f = frame,
       me = f.players.find((a) => a.id === id)!;
     const phase = Math.min(room ? 1.95 : 0.99, room ? elapsed * 30 : acc * 30);
+    const localSway = still ? 0 : weaponSway(me, acc * 30);
     effects.prepare(f, me, xy, W, dt, still);
     const showCursor =
       !mapOpen && !me.dead && !me.driver && !rot && !key.has("Tab");
@@ -462,9 +467,11 @@ export function mount(host: HTMLElement, room?: Room) {
         continue;
       }
       g.rotation.set(0, -a.angle, 0, "YXZ");
-      const moving = Math.hypot(a.vx, a.vz) > 0.05;
+      // Local steps already include unacknowledged inputs. Interpolate only
+      // the fraction since the last local tick (remote: since the snapshot).
+      const gait = strideAt(a, a.id === id ? acc * 30 : phase);
+      const moving = a.pace > 0.05;
       rig.hips.rotation.y = moving ? a.angle - Math.atan2(a.vz, a.vx) : 0;
-      rig.stride += dt * 18 * Math.hypot(a.vx, a.vz);
       g.position.lerp(
         new T.Vector3(a.x, 0, a.z),
         dist(g.position, a) > 2
@@ -477,15 +484,16 @@ export function mount(host: HTMLElement, room?: Room) {
           : -a.angle;
       g.rotation.z = a.roll > 46 && !still ? ((54 - a.roll) * Math.PI) / 4 : 0;
       feet.forEach((v, j) => {
-        const stride = rig.stride + j * Math.PI;
+        const stride = gait + j * Math.PI;
         v.rotation.set(0, 0, moving ? Math.sin(stride) * 0.715 : 0);
         v.position.y =
           0.61 + (moving && !still ? 0.081 * Math.max(0, Math.cos(stride)) : 0);
       });
-      pose(rig, a, phase, still, effects.age(a));
+      const sway = a.id === id ? localSway : still ? 0 : weaponSway(a, phase);
+      pose(rig, a, phase, still, effects.age(a), sway);
       g.position.y =
         (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
-        (moving && !still ? 0.055 * Math.abs(Math.sin(rig.stride)) : 0);
+        (moving && !still ? 0.055 * Math.abs(Math.sin(gait)) : 0);
       if (a.air)
         g.position.y += still ? 0.45 : 2.8 * Math.sin((a.air * Math.PI) / 31);
       const vehicle = f.cars[a.car];
@@ -686,7 +694,7 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 141,
-        "Linksklick feuern · Rechtsklick fokussieren · Pistole: Mitte anvisieren",
+        "Linksklick feuern · Rechtsklick stabilisiert beim Laufen · Mitte anvisieren",
         yellow,
         13,
       );
@@ -712,18 +720,26 @@ export function mount(host: HTMLElement, room?: Room) {
         "#ffedcf",
         12,
       );
-    if (showCursor)
-      effects.cursor(
-        ctx,
-        me,
-        mx,
-        my,
-        px,
-        dist(target, firingOrigin(me, f.cars)),
-        focusing,
-        still,
-        phase,
-      );
+    if (showCursor) {
+      const origin = firingOrigin(me, f.cars),
+        distance = dist(target, origin);
+      let cx = mx,
+        cy = my;
+      // Project the offset only. Never feed sway back into the pointer, the
+      // torso correction or the camera, even after turning or zooming.
+      if (localSway && distance >= 0.06) {
+        const angle = aimAngle(origin, target, me.angle) + localSway;
+        const [u, v] = xy(
+          origin.x + distance * Math.cos(angle),
+          origin.z + distance * Math.sin(angle),
+          target.y,
+        );
+        const [sx, sy] = xy(target.x, target.z, target.y);
+        cx += u - sx;
+        cy += v - sy;
+      }
+      effects.cursor(ctx, me, cx, cy, px, distance, focusing, still, phase);
+    }
     if (mapOpen) cityPlan(ctx, f, me);
     else if (key.has("Tab")) {
       panel(W / 2 - 160, 90, 320, 58 + f.board.length * 30);

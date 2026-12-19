@@ -986,7 +986,6 @@ export function avatar(local: boolean, skin: string) {
     gun,
     fish,
     hips,
-    stride: 0,
   };
 }
 export function barrel(station = false) {

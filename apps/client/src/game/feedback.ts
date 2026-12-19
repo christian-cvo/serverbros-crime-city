@@ -2,6 +2,7 @@ import * as T from "three";
 import {
   dist,
   firingOrigin,
+  weaponSway,
   shells,
   type Frame,
   type Actor,
@@ -156,7 +157,7 @@ export function feedback(signal: AbortSignal, id: string) {
           slot: p.firedSlot,
           tick: p.firedAt,
           origin: firingOrigin(p, f.cars),
-          angle: p.angle,
+          angle: p.angle + weaponSway(p),
           rays: [],
         });
       }
@@ -243,7 +244,7 @@ export function feedback(signal: AbortSignal, id: string) {
     }
     if (prediction) {
       if (!me.dead && !me.driver && !me.reload && me.slot === prediction.slot)
-        start(id, me.slot, me, me.angle, prediction.seq);
+        start(id, me.slot, me, me.angle + weaponSway(me), prediction.seq);
       prediction = undefined;
     }
     for (const t of queue.splice(0)) {
