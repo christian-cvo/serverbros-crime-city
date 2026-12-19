@@ -4,6 +4,7 @@ import { surfaceY } from "./pavement";
 import { weaponStrip } from "./shotArt";
 import { streetLight } from "./streetLight";
 import { feedback } from "./feedback";
+import { FrameRate } from "./frameRate";
 import { pose, collapse, loadDisplay } from "./reload";
 import { radar, cityPlan } from "./map";
 import { barrel, streetItem } from "./block";
@@ -118,10 +119,38 @@ export function mount(host: HTMLElement, room?: Room) {
     tap = useTap = reloadTap = rollTap = fire = rot = aim = false;
     mapOpen = false;
   }
+  const meter = new FrameRate();
+  let showFps = true;
+  try {
+    showFps = localStorage.getItem("scc.fps") !== "off";
+  } catch {
+    /* Storage is optional. */
+  }
+  document.addEventListener("visibilitychange", () => meter.reset(), {
+    signal,
+  });
   window.addEventListener("blur", stop, { signal });
   window.addEventListener(
     "keydown",
     (e) => {
+      if (
+        e.code === "F3" &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault();
+        if (!e.repeat) {
+          showFps = !showFps;
+          try {
+            localStorage.setItem("scc.fps", showFps ? "on" : "off");
+          } catch {
+            /* Keep the toggle usable without storage. */
+          }
+        }
+        return;
+      }
       if (e.code === "Tab" || e.code === "Space") e.preventDefault();
       key.add(e.code);
       if (e.repeat) return;
@@ -375,15 +404,22 @@ export function mount(host: HTMLElement, room?: Room) {
     );
     receive(sim.view(id));
   }
-  function tag(x: number, y: number, text: string, color = "white", size = 15) {
+  function tag(
+    x: number,
+    y: number,
+    text: string,
+    color = "white",
+    size = 15,
+    maxWidth?: number,
+  ) {
     ctx.fillStyle = color;
     ctx.font = `900 ${size}px system-ui`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#131326";
-    ctx.strokeText(text, x, y);
-    ctx.fillText(text, x, y);
+    ctx.strokeText(text, x, y, maxWidth);
+    ctx.fillText(text, x, y, maxWidth);
   }
   function panel(x: number, y: number, w: number, h: number) {
     ctx.fillStyle = "#10172bef";
@@ -720,6 +756,7 @@ export function mount(host: HTMLElement, room?: Room) {
     contact(f, s, c, pitch);
     if (!still) marks(f);
     renderer.render(world, camera);
+    if (!document.hidden) meter.rendered(now);
     effects.draw(ctx, xy, actors, dt, still, px);
     const cyan = "#50e2fb",
       yellow = "#ffd159";
@@ -755,13 +792,31 @@ export function mount(host: HTMLElement, room?: Room) {
       cyan,
       14,
     );
-    panel(W - 205, 16, 189, 43);
+    const scoreWidth = Math.min(189, Math.max(72, W - 247)),
+      scoreX = W - 16 - scoreWidth / 2,
+      compact = scoreWidth < 175;
+    panel(W - 16 - scoreWidth, 16, scoreWidth, showFps ? 59 : 43);
     tag(
-      W - 111,
-      38,
-      `Serie ${me.streak}    ${me.kills} ${me.kills === 1 ? "KILL" : "KILLS"}`,
+      scoreX,
+      showFps ? 33 : 38,
+      compact
+        ? `S${me.streak} · K${me.kills}`
+        : `Serie ${me.streak}    ${me.kills} ${me.kills === 1 ? "KILL" : "KILLS"}`,
       yellow,
+      compact ? 12 : 15,
     );
+    if (showFps) {
+      const tint = !meter.duration
+        ? cyan
+        : meter.fps >= 55
+          ? "#9affaf"
+          : meter.fps >= 30
+            ? yellow
+            : "#ff8979";
+      const detail = !compact && meter.duration;
+      tag(detail ? scoreX - 52 : scoreX, 58, meter.label, tint, 13);
+      if (detail) tag(scoreX + 35, 58, meter.duration, "#c8d6ed", 12, 98);
+    }
     panel(16, H - 67, 174, 49);
     tag(62, H - 42, "♥ " + me.hp);
     ctx.fillStyle = cyan;
@@ -848,13 +903,15 @@ export function mount(host: HTMLElement, room?: Room) {
     if (lock) tag(W / 2, 65, "Kamera fixiert · C");
     if (age > 2) tag(W / 2, 95, "Verbindung stockt");
     if (!started || help) {
-      panel(W / 2 - 278, H - 162, 556, 86);
+      const helpWidth = Math.min(608, W - 24);
+      panel((W - helpWidth) / 2, H - 162, helpWidth, 86);
       tag(
         W / 2,
         H - 141,
         "Linksklick feuern · Rechtsklick stabilisiert beim Laufen · Mitte anvisieren",
         yellow,
         13,
+        helpWidth - 24,
       );
       tag(
         W / 2,
@@ -862,13 +919,15 @@ export function mount(host: HTMLElement, room?: Room) {
         "WASD laufen · Shift Sprint · Leertaste Rolle · 1–4 Waffen · R laden · Rad Zoom",
         whiteColor,
         13,
+        helpWidth - 24,
       );
       tag(
         W / 2,
         H - 95,
-        "E Auto/Beute · V Pöbeln · Alt+V Chris-Funk · B Karte · M Ton · H Hilfe",
+        "E Auto/Beute · V Pöbeln · Alt+V Chris-Funk · B Karte · M Ton · F3 FPS · H Hilfe",
         cyan,
         13,
+        helpWidth - 24,
       );
     } else
       tag(
