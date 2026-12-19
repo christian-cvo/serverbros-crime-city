@@ -1,0 +1,7 @@
+.git
+.hermes
+**/node_modules
+**/dist
+**/.env*
+**/*.db*
+apps/server/public

@@ -164,7 +164,7 @@ async function handleLobbyMessage(msg: ServerMessage) {
     case 'spawn': {
       const e: any = msg.entity;
       // Enter the game room first, then switch the app into "playing"
-      await transferToGameRoom(e.id);
+      if(!await transferToGameRoom(e.id)) break;
       store.selectCharacter({
         id: e.id,
         username: e.username ?? '',
@@ -202,238 +202,17 @@ async function handleLobbyMessage(msg: ServerMessage) {
   }
 }
 
-async function transferToGameRoom(characterId: string): Promise<void> {
-  if (!client) return;
-
-  try {
-    if (lobbyRoom) {
-      await lobbyRoom.leave();
-      lobbyRoom = null;
-    }
-
-    // the character id IS our id inside the room; set it before the first
-    // snapshot arrives so we never render ourselves as a remote player
-    useGameStore.getState().setPlayerId(characterId);
-
-    gameRoom = await client.joinOrCreate('game', { characterId });
-
-    setupGameHandlers(gameRoom);
-
-    useGameStore.getState().setRoom(gameRoom);
-    console.log('Transferred to game room');
-  } catch (error) {
-    console.error('Failed to transfer to game room:', error);
-    useGameStore.getState().addNotification({ level: 'error', title: 'Connection Error', message: 'Failed to join game' });
-  }
+async function transferToGameRoom(characterId: string): Promise<boolean> {
+ if(!client)return false;
+ const store=useGameStore.getState();
+ try{
+ gameRoom=await client.joinOrCreate('game',{characterId,sessionToken:store.sessionToken??localStorage.getItem('sessionToken')});
+ gameRoom.onMessage('*',()=>{});
+ await lobbyRoom?.leave();lobbyRoom=null;
+ store.setPlayerId(gameRoom.sessionId);store.setRoom(gameRoom);store.setConnected(true);return true;
+ }catch{store.addNotification({level:'error',title:'Verbindung',message:'Beitritt fehlgeschlagen'});return false}
 }
 
-function setupGameHandlers(room: Room<any>) {
-  room.onMessage('*', ((type: string | number, message: any) => {
-    const typeStr = typeof type === 'number' ? String(type) : type;
-    const validated = validateServerMessage({ type: typeStr, ...message });
-    if (!validated.success) {
-      console.warn('Invalid game message:', validated.error);
-      return;
-    }
-    handleGameMessage(validated.data);
-  }) as any);
-
-  room.onStateChange((state: any) => {
-    syncGameState(state);
-  });
-
-  room.onLeave((code: number) => {
-    console.log('Left game room:', code);
-    useGameStore.getState().setConnected(false);
-  });
-
-  room.onError((code: number, message?: string) => {
-    console.error('Game room error:', code, message || '');
-  });
-}
-
-function handleGameMessage(msg: ServerMessage) {
-  const store = useGameStore.getState();
-
-  switch (msg.type) {
-    case 'world_snapshot': {
-      const seen = new Set<string>();
-      for (const p of msg.players) {
-        seen.add(p.id);
-        store.upsertPlayer(p.id, {
-          id: p.id,
-          characterName: p.name,
-          skinId: p.model,
-          appearance: { skinId: p.model },
-          position: { x: p.x, y: p.y },
-          aimDirection: { x: Math.cos(p.aim), y: Math.sin(p.aim) },
-          animationState: p.animation,
-          health: p.hp,
-          armor: p.armor,
-          dead: p.dead,
-          wantedLevel: p.wanted,
-        } as any);
-      }
-      const live = useGameStore.getState().players;
-      for (const id of Array.from(live.keys())) {
-        if (!seen.has(id)) useGameStore.getState().removePlayer(id);
-      }
-      break;
-    }
-
-    case 'shot': {
-      if (msg.shooterId !== useGameStore.getState().playerId) {
-        useGameStore.getState().addFx({
-          kind: 'shot',
-          shooterId: msg.shooterId,
-          x0: msg.x0,
-          y0: msg.y0,
-          x1: msg.x1,
-          y1: msg.y1,
-          hitId: msg.hitId,
-        });
-      }
-      break;
-    }
-
-    case 'impact': {
-      useGameStore.getState().addFx({ kind: 'impact', x: msg.x, y: msg.y, hitId: msg.hitId });
-      break;
-    }
-
-    case 'hit': {
-      useGameStore.getState().addFx({ kind: 'hit', victimId: msg.victimId, damage: msg.damage, headshot: msg.headshot });
-      break;
-    }
-
-    case 'kill': {
-      const me = useGameStore.getState().playerId;
-      if (msg.killerId === me) {
-        store.addNotification({ level: 'success', title: 'Kill', message: `${msg.victimName} ausgeschaltet` });
-      } else if (msg.victimId === me) {
-        store.addNotification({ level: 'error', title: 'Erwischt', message: `Du wurdest von ${msg.victimName === 'Spieler' ? 'jemandem' : 'einem Spieler'} erledigt` });
-      } else {
-        store.addNotification({ level: 'info', title: 'Kampf', message: `${msg.victimName} wurde ausgeschaltet` });
-      }
-      break;
-    }
-
-    case 'player_joined': {
-      const p = msg.player;
-      store.addPlayer({
-        id: p.id,
-        username: p.username,
-        characterName: p.characterName,
-        position: p.position,
-        health: p.health,
-        armor: p.armor,
-        stamina: p.stamina,
-        cash: p.cash,
-        bank: p.bank,
-        wantedLevel: p.wantedLevel,
-        gangId: p.gangId ?? null,
-        isInVehicle: p.isInVehicle,
-        currentVehicleId: p.currentVehicleId ?? null,
-        vehicleSeat: p.vehicleSeat ?? 0,
-        animationState: p.animationState,
-        aimDirection: p.aimDirection,
-      });
-      break;
-    }
-
-    case 'player_left':
-      store.removePlayer(msg.playerId);
-      break;
-
-    case 'entity_update':
-      if (msg.entityType === 'player') {
-        store.updatePlayer(msg.entityId, msg.updates as any);
-      } else if (msg.entityType === 'vehicle') {
-        store.updateVehicle(msg.entityId, msg.updates as any);
-      }
-      break;
-
-    case 'entity_update_batch':
-      for (const update of msg.updates) {
-        if (update.entityType === 'player') {
-          store.updatePlayer(update.entityId as string, update.updates as any);
-        } else if (update.entityType === 'vehicle') {
-          store.updateVehicle(update.entityId as string, update.updates as any);
-        }
-      }
-      break;
-
-    case 'chat':
-      store.addChatMessage({
-        channel: msg.channel,
-        sender: msg.senderName || 'Unknown',
-        message: msg.message,
-        timestamp: msg.timestamp ?? Date.now(),
-      });
-      break;
-
-    case 'notification':
-      store.addNotification({
-        level: msg.level,
-        title: msg.title,
-        message: msg.message,
-      });
-      break;
-
-    case 'time_update':
-      store.setServerTime(Date.now());
-      store.setTimeOfDay(msg.hour + msg.minute / 60);
-      break;
-
-    case 'weather_update':
-      store.setWeather(msg.weather);
-      break;
-
-    case 'sync_complete':
-      console.log('Sync complete');
-      break;
-
-    case 'kick':
-      store.addNotification({ level: 'error', title: 'Kicked', message: msg.reason });
-      disconnectFromServer();
-      break;
-
-    case 'ban':
-      store.addNotification({ level: 'error', title: 'Banned', message: msg.reason });
-      disconnectFromServer();
-      break;
-  }
-}
-
-function syncGameState(state: any) {
-  const store = useGameStore.getState();
-
-  // NOTE: player positions come from the `world_snapshot` message only.
-  // The Colyseus schema patch decodes unreliably here (players map arrived empty,
-  // then positions landed as ~1.5e6 values), and the snapshot is Zod-validated,
-  // so the schema is deliberately ignored for the player list.
-
-  if (state.vehicles) {
-    state.vehicles.forEach((vehicle: any, _id: string) => {
-      const vx = vehicle.position?.x ?? 0;
-      const vy = vehicle.position?.y ?? 0;
-      if (!Number.isFinite(vx) || !Number.isFinite(vy) || Math.abs(vx) > 20000 || Math.abs(vy) > 20000) return;
-      store.updateVehicle(_id, {
-        position: { x: vx, y: vy },
-        rotation: vehicle.rotation,
-        health: vehicle.health,
-        fuel: vehicle.fuel,
-        engineRunning: vehicle.engineRunning,
-        lightsOn: vehicle.lightsOn,
-        sirenOn: vehicle.sirenOn,
-      } as any);
-    });
-  }
-}
-
-// Colyseus requires room.send(type, payload) — passing a single object as the
-// first argument makes the object the *message type*, which the server rejects
-// with "Invalid discriminator value" / type 0. Always split type from payload.
 function sendTyped(room: Room<any> | null, msg: any): boolean {
   if (!room) return false;
   try {

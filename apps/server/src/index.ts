@@ -18,7 +18,7 @@ import { LobbyRoom } from './rooms/LobbyRoom.js';
 import { setupRoutes } from './administration/routes.js';
 import { setupAuthRoutes } from './authentication/routes.js';
 import { initializeDatabase, closeDatabase } from './database/index.js';
-import { loadContentRegistry } from './content/contentLoader.js';
+
 import { setupAdminCommands } from './administration/consoleCommands.js';
 import { shutdown } from './monitoring/shutdown.js';
 
@@ -176,9 +176,7 @@ async function start() {
     await initializeDatabase();
     logger.info('Database initialized');
 
-    // Load content registry
-    await loadContentRegistry();
-    logger.info('Content registry loaded');
+    // GameRoom uses the shared Burgerblock arena, not the legacy city registry.
 
     // Setup admin console commands
     setupAdminCommands(gameServer);

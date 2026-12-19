@@ -17,7 +17,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          phaser: ['phaser'],
+
           colyseus: ['colyseus.js'],
           react: ['react', 'react-dom'],
         },

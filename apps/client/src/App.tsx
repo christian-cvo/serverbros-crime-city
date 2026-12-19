@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react';
 import { GameCanvas } from './game/GameCanvas';
 import { MainMenu } from './ui/MainMenu';
 import { LoadingScreen } from './ui/LoadingScreen';
-import { HUD } from './ui/HUD';
-import { Chat } from './ui/Chat';
+
 import { useGameStore } from './stores/gameStore';
 import { connectToServer, disconnectFromServer } from './network/colyseusClient';
 
@@ -54,8 +53,7 @@ export function App() {
       {gameState === 'playing' && (
         <>
           <GameCanvas />
-          <HUD />
-          <Chat />
+
         </>
       )}
     </div>
