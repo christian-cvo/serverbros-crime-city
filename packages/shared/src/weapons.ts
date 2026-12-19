@@ -1,3 +1,4 @@
+import { chassis } from "./handling.js";
 import type { Actor, Arena, Point } from "./burger.js";
 
 // Lengths in world units; weapon timing uses the 30 Hz simulation, never the display rate.
@@ -152,6 +153,20 @@ function circle(x: number, z: number, dx: number, dz: number, r: number) {
   if (Math.abs(side) > r || along < 0) return Infinity;
   return Math.max(0, along - Math.sqrt(Math.max(0, r * r - side * side)));
 }
+// Match the drivable rounded rectangle: two crossing strips and four end caps.
+function carRay(x: number, z: number, dx: number, dz: number) {
+  const { half, side, radius } = chassis,
+    a = half - radius,
+    b = side - radius;
+  let entry = Math.min(
+    rect(x, z, dx, dz, half, b),
+    rect(x, z, dx, dz, a, side),
+  );
+  for (const X of [x - a, x + a])
+    for (const Z of [z - b, z + b])
+      entry = Math.min(entry, circle(X, Z, dx, dz, radius));
+  return entry;
+}
 const spray = [
   0, -0.8, 0.72, 0.95, -0.66, -0.92, 0.84, -0.55, 1, -0.67, 0.66, -1,
 ];
@@ -214,14 +229,7 @@ export function volley(
         c = Math.cos(car.yaw),
         s = Math.sin(car.yaw);
       consider(
-        rect(
-          x * c + z * s,
-          z * c - x * s,
-          dx * c + dz * s,
-          dz * c - dx * s,
-          1.925,
-          0.875,
-        ),
+        carRay(x * c + z * s, z * c - x * s, dx * c + dz * s, dz * c - dx * s),
         "car",
         { kind: "car", car },
       );

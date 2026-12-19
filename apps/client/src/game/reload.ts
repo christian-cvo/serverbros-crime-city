@@ -65,6 +65,7 @@ export function pose(
   still: boolean,
   age: number,
   sway: number,
+  turn: number,
 ) {
   const { gun, arms, clip, spare, pump, bodies, slide, casing, muzzle, port } =
     rig;
@@ -178,8 +179,12 @@ export function pose(
     support.set(0.18, 0.79, 0.43);
   }
   if (p.driver) {
-    grip.set(0.36, 1.13, -0.24);
-    support.set(0.36, 1.13, 0.24);
+    // Grip the steering wheel at nine and three, following its tilted rim.
+    const twist = turn * 0.64;
+    const y = Math.sin(twist) * 0.203;
+    const z = Math.cos(twist) * 0.212;
+    grip.set(0.366 - y * 0.29, 0.982 - y, -z);
+    support.set(0.366 + y * 0.29, 0.982 + y, z);
   }
   reach(arms[0], grip);
   reach(arms[1], support);

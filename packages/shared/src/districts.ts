@@ -131,6 +131,18 @@ export function streetObjects() {
     ]),
   ];
 }
+// Replicated driving cues, never derived from client-provided speed or hits.
+export const parked = {
+  travel: 0,
+  steer: 0,
+  throttle: 0,
+  brake: false,
+  skid: 0,
+  bumpAt: -100,
+  bump: 0,
+  hornAt: -100,
+  startAt: -100,
+};
 export function fleet() {
   return [
     [-13, 0],
@@ -144,6 +156,7 @@ export function fleet() {
     z,
     startX: x,
     startZ: z,
+    ...parked,
     yaw: 0,
     speed: 0,
     vx: 0,

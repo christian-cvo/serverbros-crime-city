@@ -1,85 +1,12 @@
 import * as T from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { box, orb, part, bake } from "./shapes";
+import { parkedCar } from "./cars";
 import { solids, stores } from "@serverbros/shared";
 const dark = 0x202136,
   white = 0xfff2d5,
   red = 0xe63825,
   glass = 0x26556a,
   gold = 0xffab0a;
-function part(
-  g: T.Group,
-  geo: T.BufferGeometry,
-  x: number,
-  y: number,
-  z: number,
-  c: number,
-) {
-  const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: c }));
-  m.position.set(x, y, z);
-  m.castShadow = m.receiveShadow = true;
-  g.add(m);
-  return m;
-}
-function box(
-  g: T.Group,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  d: number,
-  c: number,
-  r = 0,
-) {
-  return part(
-    g,
-    r ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d),
-    x,
-    y,
-    z,
-    c,
-  );
-}
-function orb(
-  g: T.Group,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  d: number,
-  c: number,
-) {
-  const o = part(g, new T.SphereGeometry(1, 16, 12), x, y, z, c);
-  o.scale.set(w, h, d);
-  return o;
-}
-// One vertex-coloured draw per independently fading object.
-function bake(g: T.Group) {
-  const pieces: T.BufferGeometry[] = [];
-  for (const m of [...g.children]) {
-    if (!(m instanceof T.Mesh) || !m.material.color || m.material.map) continue;
-    m.updateMatrix();
-    const a = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    a.applyMatrix4(m.matrix);
-    const colors = new Float32Array(a.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3)
-      m.material.color.toArray(colors, i);
-    a.setAttribute("color", new T.BufferAttribute(colors, 3));
-    pieces.push(a);
-    g.remove(m);
-    m.geometry.dispose();
-    m.material.dispose();
-  }
-  const mesh = new T.Mesh(
-    mergeGeometries(pieces),
-    new T.MeshStandardMaterial({ vertexColors: true }),
-  );
-  mesh.castShadow = mesh.receiveShadow = true;
-  g.add(mesh);
-  return mesh;
-}
 function sign(g: T.Group, t: string, y: number, z: number, width: number) {
   const canvas = document.createElement("canvas");
   canvas.width = 768;
@@ -452,40 +379,8 @@ export function street(scene: T.Scene) {
       orb(g, 0, 3, 0, 0.78, 0.8, 0.76, 0x82a435);
     }
     if (b.kind === "car") {
-      const c = [gold, red, 0x209785, 0x3371b8][i];
-      box(g, 0, 0.57, 0, w, 0.74, d, c, 0.14);
-      box(g, -0.14, 1, 0, 2.23, 0.87, 1.62, glass, 0.18);
-      box(g, -0.14, 1.42, 0, 2.13, 0.14, 1.64, c, 0.06);
-      for (const q of [-1, 1]) {
-        box(g, 0, 1.16, 0.81 * q, 0.1, 0.47, 0.06, c);
-        box(g, 1.38, 0.95, 0.23 * q, 0.8, 0.015, 0.15, white);
-        box(g, q * 1.93, 0.42, 0, 0.1, 0.18, 1.7, dark);
-        for (const a of [-1, 1]) {
-          box(
-            g,
-            q * 1.91,
-            0.73,
-            a * 0.57,
-            0.09,
-            0.19,
-            0.39,
-            q === 1 ? white : red,
-          );
-          for (const [radius, depth, col] of [
-            [0.408, 0.22, dark],
-            [0.235, 0.24, white],
-            [0.131, 0.27, dark],
-          ])
-            part(
-              g,
-              new T.CylinderGeometry(radius, radius, depth, 20),
-              q * 1.23,
-              0.41,
-              a * 0.85,
-              col,
-            ).rotation.x = Math.PI / 2;
-        }
-      }
+      parkedCar(g, i);
+      continue;
     }
     if (b.kind === "soda") {
       box(g, 0, 1, 0, 1, 1.85, d, red, 0.08);
@@ -1031,62 +926,6 @@ export function barrel(station = false) {
   bake(g);
   return g;
 }
-export function coupe(i: number) {
-  const g = new T.Group(),
-    w = 3.85,
-    d = 1.75;
-  i %= 4;
-  const c = [gold, red, 0x209785, 0x3371b8][i];
-  box(g, 0, 0.57, 0, w, 0.74, d, c, 0.14);
-  // Two-seat convertibles are playable. Closed-roof cars stay parked as cover.
-  box(g, -0.085, 0.955, 0, 1.94, 0.035, 1.52, 0x263344, 0.014);
-  box(g, 0.75, 1.16, 0, 0.085, 0.45, 1.59, glass, 0.032).rotation.z = 0.34;
-  box(g, 0.687, 1.37, 0, 0.096, 0.051, 1.63, 0x95e3ed, 0.015);
-  box(g, -1.47, 0.965, 0, 0.62, 0.052, 0.57, 0x50e6f4, 0.02);
-  box(g, -1.47, 1.001, 0, 0.42, 0.019, 0.071, dark);
-  box(g, -1.47, 1.001, 0, 0.071, 0.019, 0.42, dark);
-  part(
-    g,
-    new T.TorusGeometry(0.23, 0.04, 8, 18),
-    0.397,
-    1.44,
-    -0.456,
-    dark,
-  ).rotation.y = 1.05;
-  for (const q of [-1, 1]) {
-    box(g, -0.54, 1.23, q * 0.43, 0.21, 0.56, 0.63, 0x32304a, 0.094);
-    box(g, -0.58, 1.57, q * 0.43, 0.21, 0.23, 0.39, 0xd18c52, 0.072);
-    box(g, -0.065, 0.97, q * 0.8, 1.935, 0.105, 0.093, c, 0.026);
-    box(g, 0.735, 1.165, q * 0.788, 0.083, 0.46, 0.068, c).rotation.z = 0.34;
-    box(g, -1.982, 0.612, q * 0.52, 0.067, 0.137, 0.345, red, 0.02);
-    box(g, 1.38, 0.95, 0.23 * q, 0.8, 0.015, 0.15, white);
-    box(g, q * 1.93, 0.42, 0, 0.1, 0.18, 1.7, dark);
-    for (const a of [-1, 1]) {
-      box(g, q * 1.91, 0.73, a * 0.57, 0.09, 0.19, 0.39, q === 1 ? white : red);
-      for (const [radius, depth, col] of [
-        [0.408, 0.22, dark],
-        [0.235, 0.24, white],
-        [0.131, 0.27, dark],
-      ])
-        part(
-          g,
-          new T.CylinderGeometry(radius, radius, depth, 20),
-          q * 1.23,
-          0.41,
-          a * 0.85,
-          col,
-        ).rotation.x = Math.PI / 2;
-    }
-  }
-  for (const q of [-1, 1]) {
-    box(g, 0.65, 1.14, q * 0.925, 0.23, 0.14, 0.22, white, 0.04);
-    box(g, -0.26, 0.76, q * 0.89, 0.21, 0.05, 0.04, white);
-    box(g, 0, 0.38, q * 0.88, 3.63, 0.07, 0.07, dark);
-  }
-  bake(g);
-  return g;
-}
-
 export function streetItem(kind: string) {
   const g = new T.Group();
   if (kind === "bin") {

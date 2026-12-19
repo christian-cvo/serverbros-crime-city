@@ -1,3 +1,5 @@
+import { motorMix } from "./motors";
+import type { Actor, Frame } from "@serverbros/shared";
 // Original mono effects. Each buffer is synthesised once per audio context;
 // the mixer, not another buffer allocation, handles each round in a burst.
 const lengths = {
@@ -20,6 +22,9 @@ const lengths = {
   hiss: 0.28,
   pump: 0.172,
   ding: 0.18,
+  horn: 0.327,
+  crash: 0.438,
+  ignition: 0.519,
 };
 export type Cue = keyof typeof lengths;
 export const reports: Cue[] = ["pistol", "smg", "shotgun", "slap"];
@@ -75,6 +80,36 @@ function make(ctx: AudioContext, kind: Cue) {
         Math.tanh(
           (snap * (kind === "boom" ? 0.23 : 1) + body + tail + action) * 1.48,
         ) * 0.84;
+    } else if (kind === "horn") {
+      // Brass twin-note horn: fast attack and a tiny pitch sag on release.
+      const a = tau * t * (1.008 - 0.008 * u);
+      value =
+        (0.33 * Math.sin(392 * a) +
+          0.29 * Math.sin(492 * a) +
+          0.13 * Math.sin(784 * a) +
+          0.1 * Math.sin(984 * a) +
+          0.045 * mid) *
+        Math.min(1, 90 * t, 10 * (1 - u));
+    } else if (kind === "crash") {
+      const thud =
+        (0.72 * tone(86) + 1.4 * dark + 0.49 * mid) * Math.exp(-u * 12);
+      const rattle =
+        (0.46 * bright + 0.26 * tone(458) + 0.21 * tone(651)) *
+        (Math.exp(-Math.abs(t - 0.034) * 56) +
+          0.37 * Math.exp(-Math.abs(t - 0.121) * 54));
+      value = Math.tanh(thud + rattle + 0.22 * tone(139) * Math.exp(-u * 5));
+    } else if (kind === "ignition") {
+      const start = Math.max(0, u - 0.27);
+      phase += (tau * (48 + 78 * Math.sin(start * 4.2))) / rate;
+      const catchFire = Math.min(1, start * 13) * (1 - u);
+      const crank =
+        (0.68 * mid + 0.32 * tone(318)) *
+        (0.57 + 0.43 * tone(17)) *
+        Math.exp(-u * 6);
+      value =
+        crank +
+        catchFire *
+          (0.5 * Math.sin(phase) + 0.23 * Math.sin(phase * 2) + 0.86 * dark);
     } else if (kind === "slap") {
       value =
         mid * 0.44 * Math.sin(Math.PI * u) +
@@ -122,6 +157,7 @@ export function foley(signal: AbortSignal) {
   const cache = new Map<Cue, AudioBuffer>();
   let audio: AudioContext | undefined,
     bus: GainNode | undefined,
+    traffic: ReturnType<typeof motorMix> | undefined,
     muted = false;
   function enable() {
     if (!window.AudioContext) return;
@@ -134,6 +170,7 @@ export function foley(signal: AbortSignal) {
       limiter.attack.value = 0.002;
       limiter.release.value = 0.12;
       bus.connect(limiter).connect(audio.destination);
+      traffic = motorMix(audio, bus);
     }
     if (audio.state === "suspended") void audio.resume();
   }
@@ -150,29 +187,50 @@ export function foley(signal: AbortSignal) {
     },
     { signal },
   );
+  function silence() {
+    traffic?.silence();
+  }
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) silence();
+    },
+    { signal },
+  );
   signal.addEventListener("abort", () => {
+    silence();
     cache.clear();
     void audio?.close();
   });
+  function play(kind: Cue, pan: number, volume: number) {
+    if (!audio || !bus || muted || volume < 0.005) return;
+    const ctx = audio,
+      buf = cache.get(kind) ?? make(ctx, kind);
+    cache.set(kind, buf);
+    const src = ctx.createBufferSource(),
+      stereo = ctx.createStereoPanner(),
+      gain = ctx.createGain();
+    src.buffer = buf;
+    if (kind !== "hit" && kind !== "down")
+      src.playbackRate.value = 0.965 + Math.random() * 0.07;
+    stereo.pan.value = Math.min(0.94, Math.max(-0.94, pan));
+    gain.gain.value = volume;
+    src.connect(gain).connect(stereo).connect(bus);
+    src.start();
+  }
   return {
+    play,
+    silence,
     get muted() {
       return muted;
     },
-    play(kind: Cue, pan: number, volume: number) {
-      if (!audio || !bus || muted || volume < 0.005) return;
-      const ctx = audio,
-        buf = cache.get(kind) ?? make(ctx, kind);
-      cache.set(kind, buf);
-      const src = ctx.createBufferSource(),
-        stereo = ctx.createStereoPanner(),
-        gain = ctx.createGain();
-      src.buffer = buf;
-      if (kind !== "hit" && kind !== "down")
-        src.playbackRate.value = 0.965 + Math.random() * 0.07;
-      stereo.pan.value = Math.min(0.94, Math.max(-0.94, pan));
-      gain.gain.value = volume;
-      src.connect(gain).connect(stereo).connect(bus);
-      src.start();
+    cars(
+      f: Frame,
+      me: Actor,
+      pan: (p: Frame["cars"][number]) => number,
+      last: number,
+    ) {
+      traffic?.update(f, me, pan, last, play);
     },
   };
 }

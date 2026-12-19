@@ -109,6 +109,13 @@ export function feedback(signal: AbortSignal, id: string) {
       queue.length = 0;
       return;
     }
+    if (width)
+      sound.cars(
+        f,
+        me,
+        (c) => (xy(c.x, c.z, 0.9)[0] * 2) / width - 1,
+        observed,
+      );
     const groups = new Map<string, Trace[]>();
     for (const t of f.shots) {
       if (t.tick <= observed) continue;
@@ -627,6 +634,7 @@ export function feedback(signal: AbortSignal, id: string) {
   }
   return {
     observe,
+    silence: sound.silence,
     age,
     prepare,
     draw,

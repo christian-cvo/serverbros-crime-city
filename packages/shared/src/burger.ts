@@ -1,3 +1,4 @@
+import { driveCar, carContact, contact, insideCar } from "./handling.js";
 import {
   guns,
   volley,
@@ -13,6 +14,7 @@ import {
   extension,
   streetObjects,
   fleet,
+  parked,
   reloadDuration,
   shells,
 } from "./districts.js";
@@ -97,17 +99,6 @@ type Street = {
   cars: CarBody[];
   objects: (Point & { kind: string; timer: number })[];
 };
-function insideCar(p: Point, c: CarBody, r = 0) {
-  const dx = p.x - c.x,
-    dz = p.z - c.z;
-  if (!c.hp || Math.abs(dx) > 3 || Math.abs(dz) > 3) return false;
-  const ca = Math.cos(c.yaw),
-    sa = Math.sin(c.yaw);
-  return (
-    Math.abs(dx * ca + dz * sa) < 1.925 + r &&
-    Math.abs(dz * ca - dx * sa) < 0.875 + r
-  );
-}
 function onPane(p: Point, o: Point, r = 0.34) {
   return Math.abs(p.x - o.x) < 0.96 + r && Math.abs(p.z - o.z) < 0.1 + r;
 }
@@ -119,24 +110,6 @@ export function stand(p: Point, street?: Street) {
         !street.objects.some(
           (o) => o.kind === "glass" && !o.timer && onPane(p, o),
         )))
-  );
-}
-// Check the chassis in both local coordinate frames, including the corners on turns.
-function overlapsCar(c: CarBody, b: Point, w: number, d: number, yaw = 0) {
-  const x = b.x - c.x,
-    z = b.z - c.z;
-  if (Math.abs(x) > w + d + 2.2 || Math.abs(z) > w + d + 2.2) return false;
-  const cs = Math.abs(Math.cos(c.yaw - yaw)),
-    sn = Math.abs(Math.sin(c.yaw - yaw));
-  return (
-    Math.abs(x * Math.cos(c.yaw) + z * Math.sin(c.yaw)) <
-      1.925 + w * cs + d * sn &&
-    Math.abs(z * Math.cos(c.yaw) - x * Math.sin(c.yaw)) <
-      0.875 + d * cs + w * sn &&
-    Math.abs(x * Math.cos(yaw) + z * Math.sin(yaw)) <
-      w + 1.925 * cs + 0.875 * sn &&
-    Math.abs(z * Math.cos(yaw) - x * Math.sin(yaw)) <
-      d + 0.875 * cs + 1.925 * sn
   );
 }
 export function walk(
@@ -299,6 +272,7 @@ export class Arena {
     if (index === -1) return;
     const c = this.cars[index];
     p.driver = !c.driver;
+    if (p.driver) c.startAt = this.time;
     c[p.driver ? "driver" : "rider"] = p.id;
     p.car = index;
     p.sway = p.pace = 0;
@@ -314,6 +288,7 @@ export class Arena {
             x: c.startX,
             z: c.startZ,
             hp: 145,
+            ...parked,
             speed: 0,
             vx: 0,
             vz: 0,
@@ -323,10 +298,7 @@ export class Arena {
             [...this.people.values()].some(
               (p) => !p.dead && insideCar(p, spawn, 0.4),
             ) ||
-            this.cars.some(
-              (other) =>
-                other.hp && overlapsCar(spawn, other, 1.925, 0.875, other.yaw),
-            )
+            this.cars.some((other) => other.hp && carContact(spawn, other))
           )
             c.reset = 15;
           else Object.assign(c, spawn);
@@ -335,61 +307,16 @@ export class Arena {
       }
       const driver = this.people.get(c.driver),
         k = driver ? inputs.get(driver.id) : undefined;
-      const drift = k?.roll ?? false,
-        gas = k?.gas ?? 0;
-      c.speed = gas
-        ? Math.max(-0.25, Math.min(0.46, c.speed + gas * 0.022))
-        : c.speed * 0.89;
-      const oldYaw = c.yaw;
-      c.yaw +=
-        (k?.steer ?? 0) *
-        (drift ? 0.105 : 0.066) *
-        Math.max(-1, Math.min(1, c.speed * 9));
-      const grip = drift ? 0.09 : 0.52;
-      c.vx += (Math.cos(c.yaw) * c.speed - c.vx) * grip;
-      c.vz += (Math.sin(c.yaw) * c.speed - c.vz) * grip;
-      if (Math.abs(c.vx) + Math.abs(c.vz) < 0.0001) {
-        c.speed = c.vx = c.vz = 0;
-        continue;
-      }
-      const next = { x: c.x + c.vx, z: c.z + c.vz, hp: c.hp, yaw: c.yaw };
-      const cs = Math.abs(Math.cos(c.yaw)),
-        sn = Math.abs(Math.sin(c.yaw));
-      const impacts = [...this.people.values()].filter(
-        (p) => !p.dead && p.car < 0 && insideCar(p, next, 0.29),
-      );
-      if (
-        Math.abs(next.x) + cs * 1.925 + sn * 0.875 > 39 ||
-        Math.abs(next.z) + sn * 1.925 + cs * 0.875 > 32 ||
-        solids.some((b) => overlapsCar(next, b, b.w / 2, b.d / 2)) ||
-        this.objects.some(
-          (o) =>
-            o.kind === "glass" && !o.timer && overlapsCar(next, o, 0.96, 0.1),
-        ) ||
-        this.cars.some(
-          (o) => o !== c && o.hp && overlapsCar(next, o, 1.925, 0.875, o.yaw),
-        ) ||
-        impacts.some(
-          (a) => !driver || a.shield || a.air || Math.abs(c.speed) <= 0.22,
-        )
-      ) {
-        c.speed *= -0.28;
-        c.vx = c.vz = 0;
-        c.yaw = oldYaw;
-        continue;
-      }
-      c.x = next.x;
-      c.z = next.z;
-      for (const a of this.people.values())
-        if (a.id === c.driver || a.id === c.rider) {
-          a.x = c.x;
-          a.z = c.z;
+      driveCar(c, k, this, solids, (p) => {
+        if (driver) this.hurt(driver, p, 110, "Stoßstange");
+      });
+      for (const who of [c.driver, c.rider]) {
+        const p = this.people.get(who);
+        if (p) {
+          p.x = c.x;
+          p.z = c.z;
         }
-      if (driver)
-        for (const a of impacts) {
-          this.hurt(driver, a, 110, "Stoßstange");
-          c.speed *= 0.65;
-        }
+      }
     }
   }
   blast(p: Actor, origin: Point, r: number) {
@@ -417,7 +344,7 @@ export class Arena {
         !--o.timer &&
         o.kind === "glass" &&
         ([...this.people.values()].some((p) => !p.dead && onPane(p, o)) ||
-          this.cars.some((c) => c.hp && overlapsCar(c, o, 0.96, 0.1)))
+          this.cars.some((c) => c.hp && contact(c, o, 0.96, 0.1)))
       )
         o.timer = 10;
       if (o.kind === "bin" && Math.hypot(o.vx, o.vz) > 0.003) {
@@ -576,6 +503,7 @@ export class Arena {
             hp: 0,
             reset: 0,
             yaw: 0,
+            ...parked,
             driver: false,
             rider: false,
           };
@@ -585,6 +513,15 @@ export class Arena {
           hp: c.hp,
           reset: c.reset,
           yaw: c.yaw,
+          travel: c.travel,
+          steer: c.steer,
+          throttle: c.throttle,
+          brake: c.brake,
+          skid: c.skid,
+          hornAt: c.hornAt,
+          startAt: c.startAt,
+          bumpAt: c.bumpAt,
+          bump: c.bump,
           driver: !!c.driver,
           rider: !!c.rider,
         };

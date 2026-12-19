@@ -3,7 +3,9 @@ import { streetLight } from "./streetLight";
 import { feedback } from "./feedback";
 import { pose, collapse, loadDisplay } from "./reload";
 import { radar, cityPlan } from "./map";
-import { barrel, coupe, streetItem } from "./block";
+import { barrel, streetItem } from "./block";
+import { roadster, carName } from "./cars";
+import { dashboard, rubberMarks } from "./driving";
 import * as T from "three";
 import { Client, type Room } from "colyseus.js";
 import {
@@ -47,7 +49,8 @@ export function mount(host: HTMLElement, room?: Room) {
     camera = new T.OrthographicCamera(-9, 9, 5, -5, 0.1, 95);
   world.background = new T.Color(0xffdfb8);
   const blocks = street(world),
-    contact = streetLight(world);
+    contact = streetLight(world),
+    marks = rubberMarks(world);
   const sun = new T.DirectionalLight(0xffdfa7, 3.35);
   sun.position.set(-11, 10, 8);
   sun.castShadow = true;
@@ -186,10 +189,10 @@ export function mount(host: HTMLElement, room?: Room) {
       return mesh;
     });
   const cars = sim.cars.map((a, i) => {
-      const m = coupe(i);
-      world.add(m);
-      m.position.set(a.x, 0, a.z);
-      return m;
+      const rig = roadster(i);
+      world.add(rig.model);
+      rig.model.position.set(a.x, 0, a.z);
+      return rig;
     }),
     items = sim.objects.map((a) => {
       const m = streetItem(a.kind);
@@ -216,6 +219,7 @@ export function mount(host: HTMLElement, room?: Room) {
   const off = room?.onMessage<Frame>("frame", receive);
   const left = () => {
     disconnected = true;
+    effects.silence();
     stop();
   };
   room?.onLeave(left);
@@ -436,13 +440,18 @@ export function mount(host: HTMLElement, room?: Room) {
       !mapOpen && !me.dead && !me.driver && !rot && !key.has("Tab");
     canvas.style.cursor = showCursor ? "none" : rot ? "grabbing" : "default";
     f.cars.forEach((car, i) => {
-      const model = cars[i];
+      const { model, update } = cars[i];
+      const mix =
+        !model.visible || dist(model.position, car) > 3
+          ? 1
+          : 1 - Math.exp(-dt * 30);
       model.visible = car.hp > 0;
-      model.position.lerp(
-        new T.Vector3(car.x, 0, car.z),
-        dist(model.position, car) > 3 ? 1 : 1 - Math.exp(-dt * 30),
-      );
-      model.rotation.y = -car.yaw;
+      if (model.visible) {
+        model.position.lerp(new T.Vector3(car.x, 0, car.z), mix);
+        const diff = -car.yaw - model.rotation.y;
+        model.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * mix;
+        update(car, dt, still);
+      }
       if (car.reset > 399) {
         const [x, y] = xy(car.x, car.z, 0.9);
         tag(x, y, "BUMM!", yellowFlash, 32);
@@ -490,7 +499,7 @@ export function mount(host: HTMLElement, room?: Room) {
           0.61 + (moving && !still ? 0.081 * Math.max(0, Math.cos(stride)) : 0);
       });
       const sway = a.id === id ? localSway : still ? 0 : weaponSway(a, phase);
-      pose(rig, a, phase, still, effects.age(a), sway);
+      pose(rig, a, phase, still, effects.age(a), sway, cars[a.car]?.turn ?? 0);
       g.position.y =
         (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
         (moving && !still ? 0.055 * Math.abs(Math.sin(gait)) : 0);
@@ -499,13 +508,13 @@ export function mount(host: HTMLElement, room?: Room) {
       const vehicle = f.cars[a.car];
       if (vehicle) {
         const q = a.driver ? -0.48 : 0.48;
-        const seat = cars[a.car].position;
+        const { position: seat, rotation } = cars[a.car].model;
         g.position.set(
-          seat.x - Math.sin(vehicle.yaw) * q,
+          seat.x + Math.sin(rotation.y) * q,
           0.41,
-          seat.z + Math.cos(vehicle.yaw) * q,
+          seat.z + Math.cos(rotation.y) * q,
         );
-        if (a.driver) g.rotation.y = -vehicle.yaw;
+        if (a.driver) g.rotation.y = rotation.y;
         rig.hips.visible = false;
       } else rig.hips.visible = true;
 
@@ -542,10 +551,21 @@ export function mount(host: HTMLElement, room?: Room) {
     blocks.forEach((block, i) => {
       const b = solids[i];
       const hidden = f.players.some((p) => {
+        // Include the chassis, not just the driver's head, in the occlusion fade.
         const t = (b.x - p.x) * s + (b.z - p.z) * c;
+        const seat = f.cars[p.car];
+        const reach = seat
+          ? Math.abs(Math.sin(yaw + seat.yaw)) * 1.92 +
+            Math.abs(Math.cos(yaw + seat.yaw)) * 0.87
+          : 0;
+        const width = seat
+          ? Math.abs(Math.cos(yaw + seat.yaw)) * 1.92 +
+            Math.abs(Math.sin(yaw + seat.yaw)) * 0.87
+          : 0.52;
         return (
           t > 0 &&
-          t * Math.tan(pitch) <
+          (t - reach - (b.w * Math.abs(s) + b.d * Math.abs(c)) * 0.5) *
+            Math.tan(pitch) <
             (b.kind === "house" || b.kind === "villa"
               ? 6
               : b.kind === "tree"
@@ -556,14 +576,17 @@ export function mount(host: HTMLElement, room?: Room) {
                     ? 2.75
                     : 1.55) &&
           Math.abs((b.x - p.x) * c - (b.z - p.z) * s) <
-            (b.w * Math.abs(c) + b.d * Math.abs(s)) * 0.5 + 0.52
+            (b.w * Math.abs(c) + b.d * Math.abs(s)) * 0.5 + width
         );
       });
       block.traverse((o) => {
-        if (o instanceof T.Mesh) {
+        if (o instanceof T.Mesh && o.material.transparent !== hidden) {
+          // Re-select the non-opaque shader on the state transition. Otherwise
+          // baked wheels and windows can stay solid even at low opacity.
           o.material.transparent = hidden;
-          o.material.opacity = hidden ? 0.18 : 1;
-          o.material.depthWrite = !hidden;
+          o.material.opacity = hidden ? (b.kind === "car" ? 0.08 : 0.12) : 1;
+          o.material.depthWrite = true;
+          o.material.needsUpdate = true;
         }
       });
     });
@@ -617,6 +640,7 @@ export function mount(host: HTMLElement, room?: Room) {
       }
     });
     contact(f, s, c, pitch);
+    if (!still) marks(f);
     renderer.render(world, camera);
     effects.draw(ctx, xy, actors, dt, still, px);
     const cyan = "#50e2fb",
@@ -642,7 +666,8 @@ export function mount(host: HTMLElement, room?: Room) {
     tag(62, H - 42, "♥ " + me.hp);
     ctx.fillStyle = cyan;
     ctx.fillRect(100, H - 46, me.hp * 0.73, 9);
-    weaponStrip(ctx, me);
+    if (me.driver) dashboard(ctx, f.cars[me.car], me.car);
+    else weaponStrip(ctx, me);
     radar(ctx, f, me, yaw);
     if (me.reload && !me.dead) {
       loadDisplay(ctx, me, phase, still);
@@ -663,12 +688,20 @@ export function mount(host: HTMLElement, room?: Room) {
       );
     }
     if (me.car >= 0) {
-      tag(W / 2, 107, `Auto · ${f.cars[me.car].hp} / 145 HP`, yellow, 13);
+      const car = f.cars[me.car];
+      if (!me.driver)
+        tag(
+          W / 2,
+          107,
+          `${carName(me.car)}  ·  ${car.hp} / 145 HP`,
+          yellow,
+          13,
+        );
       tag(
         W / 2,
         80,
         me.driver
-          ? "W/S Gas · A/D Lenken · Leertaste Drift · E Aussteigen"
+          ? "W/S Gas · A/D Lenken · Leertaste Drift · Linksklick Hupe · E Aussteigen"
           : "Beifahrer · Linksklick feuern · E Aussteigen",
         cyan,
         14,
