@@ -1,12 +1,14 @@
 // Main App Component
 
-import { useEffect, useState } from 'react';
-import { GameCanvas } from './game/GameCanvas';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { MainMenu } from './ui/MainMenu';
 import { LoadingScreen } from './ui/LoadingScreen';
 
 import { useGameStore } from './stores/gameStore';
 import { connectToServer, disconnectFromServer } from './network/colyseusClient';
+
+// Only load the 3D renderer when a character actually enters the city.
+const GameCanvas = lazy(async () => ({ default: (await import('./game/GameCanvas')).GameCanvas }));
 
 export function App() {
   const [gameState, setGameState] = useState<'loading' | 'menu' | 'playing'>('loading');
@@ -51,10 +53,9 @@ export function App() {
       {gameState === 'loading' && <LoadingScreen />}
       {gameState === 'menu' && <MainMenu />}
       {gameState === 'playing' && (
-        <>
+        <Suspense fallback={<LoadingScreen />}>
           <GameCanvas />
-
-        </>
+        </Suspense>
       )}
     </div>
   );

@@ -185,7 +185,8 @@ it("only reachable objects, hydrant launches, bin moves, pickups equip", () => {
   expect(p.air).toBeGreaterThan(0);
   const bin = at("bin"),
     x = bin.x;
-  a.impact(p, bin, 12, 1, 0);
+  Object.assign(p, { x: bin.x - 1, z: bin.z, air: 0, cd: 0 });
+  a.tick(new Map([[p.id, { ...rest, fire: true }]]));
   a.tick(new Map());
   expect(bin.x).toBeGreaterThan(x);
   const o = at("smg");

@@ -1,3 +1,12 @@
+import {
+  guns,
+  volley,
+  aimAngle,
+  firingOrigin,
+  type Trace,
+  type Contact,
+} from "./weapons.js";
+export * from "./weapons.js";
 import { z } from "zod";
 import {
   extension,
@@ -13,6 +22,15 @@ export const controls = z
     z: z.number().min(-1).max(1),
     angle: z.number().min(-4).max(4),
     fire: z.boolean(),
+    tap: z.boolean().optional(),
+    focus: z.boolean().optional(),
+    aimPoint: z
+      .object({
+        x: z.number().min(-80).max(80),
+        z: z.number().min(-80).max(80),
+      })
+      .strict()
+      .optional(),
     use: z.boolean().optional(),
     gas: z.number().min(-1).max(1).optional(),
     steer: z.number().min(-1).max(1).optional(),
@@ -151,12 +169,6 @@ export function clearPath(a: Point, b: Point) {
     return hi >= lo;
   });
 }
-export const guns = [
-  ["Pistole", 12, 7, 26, 1, 18],
-  ["SMG", 30, 3, 13, 1, 13],
-  ["Schrot", 5, 21, 17, 7, 7],
-  ["Fisch", 1, 15, 52, 1, 1.8],
-] as const;
 function make(id: string, name: string) {
   return {
     id,
@@ -186,7 +198,11 @@ function make(id: string, name: string) {
     vz: 0,
     dx: 0,
     dz: 0,
-    mag: [12, 30, 5, 1],
+    mag: guns.map((g) => Number(g.size)),
+    bloom: 0,
+    focus: false,
+    firedAt: -100,
+    firedSlot: -1,
     slot: 0,
     reload: 0,
     cd: 0,
@@ -195,15 +211,6 @@ function make(id: string, name: string) {
   };
 }
 export type Actor = ReturnType<typeof make>;
-type Trace = Point & {
-  end: Point;
-  life: number;
-  hit: boolean;
-  owner: string;
-  slot: number;
-  tick: number;
-  damage: number;
-};
 const starts = [
   [-3, 0],
   [3, 0],
@@ -215,7 +222,8 @@ const starts = [
   [0, -3],
 ].map(([x, z]) => ({ x, z }));
 export function step(p: Actor, k: Keys, street?: Street) {
-  p.angle = k.angle;
+  p.focus = !!k.focus && !p.driver && k.slot !== 3;
+  p.angle = aimAngle(firingOrigin(p, street?.cars ?? []), k.aimPoint, k.angle);
   if (p.car >= 0) return;
   if (p.air) {
     p.air--;
@@ -238,7 +246,7 @@ export function step(p: Actor, k: Keys, street?: Street) {
       p,
       dash ? p.dx : p.vx,
       dash ? p.dz : p.vz,
-      dash ? 0.32 : k.run ? 0.205 : 0.145,
+      dash ? 0.32 : p.focus ? 0.094 : k.run ? 0.205 : 0.145,
       street,
     ),
   );
@@ -431,19 +439,20 @@ export class Arena {
       }
       if (o.kind === "smg" || o.kind === "schrot") {
         const index = o.kind === "smg" ? 1 : 2;
-        p.mag[index] = guns[index][1];
+        p.mag[index] = guns[index].size;
         p.pick = index;
         p.pickAt = this.time;
         o.timer = 300;
       }
     }
   }
-  impact(p: Actor, end: Point, damage: number, dx: number, dz: number) {
-    const c = this.cars.find(
-      (car) => car.hp && car !== this.cars[p.car] && insideCar(end, car),
-    );
-    if (c) {
-      c.hp = Math.max(0, c.hp - damage);
+  private impact(p: Actor, { trace, body, power, dx, dz }: Contact) {
+    this.traces.push(trace);
+    if (!body) return;
+    if (body.kind === "car") {
+      const c = body.car;
+      if (!c.hp) return;
+      c.hp = Math.max(0, c.hp - power);
       if (!c.hp) {
         c.reset = 420;
         this.blast(p, c, 3.8);
@@ -452,25 +461,33 @@ export class Arena {
           if (a) this.leave(a);
         }
       }
-      return true;
-    }
-    for (const o of this.objects) {
-      if (o.timer) continue;
-      if (o.kind === "glass" && onPane(end, o, 0)) {
-        o.timer = 450;
-        return true;
+    } else if (body.kind === "barrel") {
+      const o = body.barrel;
+      if (!o.hp) return;
+      o.hp = Math.max(0, o.hp - power);
+      if (!o.hp) {
+        o.reset = 390;
+        this.blast(p, o, o.z === 22 ? 3 : 1.95);
       }
-      if (o.kind === "hydrant" && dist(o, end) < 0.26) {
-        o.timer = 150;
-        return true;
-      }
-      if (o.kind === "bin" && dist(o, end) < 0.4) {
+    } else if (body.kind === "prop") {
+      const o = body.prop;
+      if (o.kind === "glass") o.timer = 450;
+      if (o.kind === "hydrant") o.timer = 150;
+      if (o.kind === "bin") {
         o.vx = dx * 0.47;
         o.vz = dz * 0.47;
-        return true;
       }
+    } else {
+      const t = body.actor;
+      if (t.shield || t.dead) return;
+      trace.hit = true;
+      trace.damage = Math.min(t.hp, power);
+      this.hurt(p, t, power, guns[trace.slot].name);
+      trace.kill = t.dead > 0;
+      if (trace.slot === 3)
+        for (let l = 0; l < 9; l++)
+          Object.assign(t, walk(t, dx, dz, 0.24, this));
     }
-    return false;
   }
 
   time = 0;
@@ -602,6 +619,7 @@ export class Arena {
         slot: p.slot,
         seq: p.ack,
       };
+      const pressed = k.tap && k.seq > p.ack;
       p.ack = k.seq;
       if (k.use && !p.using) this.boardCar(p);
       p.using = !!k.use;
@@ -614,7 +632,12 @@ export class Arena {
         p.slot = k.slot;
         p.reload = 0;
       }
-      const [name, size, cd, damage, count, range] = guns[p.slot];
+      const { size, delay } = guns[p.slot];
+      // Cool while the trigger rests, not during the minimum firing interval.
+      if (this.time - p.firedAt > guns[1].delay)
+        p.bloom = Math.max(0, p.bloom - 1);
+      const origin = firingOrigin(p, this.cars);
+      p.angle = aimAngle(origin, k.aimPoint, k.angle);
       if (p.reload) {
         --p.reload;
         const elapsed = p.loading - p.reload - shells.lead;
@@ -635,66 +658,16 @@ export class Arena {
         p.mag[p.slot] < size
       )
         p.reload = p.loading = reloadDuration(p.slot, size - p.mag[p.slot]);
-      if (p.driver || !k.fire || p.cd || p.reload || p.roll > 46) continue;
+      if (p.driver || (!pressed && !k.fire) || p.cd || p.reload || p.roll > 46)
+        continue;
       p.shield = 0;
-      p.cd = cd;
+      p.cd = delay;
+      p.firedAt = this.time;
+      p.firedSlot = p.slot;
+      const contacts = volley(this, solids, p, origin, clearPath);
       if (p.slot !== 3) p.mag[p.slot]--;
-      for (let j = 0; j < count; j++) {
-        const a =
-            k.angle +
-            (p.slot === 1 ? Math.sin(this.time * 2.7) * 0.043 : 0) +
-            (j - (count - 1) / 2) * 0.072,
-          dx = Math.cos(a),
-          dz = Math.sin(a),
-          end = { x: p.x, z: p.z };
-        let hit = false,
-          dealt = 0;
-        for (let d = 0.09; d <= range; d += 0.09) {
-          const next = { x: p.x + d * dx, z: p.z + d * dz };
-          if (!free(next, 0) || !clearPath(end, next)) break;
-          Object.assign(end, next);
-          if (this.impact(p, end, damage, dx, dz)) break;
-          const prop = this.barrels.find((o) => o.hp && dist(o, end) < 0.39);
-          if (prop) {
-            prop.hp = Math.max(0, prop.hp - damage);
-            if (!prop.hp) {
-              prop.reset = 390;
-              this.blast(p, prop, prop.z === 22 ? 3 : 1.95);
-            }
-            break;
-          }
-          const t = [...this.people.values()].find(
-            (o) =>
-              o !== p &&
-              o.car < 0 &&
-              !o.air &&
-              !o.dead &&
-              dist(o, end) < 0.43 &&
-              clearPath(end, o),
-          );
-          if (!t) continue;
-          if (t.shield) break;
-          hit = true;
-          dealt = Math.min(t.hp, damage);
-          this.hurt(p, t, damage, name);
-          if (p.slot === 3)
-            for (let l = 0; l < 9; l++)
-              Object.assign(t, walk(t, dx, dz, 0.24, this));
-
-          break;
-        }
-        this.traces.push({
-          x: p.x,
-          z: p.z,
-          end,
-          life: 5,
-          hit,
-          owner: p.id,
-          slot: p.slot,
-          tick: this.time,
-          damage: dealt,
-        });
-      }
+      if (p.slot === 1) p.bloom = Math.min(8, p.bloom + 2);
+      for (const contact of contacts) this.impact(p, contact);
     }
   }
 }

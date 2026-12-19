@@ -1,5 +1,5 @@
 import * as T from "three";
-import { guns, shells, type Actor } from "@serverbros/shared";
+import { shells, type Actor } from "@serverbros/shared";
 import type { avatar } from "./block";
 type Rig = ReturnType<typeof avatar>;
 const up = new T.Vector3(0, 1, 0);
@@ -58,8 +58,15 @@ export function choreography(p: Actor, phase: number) {
     pump,
   };
 }
-export function pose(rig: Rig, p: Actor, phase: number, still: boolean) {
-  const { gun, arms, clip, spare, pump, stock, slide, casing } = rig;
+export function pose(
+  rig: Rig,
+  p: Actor,
+  phase: number,
+  still: boolean,
+  age: number,
+) {
+  const { gun, arms, clip, spare, pump, bodies, slide, casing, muzzle, port } =
+    rig;
   const {
     t,
     raise,
@@ -75,16 +82,20 @@ export function pose(rig: Rig, p: Actor, phase: number, still: boolean) {
   const changing = !!p.reload && !still,
     magazine = changing && !shotgun;
   const lift = changing ? raise : 0,
-    recoil =
-      still || changing ? 0 : clamp(1 - (guns[p.slot][2] - p.cd + phase) / 3);
-  const smg = p.slot === 1,
-    scale = shotgun ? 1.46 : smg ? 1.13 : 0.85;
-  const kick = shotgun ? 0.18 : 0.115;
-  gun.scale.set(scale, 1, 1);
+    smg = p.slot === 1,
+    fish = p.slot === 3;
+  const kick = shotgun ? 0.305 : smg ? 0.107 : 0.203;
+  const after = still || changing || age > 0.6 ? 1 : age;
+  const recoil =
+    after >= 0.6
+      ? 0
+      : Math.exp(-after * (shotgun ? 10 : 17)) *
+        Math.cos(after * (shotgun ? 12 : 19));
+  const brace = p.focus && !changing && !fish ? 0.063 : 0;
   gun.position.set(
-    0.5 - 0.09 * lift - kick * recoil,
-    1.095 + 0.16 * lift + 0.04 * recoil,
-    -0.045 + 0.15 * lift,
+    0.51 + brace - 0.09 * lift - kick * 0.64 * recoil,
+    1.095 + 0.16 * lift + 0.052 * recoil + brace,
+    -0.032 + 0.15 * lift,
   );
   gun.rotation.set(
     -(shotgun ? 1.13 : 0.68) * lift,
@@ -93,16 +104,27 @@ export function pose(rig: Rig, p: Actor, phase: number, still: boolean) {
     "YZX",
   );
   gun.updateMatrix();
-  gun.visible = p.slot !== 3 && !p.driver;
-  rig.fish.visible = p.slot === 3 && !p.driver;
-  slide.position.x = magazine ? -0.197 * rack : shotgun ? 0 : -0.07 * recoil;
-  stock.visible = shotgun || smg;
+  gun.visible = !fish && !p.driver;
+  rig.fish.visible = fish && !p.driver;
+  bodies.forEach((v, i) => (v.visible = i === p.slot));
+  muzzle.position.set(
+    shotgun ? 1.193 : smg ? 0.897 : 0.602,
+    shotgun ? 0.126 : smg ? 0.096 : 0.117,
+    0,
+  );
+  port.position.set(shotgun ? 0.183 : smg ? 0.15 : 0.102, 0.155, 0.091);
+  slide.visible = !smg && !shotgun;
+  slide.position.x = magazine ? -0.197 * rack : -0.132 * Math.max(0, recoil);
+  // The SMG has an internal bolt. Its lever travels instead of the entire receiver.
+  rig.bolt.visible = smg;
+  rig.bolt.position.x = magazine ? -0.18 * rack : -0.104 * Math.max(0, recoil);
   pump.visible = shotgun;
-  pump.position.x = changing
-    ? -0.15 * pull
-    : still
-      ? 0
-      : -0.15 * Math.sin(Math.PI * clamp((21 - p.cd - 3) / 10));
+  const cyclePull = ease(after, 0.105, 0.23) - ease(after, 0.25, 0.386);
+  pump.position.x = changing ? -0.203 * pull : -0.205 * cyclePull;
+  rig.fish.rotation.y =
+    fish && after < 0.46
+      ? 1.03 - 2.13 * ease(after, 0, 0.14) + 1.1 * ease(after, 0.16, 0.43)
+      : 0;
   const socket = smg ? 0.218 : 0.042,
     base = smg ? -0.235 : -0.166;
   clip.visible = !shotgun && (!magazine || t < 0.48);
@@ -128,7 +150,7 @@ export function pose(rig: Rig, p: Actor, phase: number, still: boolean) {
     v(x, y, z).applyMatrix4(gun.matrix);
   const grip = local(0, -0.077, -0.09),
     support = local(
-      shotgun ? 0.32 + pump.position.x : smg ? 0.315 : 0.125,
+      shotgun ? 0.47 + pump.position.x : smg ? 0.39 : 0.114,
       -0.085,
       0.106,
     );
@@ -149,6 +171,10 @@ export function pose(rig: Rig, p: Actor, phase: number, still: boolean) {
       .add(v(-0.043, -0.055, 0.099))
       .applyMatrix4(gun.matrix);
     support.lerp(shell, ease(t, 0, 0.2) * (cycling ? 1 : 0));
+  }
+  if (fish) {
+    grip.set(0.5, 1.15, -0.044);
+    support.set(0.18, 0.79, 0.43);
   }
   if (p.driver) {
     grip.set(0.36, 1.13, -0.24);
@@ -233,7 +259,7 @@ export function loadDisplay(
   const { t, shotgun } = a;
   const smg = p.slot === 1;
   c.save();
-  c.translate(w - 113, h - 127);
+  c.translate(w - 113, h - 148);
   function rect(
     x: number,
     y: number,
@@ -273,7 +299,13 @@ export function loadDisplay(
   if (smg || shotgun) rect(-47, -3, 43, 9, steel);
   rect(29, -5, shotgun ? 68 : smg ? 42 : 19, 9, steel);
   rect(-15, -8, 53, 16, steel);
-  rect(-14 - (still || shotgun ? 0 : a.rack * 16), -11, 49, 6, gold);
+  rect(
+    -14 - (still || shotgun ? 0 : a.rack * 16),
+    -11,
+    49,
+    6,
+    shotgun ? "#ff7652" : smg ? "#62f8ee" : gold,
+  );
   for (let j = 0; j < 4; j++)
     rect(
       -11 + j * 4 - (still || shotgun ? 0 : a.rack * 16),

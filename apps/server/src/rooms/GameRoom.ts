@@ -37,6 +37,15 @@ export class GameRoom extends Room {
           use: !!(edge?.use || k.data.use),
           reload: !!(edge?.reload || k.data.reload),
           fire: !!(edge?.fire || k.data.fire),
+          // Preserve the click's aim when a release arrives in the same step.
+          ...(edge?.tap && edge.slot === k.data.slot
+            ? {
+                tap: true,
+                angle: edge.angle,
+                aimPoint: edge.aimPoint,
+                focus: edge.focus,
+              }
+            : {}),
           roll: !!(edge?.roll || k.data.roll),
         });
         this.keys.set(id, k.data);

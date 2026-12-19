@@ -16,10 +16,11 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-
-          colyseus: ['colyseus.js'],
-          react: ['react', 'react-dom'],
+        manualChunks(id) {
+          if (id.endsWith('/three.core.js')) return 'three-core';
+          if (id.endsWith('/three.module.js')) return 'three-renderer';
+          if (id.includes('/node_modules/colyseus.js/')) return 'colyseus';
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
         },
       },
     },

@@ -810,42 +810,133 @@ export function avatar(local: boolean, skin: string) {
     bake(hand);
     return { upper, fore, hand, side };
   });
-  // Origin of the weapon is the trigger hand, not the actor's feet.
+  // Separate silhouettes, all articulated at the same grip. The end of each
+  // barrel is also a world-space socket for the flash and tracers.
   const gun = new T.Group(),
     slide = new T.Group(),
     pump = new T.Group(),
-    casing = new T.Group(),
-    stock = new T.Group();
+    casing = new T.Group();
+  const bodies = [new T.Group(), new T.Group(), new T.Group()];
+  const [pistol, smg, shotgun] = bodies;
+  const muzzle = new T.Object3D(),
+    port = new T.Object3D();
+  const steel = 0x6d8193,
+    iron = 0x263244,
+    black = 0x101427,
+    mint = 0x22d3ca,
+    cherry = 0xdc4429;
   g.add(gun);
-  gun.add(slide, pump, casing, stock);
-  box(gun, 0.204, 0.059, 0, 0.71, 0.192, 0.196, dark, 0.034);
-  box(gun, 0, -0.08, 0, 0.151, 0.28, 0.155, 0x353544, 0.027).rotation.z = -0.12;
-  box(gun, 0.615, 0.066, 0, 0.22, 0.123, 0.14, 0x161723, 0.019);
-  box(gun, 0.7, 0.066, 0, 0.035, 0.144, 0.158, 0x5d6576, 0.012);
-  box(gun, 0.522, 0.214, 0, 0.035, 0.067, 0.05, red);
+  gun.add(...bodies, slide, pump, casing, muzzle, port);
+  function rod(
+    group: T.Group,
+    from: number,
+    to: number,
+    y: number,
+    r: number,
+    color: number,
+    z = 0,
+  ) {
+    part(
+      group,
+      new T.CylinderGeometry(r, r, to - from, 12),
+      (from + to) / 2,
+      y,
+      z,
+      color,
+    ).rotation.z = Math.PI / 2;
+  }
+  function rim(group: T.Group, x: number, y: number, r: number) {
+    rod(group, x - 0.064, x, y, r, steel);
+    rod(group, x, x + 0.003, y, r * 0.72, black);
+  }
+  // The grip and guard remain fixed when the slide cycles.
+  box(gun, -0.013, -0.089, 0, 0.175, 0.316, 0.171, iron, 0.033).rotation.z =
+    -0.16;
+  box(gun, 0.143, -0.064, 0, 0.18, 0.036, 0.091, dark, 0.01);
+  box(gun, 0.217, -0.024, 0, 0.046, 0.09, 0.082, dark, 0.013);
   bake(gun);
-  box(slide, 0.19, 0.175, 0, 0.691, 0.082, 0.177, gold, 0.021);
-  box(slide, -0.108, 0.238, 0, 0.072, 0.054, 0.084, dark);
-  for (let j = 0; j < 4; j++)
-    box(slide, -0.103 + j * 0.04, 0.177, 0, 0.014, 0.078, 0.179, 0xb96825);
+  // Compact black frame and warm brass slide, white notch and front post.
+  box(pistol, 0.184, 0.023, 0, 0.635, 0.138, 0.191, iron, 0.029);
+  rod(pistol, 0.12, 0.566, 0.117, 0.077, black);
+  rim(pistol, 0.599, 0.117, 0.085);
+  box(slide, 0.172, 0.135, 0, 0.679, 0.152, 0.213, gold, 0.024);
+  box(slide, -0.103, 0.23, 0, 0.081, 0.045, 0.147, black, 0.009);
+  box(slide, 0.453, 0.227, 0, 0.042, 0.043, 0.058, red, 0.009);
+  for (let i = 0; i < 4; i++)
+    box(
+      slide,
+      -0.128 + i * 0.042,
+      0.15,
+      0,
+      0.017,
+      0.106,
+      0.217,
+      0x904119,
+    ).rotation.z = -0.18;
+  box(slide, 0.177, 0.212, 0, 0.161, 0.014, 0.112, iron);
+  box(slide, 0.192, 0.22, 0, 0.094, 0.009, 0.071, steel);
   bake(slide);
-  box(stock, -0.214, 0.016, 0, 0.313, 0.13, 0.115, 0x484456);
-  box(stock, -0.357, -0.017, 0, 0.1, 0.225, 0.153, dark, 0.021);
-  bake(stock);
-  box(pump, 0.406, -0.084, 0, 0.268, 0.122, 0.186, 0x99512e, 0.038);
-  for (let n = 0; n < 5; n++)
+  // Small carbine: open stock, illuminated sight, ribbed barrel shroud.
+  for (const y of [0.014, 0.132])
+    box(smg, -0.29, y, 0, 0.368, 0.044, 0.108, steel, 0.012);
+  box(smg, -0.46, 0.027, 0, 0.088, 0.255, 0.159, black, 0.035);
+  box(smg, 0.151, 0.078, 0, 0.722, 0.211, 0.253, iron, 0.031);
+  box(smg, 0.25, -0.028, 0, 0.184, 0.166, 0.192, black, 0.024);
+  box(smg, 0.39, 0.082, 0, 0.204, 0.221, 0.263, mint, 0.024);
+  box(smg, 0.018, 0.205, 0, 0.4, 0.058, 0.176, black, 0.012);
+  box(smg, 0.103, 0.293, 0, 0.091, 0.11, 0.15, 0x36c0d0, 0.018);
+  for (const side of [-1, 1]) {
+    box(smg, 0.091, 0.296, 0.086 * side, 0.152, 0.127, 0.032, iron, 0.01);
+    box(smg, -0.046, 0.078, 0.13 * side, 0.23, 0.041, 0.018, mint, 0.006);
+  }
+  box(smg, 0.09, 0.355, 0, 0.139, 0.032, 0.192, black, 0.008);
+  rod(smg, 0.465, 0.863, 0.096, 0.1, black);
+  for (let i = 0; i < 5; i++)
+    rod(smg, 0.506 + i * 0.049, 0.53 + i * 0.049, 0.096, 0.113, steel);
+  rod(smg, 0.765, 0.802, 0.096, 0.105, mint);
+  rim(smg, 0.894, 0.096, 0.11);
+  const bolt = new T.Group();
+  gun.add(bolt);
+  box(bolt, 0.132, 0.124, 0, 0.092, 0.057, 0.342, gold, 0.012);
+  bake(bolt);
+  // Long pump gun: red receiver, upper barrel and a separate lower tube.
+  box(
+    shotgun,
+    -0.268,
+    0.038,
+    0,
+    0.407,
+    0.132,
+    0.149,
+    0x86412a,
+    0.042,
+  ).rotation.z = 0.15;
+  box(shotgun, -0.442, -0.002, 0, 0.087, 0.257, 0.16, black, 0.028);
+  box(shotgun, 0.086, 0.07, 0, 0.548, 0.218, 0.221, cherry, 0.028);
+  box(shotgun, 0.122, 0.179, 0, 0.496, 0.047, 0.155, iron, 0.012);
+  rod(shotgun, 0.31, 1.161, 0.126, 0.075, iron);
+  rod(shotgun, 0.225, 0.963, -0.014, 0.055, black);
+  rod(shotgun, 0.948, 0.992, -0.014, 0.06, steel);
+  box(shotgun, 0.933, 0.061, 0, 0.054, 0.264, 0.141, steel, 0.018);
+  box(shotgun, 1.098, 0.214, 0, 0.056, 0.043, 0.052, gold);
+  rim(shotgun, 1.19, 0.126, 0.086);
+  for (let i = 0; i < 3; i++)
+    rod(shotgun, -0.118, -0.005, 0.014 + i * 0.058, 0.023, gold, 0.119);
+  box(pump, 0.556, -0.029, 0, 0.346, 0.156, 0.211, 0xb65429, 0.04);
+  for (let i = 0; i < 6; i++)
     box(
       pump,
-      0.31 + n * 0.046,
-      -0.093,
+      0.421 + i * 0.052,
+      -0.026,
       0,
-      0.018,
-      0.116,
-      0.192,
-      0xf5ae52,
-      0.008,
+      0.022,
+      0.153,
+      0.217,
+      0xffac4d,
+      0.01,
     );
   bake(pump);
+  for (const body of bodies) bake(body);
   function mag() {
     const m = new T.Group();
     gun.add(m);
@@ -868,13 +959,26 @@ export function avatar(local: boolean, skin: string) {
   orb(fish, 0.5, 1.16, 0, 0.13, 0.29, 0.07, gold);
   for (const q of [-1, 1])
     orb(fish, 1.27, 1.21, 0.113 * q, 0.055, 0.055, 0.03, dark);
+  for (const q of [-1, 1]) {
+    orb(fish, 1.286, 1.23, 0.132 * q, 0.029, 0.03, 0.021, white);
+    orb(fish, 0.879, 1.12, 0.129 * q, 0.135, 0.064, 0.03, 0x17878f);
+  }
+  // Swing around the wrist instead of rotating the grip out of the hand.
+  for (const o of fish.children) {
+    o.position.x -= 0.5;
+    o.position.y -= 1.16;
+  }
+  fish.position.set(0.5, 1.16, 0);
   bake(fish);
   return {
     arms,
     clip,
     spare,
     pump,
-    stock,
+    bodies,
+    muzzle,
+    port,
+    bolt,
     slide,
     casing,
     g,

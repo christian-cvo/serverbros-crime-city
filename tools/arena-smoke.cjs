@@ -7,7 +7,7 @@ const { decode } = require(
 // Colyseus 0.15 ROOM_DATA + fixstr("frame"). Software WebGL may skip
 // a short intermediate shell pose. Check the actual updates in BOTH tabs.
 const frameHeader = Buffer.from([13, 0xa5, ...Buffer.from("frame")]);
-function trackShells(page) {
+function trackShells(page, shots) {
   const rounds = [];
   page.on("websocket", (socket) => {
     socket.on("framereceived", ({ payload }) => {
@@ -21,6 +21,25 @@ function trackShells(page) {
         payload.byteOffset + payload.byteLength,
       );
       const frame = decode(bytes, frameHeader.length);
+      for (const s of frame.shots) {
+        if (shots.size < 60) {
+          const key = s.owner + ":" + s.tick;
+          if (shots.has(key)) continue;
+          const same = frame.shots.filter(
+            (v) => v.owner === s.owner && v.tick === s.tick,
+          );
+          const viewer = frame.players.find((actor) => actor.id !== s.owner);
+          shots.set(key, {
+            observer: viewer && { x: viewer.x, z: viewer.z },
+            ends: same.map((ray) => ray.end),
+            slot: s.slot,
+            rays: same.length,
+            precise: s.precise,
+            damage: same.reduce((sum, v) => sum + v.damage, 0),
+            kill: same.some((v) => v.kill),
+          });
+        }
+      }
       const shooter = frame.players.find(
         (actor) => actor.slot === 2 && actor.reload > 0,
       );
@@ -43,11 +62,14 @@ async function empty() {
   assert.equal((await response.json()).count, 0, "Only run on an empty room");
 }
 const wait = async (p, text, ms = 9000) => {
-  await p.waitForFunction(
-    (t) => window.labels.some((l) => l[0].includes(t)),
-    text,
-    { timeout: ms, polling: 50 },
-  );
+  await p
+    .waitForFunction((t) => window.labels.some((l) => l[0].includes(t)), text, {
+      timeout: ms,
+      polling: 50,
+    })
+    .catch(() => {
+      throw Error("No HUD feedback: " + text);
+    });
 };
 const shot = (p, name) =>
   p.screenshot({ path: `${dir}/CrimeCity-${name}.png` });
@@ -67,6 +89,7 @@ const newFrame = (p) =>
   });
   const pages = [],
     shells = [],
+    shots = [new Map(), new Map()],
     errors = [];
   try {
     for (let i = 0; i < 2; i++) {
@@ -75,7 +98,7 @@ const newFrame = (p) =>
         viewport: { width: 1366, height: 840 },
       });
       pages.push(p);
-      shells.push(trackShells(p));
+      shells.push(trackShells(p, shots[i]));
       p.on("pageerror", (e) =>
         errors.push(e.name + ": " + e.message.slice(0, 120)),
       );
@@ -83,6 +106,13 @@ const newFrame = (p) =>
       await p.addInitScript(() => {
         window.labels = [];
         window.frameText = [];
+        window.sounds = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          if (this.buffer && window.sounds.length < 80)
+            window.sounds.push(this.buffer.duration.toFixed(3));
+          return start.apply(this, args);
+        };
         const proto = CanvasRenderingContext2D.prototype,
           old = proto.fillText,
           clear = proto.clearRect;
@@ -105,7 +135,11 @@ const newFrame = (p) =>
       await wait(p, "ONLINE", 22000);
     }
     const [p, q] = pages;
-    for (const c of pages) await wait(c, "2 ONLINE");
+    for (const c of pages) {
+      await wait(c, "2 ONLINE");
+      assert.equal(await c.evaluate(() => document.visibilityState), "visible");
+    }
+    await q.keyboard.press("Control"); // unlock WebAudio in the observing tab too
     console.log("PASS two isolated pages, one room");
     await p.waitForTimeout(1700);
     await p.mouse.move(1034, 287);
@@ -143,22 +177,111 @@ const newFrame = (p) =>
     await p.waitForTimeout(350);
     await p.mouse.move(1056, 527);
     await p.waitForTimeout(550);
-    await shot(p, "Alpha03");
+    await shot(p, "Waffen");
     console.log("PASS SMG reload cancelled → pistol");
-    const coords = await p.evaluate(() =>
-      frameText.find((l) => l[0].startsWith("Gast-") && l[1] > 800),
+    const { clearPath } = await import(
+      process.cwd() + "/packages/shared/dist/burger.js"
     );
-    assert(coords, "other player visible");
-    const [, x, y] = coords;
+    assert.deepEqual(
+      Array.from(shots[0].values(), (r) => [r.slot, r.rays]),
+      [
+        [0, 1],
+        [2, 7],
+        [2, 7],
+        [1, 1],
+      ],
+      "all rounds in the shooter's stream",
+    );
+    // Both players are stationary and in sight. The observer gets only the
+    // endpoints on their side of cover, not every pellet the shooter gets.
+    const visible = [];
+    for (const [key, r] of shots[0]) {
+      assert(r.observer, "observer in view");
+      const exposed = r.ends.filter((pt) => clearPath(r.observer, pt));
+      if (exposed.length) visible.push([key, exposed]);
+    }
     assert(
-      await p.evaluate(() => frameText.some((l) => l[0].includes("2 ONLINE"))),
+      visible.some(([key, ends]) => ends.length < shots[0].get(key).rays),
+      "fixture must include partial cover",
     );
-    await p.mouse.move(x, y + 76);
+    assert(
+      visible.length < shots[0].size,
+      "fixture must include a fully hidden impact",
+    );
+    assert.deepEqual(
+      Array.from(shots[1], ([key, r]) => [key, r.ends]),
+      visible,
+      "observer visibility mask",
+    );
+    for (const [i, page] of pages.entries()) {
+      assert(
+        Array.from(shots[i].values()).every((r) => !r.damage),
+        "shooting into scenery must not hurt opponent",
+      );
+      const audio = await page.evaluate(() => sounds);
+      for (const [duration, expected] of [
+        ["0.350", 1],
+        ["0.560", 2],
+        ["0.217", 1],
+      ])
+        assert.equal(
+          audio.filter((a) => a === duration).length,
+          expected,
+          "one report per visible trigger, page " +
+            i +
+            ", duration " +
+            duration,
+        );
+    }
+    console.log(
+      "PASS 1 pistol, 2 × 7 pellets, 1 SMG; visible rays for observer:",
+      visible.map(([, ends]) => ends.length),
+      "; one sound per trigger in both browsers",
+    );
+    // Focus and primary button held together produce pointer chords, not two pointerdowns.
+    await p.mouse.down({ button: "right" });
+    const locate = () =>
+      p.evaluate(() =>
+        frameText.find((l) => l[0].startsWith("Gast-") && l[1] > 800),
+      );
+    await p.waitForTimeout(890);
+    for (let n = 0; n < 3; n++) {
+      const coords = await locate();
+      assert(coords, "other player visible");
+      await p.mouse.move(coords[1], coords[2] + (n === 0 ? 45 : 89));
+      await p.waitForTimeout(290);
+    }
+    await Promise.all(pages.map(newFrame));
+    const point = await locate();
+    await p.mouse.move(point[1], point[2] + 48);
+    await p.mouse.down();
+    await p.mouse.up();
+    await Promise.all([wait(p, "PRÄZISE"), wait(p, "−34"), wait(q, "♥ 66")]);
+    assert(
+      !(await q.evaluate(() => labels.some((l) => l[0] === "−34"))),
+      "private damage number",
+    );
+    await p.waitForTimeout(300);
+    const second = await locate();
+    await p.mouse.move(second[1], second[2] + 89);
     await p.mouse.down();
     await wait(p, "1 KILL", 6500);
     await p.mouse.up();
+    await p.mouse.up({ button: "right" });
     await wait(q, "Erwischt", 5000);
-    console.log("PASS PvP kill + death");
+    await wait(p, "K.O.");
+    for (const log of shots) {
+      const damage = Array.from(log.values()).filter((r) => r.damage);
+      assert.deepEqual(
+        damage.map((r) => r.damage),
+        [34, 34, 32],
+      );
+      assert(damage.every((r) => r.precise));
+      assert.equal(damage.filter((r) => r.kill).length, 1);
+    }
+    console.log(
+      "PASS right + left, 34 → 34 → 32, shooter-only HUD, KO + death",
+    );
     await q.waitForTimeout(3400);
     await newFrame(q);
     await wait(q, "♥ 100");
@@ -186,6 +309,12 @@ const newFrame = (p) =>
           .evaluate(() => [...new Set(labels.map((l) => l[0]))])
           .catch(() => []),
       );
+    console.error(
+      "Shots:",
+      shots.map((log) =>
+        Array.from(log.values(), (r) => [r.slot, r.rays, r.damage, r.precise]),
+      ),
+    );
     console.error("Errors:", errors);
     throw e;
   } finally {

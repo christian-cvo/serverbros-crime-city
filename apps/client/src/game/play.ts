@@ -1,3 +1,4 @@
+import { weaponStrip } from "./shotArt";
 import { streetLight } from "./streetLight";
 import { feedback } from "./feedback";
 import { pose, collapse, loadDisplay } from "./reload";
@@ -11,7 +12,8 @@ import {
   step,
   clearPath,
   dist,
-  guns,
+  aimAngle,
+  firingOrigin,
   solids,
   type Keys,
   type Frame,
@@ -132,14 +134,25 @@ export function mount(host: HTMLElement, room?: Room) {
     e.preventDefault();
     if (!lock) zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 13, 23);
   };
+  // Pointer events send one pointerdown for a chord: pressing fire while
+  // already holding focus arrives as a pointermove with both button bits set.
+  function buttons(e: PointerEvent) {
+    const left = !!(e.buttons & 1);
+    if (left && !fire && !rot && !mapOpen) {
+      tap = true;
+      started = true;
+    }
+    fire = left;
+    aim = !!(e.buttons & 2);
+    if (!(e.buttons & 4)) rot = false;
+  }
   canvas.onpointerdown = (e) => {
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     started = true;
     mx = e.clientX;
     my = e.clientY;
-    if (e.button === 0) tap = fire = true;
-    if (e.button === 2) aim = true;
+    buttons(e);
     if (e.button === 1 && !lock) {
       const now = performance.now();
       if (now - lastMid < 360) reset();
@@ -148,6 +161,7 @@ export function mount(host: HTMLElement, room?: Room) {
     }
   };
   canvas.onpointermove = (e) => {
+    buttons(e);
     if (rot) {
       yaw -= (e.clientX - mx) * 0.009;
       pitch = T.MathUtils.clamp(pitch + (e.clientY - my) * 0.006, 0.44, 1.36);
@@ -155,18 +169,14 @@ export function mount(host: HTMLElement, room?: Room) {
     mx = e.clientX;
     my = e.clientY;
   };
-  canvas.onpointerup = (e) => {
-    if (e.button === 0) fire = false;
-    if (e.button === 1) rot = false;
-    if (e.button === 2) aim = false;
-  };
+  canvas.onpointerup = buttons;
   canvas.onpointercancel = stop;
   const id = room?.sessionId ?? "local",
     sim = new Arena(),
     pending: Keys[] = [];
   let frame: Frame | undefined;
   const actors = new Map<string, ReturnType<typeof avatar>>();
-  const effects = feedback(signal),
+  const effects = feedback(signal, id),
     props = sim.barrels.map((o) => {
       const mesh = barrel(o.z === 22);
       mesh.position.set(o.x, 0, o.z);
@@ -190,6 +200,7 @@ export function mount(host: HTMLElement, room?: Room) {
   function receive(f: Frame) {
     const p = f.players.find((a) => a.id === id);
     if (!p) return;
+    effects.observe(f, p, xy, W);
     frame = f;
     elapsed = 0;
     if (p.pickAt > picked) {
@@ -226,7 +237,9 @@ export function mount(host: HTMLElement, room?: Room) {
     const input = {
       x: x * c + z * s,
       z: z * c - x * s,
-      angle: Math.atan2(target.z - me.z, target.x - me.x),
+      angle: aimAngle(firingOrigin(me, frame!.cars), target, me.angle),
+      aimPoint: { x: target.x, z: target.z },
+      focus: aim && !rot && !mapOpen,
       seq: ++seq,
       use: useTap,
       gas: -z,
@@ -235,7 +248,8 @@ export function mount(host: HTMLElement, room?: Room) {
       roll: rollTap || key.has("Space"),
       reload: reloadTap,
       slot,
-      fire: (tap || fire) && !rot && !mapOpen,
+      tap: tap && !rot && !mapOpen,
+      fire: fire && !tap && !rot && !mapOpen,
     };
     const len = Math.max(1, Math.hypot(input.x, input.z));
     tap = reloadTap = useTap = rollTap = false;
@@ -243,6 +257,20 @@ export function mount(host: HTMLElement, room?: Room) {
     input.z /= len;
     if (room) {
       if (disconnected) return;
+      if (
+        input.tap &&
+        !input.reload &&
+        !input.roll &&
+        !input.use &&
+        !me.dead &&
+        !me.driver &&
+        !me.reload &&
+        !me.cd &&
+        me.roll <= 46 &&
+        me.slot === slot &&
+        me.mag[slot]
+      )
+        effects.anticipate(slot, input.seq);
       room.send("keys", input);
       if (pending.length < 9 && !me.dead) {
         pending.push(input);
@@ -297,6 +325,7 @@ export function mount(host: HTMLElement, room?: Room) {
     return [((1 + v.x) * W) / 2, ((1 - v.y) * H) / 2];
   }
   let slow = 0,
+    zoomFactor = 1,
     clock = performance.now(),
     acc = 0,
     raf = 0;
@@ -330,9 +359,12 @@ export function mount(host: HTMLElement, room?: Room) {
       return;
     }
     const player = frame.players.find((a) => a.id === id)!;
+    const focusing = aim && !rot && !mapOpen && !player.driver && !player.dead;
+    const desiredZoom = focusing && !lock ? 0.87 : 1;
+    zoomFactor +=
+      (desiredZoom - zoomFactor) * (still ? 1 : 1 - Math.exp(-dt * 20));
     const w =
-        Math.min(24, Math.max(zoom, ((zoom * W) / H) * 0.54)) *
-        (aim && !lock ? 0.87 : 1),
+        Math.min(24, Math.max(zoom, ((zoom * W) / H) * 0.54)) * zoomFactor,
       h = (w * H) / W;
     Object.assign(camera, {
       left: -w / 2,
@@ -343,7 +375,7 @@ export function mount(host: HTMLElement, room?: Room) {
     camera.updateProjectionMatrix();
     const s = Math.sin(yaw),
       c = Math.cos(yaw),
-      lead = still || rot ? 0 : aim ? 1.5 : 0.65;
+      lead = still || rot ? 0 : focusing ? 1.5 : 0.65;
     const dest = new T.Vector3(
       player.x + lead * ((mx / W - 0.5) * c + (my / H - 0.5) * s),
       0.7,
@@ -367,6 +399,26 @@ export function mount(host: HTMLElement, room?: Room) {
       camera,
     );
     ray.ray.intersectPlane(plane, target);
+    const px = W / w;
+    // The trigger plane goes through torso height. If the pointer is over a
+    // visible model, remove just its projected height (not lateral error).
+    // Otherwise a click on the cap can land a whole street tile behind it.
+    let nearest = Infinity;
+    for (const other of frame.players) {
+      if (other.id === id || other.dead || other.air || other.car >= 0)
+        continue;
+      const level = Math.abs(other.z) > 3.4 ? 0.1 : 0;
+      const [x, y] = xy(other.x, other.z, 1.16 + level);
+      const offset = (mx - x) / px;
+      if (
+        Math.abs(offset) > 0.33 ||
+        Math.abs(my - y) > px * 0.79 * Math.cos(pitch) ||
+        Math.abs(my - y) >= nearest
+      )
+        continue;
+      nearest = Math.abs(my - y);
+      target.set(other.x + c * offset, 1.16, other.z - s * offset);
+    }
     while (acc >= 1 / 30) {
       tick();
       acc -= 1 / 30;
@@ -374,6 +426,10 @@ export function mount(host: HTMLElement, room?: Room) {
     const f = frame,
       me = f.players.find((a) => a.id === id)!;
     const phase = Math.min(room ? 1.95 : 0.99, room ? elapsed * 30 : acc * 30);
+    effects.prepare(f, me, xy, W, dt, still);
+    const showCursor =
+      !mapOpen && !me.dead && !me.driver && !rot && !key.has("Tab");
+    canvas.style.cursor = showCursor ? "none" : rot ? "grabbing" : "default";
     f.cars.forEach((car, i) => {
       const model = cars[i];
       model.visible = car.hp > 0;
@@ -399,7 +455,7 @@ export function mount(host: HTMLElement, room?: Room) {
         actors.set(a.id, rig);
         rig.g.position.set(a.x, 0, a.z);
       }
-      const { g, feet, fish } = rig;
+      const { g, feet } = rig;
       g.visible = !a.dead || a.dead >= 62;
       if (a.dead) {
         collapse(rig, a, phase, still);
@@ -415,7 +471,10 @@ export function mount(host: HTMLElement, room?: Room) {
           ? 1
           : 1 - Math.exp(-dt * (a.id === id ? 32 : 17)),
       );
-      g.rotation.y = -a.angle;
+      g.rotation.y =
+        a.id === id
+          ? -aimAngle(firingOrigin(a, f.cars), target, a.angle)
+          : -a.angle;
       g.rotation.z = a.roll > 46 && !still ? ((54 - a.roll) * Math.PI) / 4 : 0;
       feet.forEach((v, j) => {
         const stride = rig.stride + j * Math.PI;
@@ -423,7 +482,7 @@ export function mount(host: HTMLElement, room?: Room) {
         v.position.y =
           0.61 + (moving && !still ? 0.081 * Math.max(0, Math.cos(stride)) : 0);
       });
-      pose(rig, a, phase, still);
+      pose(rig, a, phase, still, effects.age(a));
       g.position.y =
         (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
         (moving && !still ? 0.055 * Math.abs(Math.sin(rig.stride)) : 0);
@@ -441,7 +500,7 @@ export function mount(host: HTMLElement, room?: Room) {
         if (a.driver) g.rotation.y = -vehicle.yaw;
         rig.hips.visible = false;
       } else rig.hips.visible = true;
-      fish.rotation.y = a.cd > 9 ? 0.75 : 0;
+
       const [tx, y] = xy(g.position.x, g.position.z, 2.52 + g.position.y);
       const ty = y - (a.driver && vehicle?.rider ? 48 : 0);
       tag(
@@ -551,36 +610,7 @@ export function mount(host: HTMLElement, room?: Room) {
     });
     contact(f, s, c, pitch);
     renderer.render(world, camera);
-    effects(ctx, f, xy, id, dt, still);
-    for (const t of f.shots) {
-      const [x, y] = xy(t.x, t.z, 1.16),
-        [u, v] = xy(t.end.x, t.end.z, 1.16);
-      ctx.save();
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = "#ff8400";
-      ctx.strokeStyle = "#fff4a8";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x + (u - x) * 0.16, y + (v - y) * 0.16);
-      ctx.lineTo(u, v);
-      ctx.stroke();
-      ctx.restore();
-      if (t.slot !== 3) {
-        ctx.fillStyle = "#fff5ae";
-        ctx.beginPath();
-        const factor = Math.min(0.94, 1 / Math.max(0.01, dist(t, t.end)));
-        ctx.arc(
-          x + (u - x) * factor,
-          y + (v - y) * factor,
-          still ? 3 : 2 + t.life,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      if (t.hit && t.owner === id)
-        tag(u, v - 20, "−" + t.damage, "#ffbd2b", 19);
-    }
+    effects.draw(ctx, xy, actors, dt, still, px);
     const cyan = "#50e2fb",
       yellow = "#ffd159";
     panel(16, 16, 207, 43);
@@ -604,16 +634,7 @@ export function mount(host: HTMLElement, room?: Room) {
     tag(62, H - 42, "♥ " + me.hp);
     ctx.fillStyle = cyan;
     ctx.fillRect(100, H - 46, me.hp * 0.73, 9);
-    panel(W - 211, H - 67, 195, 49);
-    tag(
-      W - 114,
-      H - 42,
-      guns[me.slot][0] +
-        "    " +
-        (me.slot === 3 ? "∞" : me.mag[me.slot] + " / " + guns[me.slot][1]),
-      yellow,
-      17,
-    );
+    weaponStrip(ctx, me);
     radar(ctx, f, me, yaw);
     if (me.reload && !me.dead) {
       loadDisplay(ctx, me, phase, still);
@@ -661,7 +682,14 @@ export function mount(host: HTMLElement, room?: Room) {
     if (lock) tag(W / 2, 65, "Kamera fixiert · C");
     if (age > 2) tag(W / 2, 95, "Verbindung stockt");
     if (!started || help) {
-      panel(W / 2 - 278, H - 139, 556, 63);
+      panel(W / 2 - 278, H - 162, 556, 86);
+      tag(
+        W / 2,
+        H - 141,
+        "Linksklick feuern · Rechtsklick fokussieren · Pistole: Mitte anvisieren",
+        yellow,
+        13,
+      );
       tag(
         W / 2,
         H - 118,
@@ -683,6 +711,18 @@ export function mount(host: HTMLElement, room?: Room) {
         "B  Karte   ·   H  Hilfe    ·    Tab  Rangliste    ·    Esc  Menü",
         "#ffedcf",
         12,
+      );
+    if (showCursor)
+      effects.cursor(
+        ctx,
+        me,
+        mx,
+        my,
+        px,
+        dist(target, firingOrigin(me, f.cars)),
+        focusing,
+        still,
+        phase,
       );
     if (mapOpen) cityPlan(ctx, f, me);
     else if (key.has("Tab")) {

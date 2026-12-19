@@ -25,7 +25,7 @@ COPY . .
 # Build both halves of the same revision in CI
 RUN pnpm --filter=@serverbros/shared --filter=@serverbros/protocol --filter=@serverbros/physics --filter=@serverbros/content-schema --filter=@serverbros/server run build
 
-RUN pnpm --filter=@serverbros/client run build && pnpm exec vitest run packages/shared/test/burger.test.ts
+RUN pnpm --filter=@serverbros/client run build && pnpm exec vitest run packages/shared/test
 # Stage 2: Production runtime
 FROM node:20-alpine AS runtime
 
