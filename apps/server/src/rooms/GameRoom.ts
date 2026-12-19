@@ -14,6 +14,7 @@ export class GameRoom extends Room {
   maxClients = 8;
   private arena = new Arena();
   private keys = new Map<string, Keys>();
+  private edges = new Map<string, Keys>();
   private last = new Map<string, number>();
   private quotas = new Map<string, number>();
   onCreate() {
@@ -29,6 +30,15 @@ export class GameRoom extends Room {
       this.quotas.set(id, n + 1);
       const k = controls.safeParse(data);
       if (k.success && k.data.seq > (this.keys.get(id)?.seq ?? -1)) {
+        // Do not lose a short press when several packets arrive before one server tick.
+        const edge = this.edges.get(id);
+        this.edges.set(id, {
+          ...k.data,
+          use: !!(edge?.use || k.data.use),
+          reload: !!(edge?.reload || k.data.reload),
+          fire: !!(edge?.fire || k.data.fire),
+          roll: !!(edge?.roll || k.data.roll),
+        });
         this.keys.set(id, k.data);
         this.last.set(id, Date.now());
       }
@@ -36,8 +46,12 @@ export class GameRoom extends Room {
     this.setSimulationInterval(() => {
       if (this.arena.time % 30 === 0) this.quotas.clear();
       for (const [id, t] of this.last)
-        if (Date.now() - t > 250) this.keys.delete(id);
-      this.arena.tick(this.keys);
+        if (Date.now() - t > 250) {
+          this.keys.delete(id);
+          this.edges.delete(id);
+        }
+      this.arena.tick(new Map([...this.keys, ...this.edges]));
+      this.edges.clear();
       if (this.arena.time % 2 === 0)
         for (const c of this.clients)
           if (this.arena.people.has(c.sessionId))
@@ -46,6 +60,15 @@ export class GameRoom extends Room {
   }
   onJoin(c: Client, options: { characterId?: string; sessionToken?: string }) {
     const id = c.sessionId;
+    const visitors = [
+      "default",
+      "default",
+      "lpc_milo",
+      "lpc_vera",
+      "lpc_rocco",
+      "lpc_nova",
+    ];
+    let skin = visitors[this.arena.people.size % visitors.length];
     let name = "Gast-" + id.slice(0, 4);
     if (options.characterId !== undefined) {
       const auth =
@@ -62,8 +85,9 @@ export class GameRoom extends Room {
         .get();
       if (!row) throw new ServerError(403, "Figur unbekannt");
       name = row.name;
+      skin = row.skinId;
     }
-    this.arena.join(id, name);
+    this.arena.join(id, name).skin = skin;
     registerSession(id);
     const l = liveGames.get(this.roomId)!;
     l.sessions.add(id);
@@ -73,8 +97,14 @@ export class GameRoom extends Room {
     const id = c.sessionId;
     unregisterSession(id);
     this.keys.delete(id);
+    this.edges.delete(id);
     this.last.delete(id);
     this.quotas.delete(id);
+    const actor = this.arena.people.get(id);
+    if (actor) {
+      actor.dead = 1;
+      this.arena.leave(actor);
+    }
     this.arena.people.delete(id);
     const l = liveGames.get(this.roomId);
     l?.sessions.delete(id);

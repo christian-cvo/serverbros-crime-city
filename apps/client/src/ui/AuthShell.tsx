@@ -248,7 +248,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
         <span className="cc-logo-line1">Serverbro&apos;s</span>
         <span className="cc-logo-line2">Crime City</span>
       </div>
-      <div className="cc-logo-tag">Multiplayer Arcade-Shooter · Alpha 0.2</div>
+      <div className="cc-logo-tag">Multiplayer Arcade-Shooter · Alpha 0.3</div>
     </div>
   );
 }

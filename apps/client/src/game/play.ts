@@ -1,5 +1,8 @@
+import { streetLight } from "./streetLight";
 import { feedback } from "./feedback";
-import { barrel } from "./block";
+import { pose, collapse, loadDisplay } from "./reload";
+import { radar, cityPlan } from "./map";
+import { barrel, coupe, streetItem } from "./block";
 import * as T from "three";
 import { Client, type Room } from "colyseus.js";
 import {
@@ -39,11 +42,13 @@ export function mount(host: HTMLElement, room?: Room) {
   const world = new T.Scene(),
     camera = new T.OrthographicCamera(-9, 9, 5, -5, 0.1, 95);
   world.background = new T.Color(0xffdfb8);
-  const blocks = street(world);
+  const blocks = street(world),
+    contact = streetLight(world);
   const sun = new T.DirectionalLight(0xffdfa7, 3.35);
   sun.position.set(-11, 10, 8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const quality = devicePixelRatio < 1 ? 1024 : 2048;
+  sun.shadow.mapSize.set(quality, quality);
   Object.assign(sun.shadow.camera, {
     left: -19,
     right: 19,
@@ -61,6 +66,10 @@ export function mount(host: HTMLElement, room?: Room) {
     my = innerHeight * 0.61,
     rot = false,
     tap = false,
+    useTap = false,
+    reloadTap = false,
+    rollTap = false,
+    mapOpen = false,
     fire = false,
     yaw = 0.49,
     pitch = 0.68,
@@ -84,7 +93,8 @@ export function mount(host: HTMLElement, room?: Room) {
   }
   function stop() {
     key.clear();
-    tap = fire = rot = aim = false;
+    tap = useTap = reloadTap = rollTap = fire = rot = aim = false;
+    mapOpen = false;
   }
   window.addEventListener("blur", stop, { signal });
   window.addEventListener(
@@ -93,6 +103,10 @@ export function mount(host: HTMLElement, room?: Room) {
       if (e.code === "Tab" || e.code === "Space") e.preventDefault();
       key.add(e.code);
       if (e.repeat) return;
+      if (e.code === "KeyR") reloadTap = true;
+      if (e.code === "KeyE") useTap = true;
+      if (e.code === "Space") rollTap = true;
+      if (e.code === "KeyB") mapOpen = !mapOpen;
       if (e.code === "KeyC") {
         lock = !lock;
         rot = false;
@@ -100,6 +114,10 @@ export function mount(host: HTMLElement, room?: Room) {
       if (e.code === "Home") reset();
       if (e.code === "KeyH") help = !help;
       if (e.code === "Escape") {
+        if (mapOpen) {
+          mapOpen = false;
+          return;
+        }
         if (location.protocol === "file:") location.reload();
         else location.assign("/");
       }
@@ -150,19 +168,37 @@ export function mount(host: HTMLElement, room?: Room) {
   const actors = new Map<string, ReturnType<typeof avatar>>();
   const effects = feedback(signal),
     props = sim.barrels.map((o) => {
-      const mesh = barrel();
+      const mesh = barrel(o.z === 22);
       mesh.position.set(o.x, 0, o.z);
       world.add(mesh);
       return mesh;
     });
-  let age = 0;
+  const cars = sim.cars.map((a, i) => {
+      const m = coupe(i);
+      world.add(m);
+      m.position.set(a.x, 0, a.z);
+      return m;
+    }),
+    items = sim.objects.map((a) => {
+      const m = streetItem(a.kind);
+      world.add(m);
+      return m;
+    });
+  let age = 0,
+    picked = 0,
+    elapsed = 0;
   function receive(f: Frame) {
     const p = f.players.find((a) => a.id === id);
     if (!p) return;
     frame = f;
+    elapsed = 0;
+    if (p.pickAt > picked) {
+      picked = p.pickAt;
+      slot = p.pick;
+    }
     age = 0;
     while (pending.length && pending[0].seq <= p.ack) pending.shift();
-    if (!p.dead) for (const k of pending) step(p, k);
+    if (!p.dead) for (const k of pending) step(p, k, f);
   }
   const off = room?.onMessage<Frame>("frame", receive);
   const left = () => {
@@ -186,20 +222,23 @@ export function mount(host: HTMLElement, room?: Room) {
       z = +key.has("KeyS") - +key.has("KeyW"),
       c = Math.cos(yaw),
       s = Math.sin(yaw);
-    if (x || z) started = true;
+    if (x || z || useTap || reloadTap) started = true;
     const input = {
       x: x * c + z * s,
       z: z * c - x * s,
       angle: Math.atan2(target.z - me.z, target.x - me.x),
       seq: ++seq,
+      use: useTap,
+      gas: -z,
+      steer: x,
       run: key.has("ShiftLeft") || key.has("ShiftRight"),
-      roll: key.has("Space"),
-      reload: key.has("KeyR"),
+      roll: rollTap || key.has("Space"),
+      reload: reloadTap,
       slot,
-      fire: (tap || fire) && !rot,
+      fire: (tap || fire) && !rot && !mapOpen,
     };
     const len = Math.max(1, Math.hypot(input.x, input.z));
-    tap = false;
+    tap = reloadTap = useTap = rollTap = false;
     input.x /= len;
     input.z /= len;
     if (room) {
@@ -207,7 +246,7 @@ export function mount(host: HTMLElement, room?: Room) {
       room.send("keys", input);
       if (pending.length < 9 && !me.dead) {
         pending.push(input);
-        step(me, input);
+        step(me, input, frame);
       }
       return;
     }
@@ -257,7 +296,8 @@ export function mount(host: HTMLElement, room?: Room) {
     const v = new T.Vector3(x, y, z).project(camera);
     return [((1 + v.x) * W) / 2, ((1 - v.y) * H) / 2];
   }
-  let clock = performance.now(),
+  let slow = 0,
+    clock = performance.now(),
     acc = 0,
     raf = 0;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -265,7 +305,15 @@ export function mount(host: HTMLElement, room?: Room) {
     raf = requestAnimationFrame(draw);
     const dt = Math.min(0.12, (now - clock) / 1000);
     clock = now;
+    if (dt > 0.058) slow++;
+    else slow = Math.max(0, slow - 1);
+    if (slow === 10 && renderer.getPixelRatio() > 0.75) {
+      renderer.setPixelRatio(0.75);
+      slow = 0;
+    }
+
     if (room) age += dt;
+    elapsed += dt;
     acc = Math.min(0.13, acc + dt);
     if (W !== innerWidth || H !== innerHeight) {
       W = overlay.width = innerWidth;
@@ -310,6 +358,9 @@ export function mount(host: HTMLElement, room?: Room) {
       .multiplyScalar(36)
       .add(center);
     camera.lookAt(center);
+    sun.target.position.copy(center);
+    sun.target.updateMatrixWorld();
+    sun.position.copy(center).add(new T.Vector3(-11, 10, 8));
     camera.updateMatrixWorld();
     ray.setFromCamera(
       new T.Vector2((mx / W) * 2 - 1, 1 - (my / H) * 2),
@@ -322,18 +373,39 @@ export function mount(host: HTMLElement, room?: Room) {
     }
     const f = frame,
       me = f.players.find((a) => a.id === id)!;
+    const phase = Math.min(room ? 1.95 : 0.99, room ? elapsed * 30 : acc * 30);
+    f.cars.forEach((car, i) => {
+      const model = cars[i];
+      model.visible = car.hp > 0;
+      model.position.lerp(
+        new T.Vector3(car.x, 0, car.z),
+        dist(model.position, car) > 3 ? 1 : 1 - Math.exp(-dt * 30),
+      );
+      model.rotation.y = -car.yaw;
+      if (car.reset > 399) {
+        const [x, y] = xy(car.x, car.z, 0.9);
+        tag(x, y, "BUMM!", yellowFlash, 32);
+      } else if (car.hp > 0 && car.hp < 145 && !car.driver && !car.rider) {
+        const [x, y] = xy(car.x, car.z, 2);
+        tag(x, y, `${car.hp} HP`, yellowFlash, 11);
+      }
+    });
     for (const a of actors.values()) a.g.visible = false;
     for (const a of f.players) {
       let rig = actors.get(a.id);
       if (!rig) {
-        rig = avatar(a.id === id);
+        rig = avatar(a.id === id, a.skin);
         world.add(rig.g);
         actors.set(a.id, rig);
         rig.g.position.set(a.x, 0, a.z);
       }
-      const { g, feet, gun, fish } = rig;
-      g.visible = !a.dead;
-      if (a.dead) continue;
+      const { g, feet, fish } = rig;
+      g.visible = !a.dead || a.dead >= 62;
+      if (a.dead) {
+        collapse(rig, a, phase, still);
+        continue;
+      }
+      g.rotation.set(0, -a.angle, 0, "YXZ");
       const moving = Math.hypot(a.vx, a.vz) > 0.05;
       rig.hips.rotation.y = moving ? a.angle - Math.atan2(a.vz, a.vx) : 0;
       rig.stride += dt * 18 * Math.hypot(a.vx, a.vz);
@@ -345,27 +417,54 @@ export function mount(host: HTMLElement, room?: Room) {
       );
       g.rotation.y = -a.angle;
       g.rotation.z = a.roll > 46 && !still ? ((54 - a.roll) * Math.PI) / 4 : 0;
-      feet.forEach(
-        (v, j) =>
-          (v.rotation.z = moving
-            ? Math.sin(rig.stride) * (j ? 1 : -1) * 0.66
-            : 0),
-      );
-      const recoil = still ? 0 : Math.max(0, 1 - (guns[a.slot][2] - a.cd) / 3);
-      gun.position.x = -0.14 * recoil;
-      gun.rotation.z = a.reload ? -0.52 : recoil * 0.12;
+      feet.forEach((v, j) => {
+        const stride = rig.stride + j * Math.PI;
+        v.rotation.set(0, 0, moving ? Math.sin(stride) * 0.715 : 0);
+        v.position.y =
+          0.61 + (moving && !still ? 0.081 * Math.max(0, Math.cos(stride)) : 0);
+      });
+      pose(rig, a, phase, still);
       g.position.y =
         (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
         (moving && !still ? 0.055 * Math.abs(Math.sin(rig.stride)) : 0);
-      gun.visible = a.slot !== 3;
-      gun.scale.x = [0.76, 1, 1.18, 1][a.slot];
-      fish.visible = !gun.visible;
+      if (a.air)
+        g.position.y += still ? 0.45 : 2.8 * Math.sin((a.air * Math.PI) / 31);
+      const vehicle = f.cars[a.car];
+      if (vehicle) {
+        const q = a.driver ? -0.48 : 0.48;
+        const seat = cars[a.car].position;
+        g.position.set(
+          seat.x - Math.sin(vehicle.yaw) * q,
+          0.41,
+          seat.z + Math.cos(vehicle.yaw) * q,
+        );
+        if (a.driver) g.rotation.y = -vehicle.yaw;
+        rig.hips.visible = false;
+      } else rig.hips.visible = true;
       fish.rotation.y = a.cd > 9 ? 0.75 : 0;
-      const [tx, ty] = xy(g.position.x, g.position.z, 2.52);
-      tag(tx, ty, a.name + (a.shield ? " ◇" : ""), a.hit ? "#ffcd42" : "white");
+      const [tx, y] = xy(g.position.x, g.position.z, 2.52 + g.position.y);
+      const ty = y - (a.driver && vehicle?.rider ? 48 : 0);
+      tag(
+        tx,
+        ty,
+        a.name +
+          (a.streak >= 3 ? ` ★ ${a.streak * 100}` : "") +
+          (a.shield ? " ◇" : ""),
+        a.hit ? "#ffcd42" : "white",
+      );
       panel(tx - 38, ty + 10, 76, 8);
       ctx.fillStyle = a.id === id ? "#4aeafa" : "#ff4754";
       ctx.fillRect(tx - 35, ty + 12, a.hp * 0.7, 4);
+      if (a.reload) {
+        ctx.fillStyle = "#ffcb54";
+        ctx.fillRect(
+          tx - 35,
+          ty + 18,
+          70 * Math.min(1, 1 - (a.reload - phase) / a.loading),
+          3,
+        );
+        if (a.id !== id) tag(tx, ty - 17, "LÄDT …", "#ffe192", 11);
+      }
     }
     for (const [k, v] of actors)
       if (!v.g.visible && k !== id) {
@@ -380,7 +479,15 @@ export function mount(host: HTMLElement, room?: Room) {
         return (
           t > 0 &&
           t * Math.tan(pitch) <
-            (b.kind === "house" ? 6 : b.kind === "tree" ? 3.5 : 1.55) &&
+            (b.kind === "house" || b.kind === "villa"
+              ? 6
+              : b.kind === "tree"
+                ? 3.8
+                : b.kind === "stack" || b.kind === "crane"
+                  ? 8
+                  : b.kind === "wall" || b.kind === "container"
+                    ? 2.75
+                    : 1.55) &&
           Math.abs((b.x - p.x) * c - (b.z - p.z) * s) <
             (b.w * Math.abs(c) + b.d * Math.abs(s)) * 0.5 + 0.52
         );
@@ -392,6 +499,41 @@ export function mount(host: HTMLElement, room?: Room) {
           o.material.depthWrite = !hidden;
         }
       });
+    });
+    f.objects.forEach((o, i) => {
+      const m = items[i];
+      m.visible = !o.timer || ["pad", "hydrant"].includes(o.kind);
+      const floating = ["smg", "schrot", "burger"].includes(o.kind);
+      m.position.set(
+        o.x,
+        floating && !still ? 0.1 * Math.sin(now * 0.004) : 0,
+        o.z,
+      );
+      if (floating && !still) m.rotation.y = now * 0.002;
+      if (o.kind === "bin") m.rotation.x += dt * 14 * Math.hypot(o.vx, o.vz);
+      if (o.kind === "glass" && o.timer > 433 && !still) {
+        for (let j = 0; j < 13; j++) {
+          const [x, y] = xy(
+            o.x + Math.sin(j) * 0.9,
+            o.z,
+            2 - (450 - o.timer) * 0.09 + Math.cos(j) * 0.44,
+          );
+          ctx.fillStyle = "#baf7ff";
+          ctx.fillRect(x, y, 6, 6);
+        }
+      }
+      if (o.kind === "hydrant" && o.timer) {
+        for (let n = 0; n < 30; n++) {
+          const h = ((still ? 0 : now * 0.0015) + n / 30) % 1;
+          const [x, y] = xy(
+            o.x + Math.cos(n) * h * 0.58,
+            o.z + Math.sin(n) * h * 0.58,
+            0.68 + 3.1 * h,
+          );
+          ctx.fillStyle = n % 2 ? "#45bcff" : "#ccfcff";
+          ctx.fillRect(x, y, 5, 8);
+        }
+      }
     });
     f.barrels.forEach((o, j) => {
       props[j].visible = o.hp > 0;
@@ -407,6 +549,7 @@ export function mount(host: HTMLElement, room?: Room) {
         ctx.restore();
       }
     });
+    contact(f, s, c, pitch);
     renderer.render(world, camera);
     effects(ctx, f, xy, id, dt, still);
     for (const t of f.shots) {
@@ -445,8 +588,8 @@ export function mount(host: HTMLElement, room?: Room) {
       119,
       38,
       room
-        ? "BURGER BROS  /  " + f.board.length + " ONLINE"
-        : "BURGER BROS  /  BOT",
+        ? "CRIME CITY  /  " + f.board.length + " ONLINE"
+        : "CRIME CITY  /  BOT",
       cyan,
       14,
     );
@@ -454,7 +597,7 @@ export function mount(host: HTMLElement, room?: Room) {
     tag(
       W - 111,
       38,
-      `★ ${Math.floor(me.streak / 3)}    ${me.kills} ${me.kills === 1 ? "KILL" : "KILLS"}`,
+      `Serie ${me.streak}    ${me.kills} ${me.kills === 1 ? "KILL" : "KILLS"}`,
       yellow,
     );
     panel(16, H - 67, 174, 49);
@@ -467,14 +610,51 @@ export function mount(host: HTMLElement, room?: Room) {
       H - 42,
       guns[me.slot][0] +
         "    " +
-        (me.reload
-          ? "LÄDT …"
-          : me.slot === 3
-            ? "∞"
-            : me.mag[me.slot] + " / " + guns[me.slot][1]),
+        (me.slot === 3 ? "∞" : me.mag[me.slot] + " / " + guns[me.slot][1]),
       yellow,
       17,
     );
+    radar(ctx, f, me, yaw);
+    if (me.reload && !me.dead) {
+      loadDisplay(ctx, me, phase, still);
+      panel(W / 2 - 85, H / 2 + 74, 170, 28);
+      ctx.fillStyle = cyan;
+      ctx.fillRect(
+        W / 2 - 78,
+        H / 2 + 95,
+        156 * (1 - Math.max(0.03, me.reload - phase) / me.loading),
+        3,
+      );
+      tag(
+        W / 2,
+        H / 2 + 86,
+        me.slot === 2 ? "Patronen laden" : "Magazin wechseln",
+        whiteColor,
+        12,
+      );
+    }
+    if (me.car >= 0) {
+      tag(W / 2, 107, `Auto · ${f.cars[me.car].hp} / 145 HP`, yellow, 13);
+      tag(
+        W / 2,
+        80,
+        me.driver
+          ? "W/S Gas · A/D Lenken · Leertaste Drift · E Aussteigen"
+          : "Beifahrer · Linksklick feuern · E Aussteigen",
+        cyan,
+        14,
+      );
+    } else if (
+      f.cars.some(
+        (c) =>
+          c.hp &&
+          (!c.rider || !c.driver) &&
+          dist(c, me) < 2.7 &&
+          clearPath(c, me),
+      )
+    )
+      tag(W / 2, 80, "E · Einsteigen", yellow);
+    if (me.bonus) tag(105, 78, `Prämie ${me.bonus}`, yellow);
     if (f.feed) tag(W / 2, 36, f.feed);
     if (me.dead)
       tag(W / 2, H / 2, "Erwischt!  " + Math.ceil(me.dead / 30), yellow, 31);
@@ -492,7 +672,7 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 95,
-        "Mausrad ziehen: Kamera · Scrollen: Zoom · C sperren · M Ton · H Hilfe",
+        "Mausrad: Kamera & Zoom · E Auto · B Karte · M Ton · H Hilfe",
         cyan,
         13,
       );
@@ -500,25 +680,34 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 32,
-        "H  Hilfe    ·    Tab  Rangliste    ·    Esc  Menü",
+        "B  Karte   ·   H  Hilfe    ·    Tab  Rangliste    ·    Esc  Menü",
         "#ffedcf",
         12,
       );
-    if (key.has("Tab")) {
+    if (mapOpen) cityPlan(ctx, f, me);
+    else if (key.has("Tab")) {
       panel(W / 2 - 160, 90, 320, 58 + f.board.length * 30);
       tag(W / 2, 114, "RANGLISTE", yellow);
       f.board.forEach((p, i) =>
         tag(
           W / 2,
           150 + i * 30,
-          p.name + "     " + p.kills + "  /  Serie " + p.streak,
+          p.name +
+            "     " +
+            p.kills +
+            "  /  Serie " +
+            p.streak +
+            " · $" +
+            p.bonus,
         ),
       );
     }
   }
-  const whiteColor = "#fff";
+  const yellowFlash = "#ffb935",
+    whiteColor = "#fff";
   function dispose(root: T.Object3D) {
     root.traverse((m) => {
+      if (m instanceof T.InstancedMesh) m.dispose();
       if (m instanceof T.Mesh) {
         m.geometry.dispose();
         m.material.map?.dispose();

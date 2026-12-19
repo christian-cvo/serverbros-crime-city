@@ -1,0 +1,76 @@
+import * as T from "three";
+import { solids, stores, type Frame } from "@serverbros/shared";
+
+// Soft ambient contact layer, instanced once per scene, no full-screen postprocess.
+export function streetLight(world: T.Scene) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 96;
+  const c = canvas.getContext("2d")!,
+    shade = c.createRadialGradient(48, 48, 1, 48, 48, 48);
+  shade.addColorStop(0, "rgba(22,12,23,.66)");
+  shade.addColorStop(0.49, "rgba(30,18,24,.34)");
+  shade.addColorStop(1, "rgba(35,21,29,0)");
+  c.fillStyle = shade;
+  c.fillRect(0, 0, 96, 96);
+  const layer = new T.InstancedMesh(
+    new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+    }),
+    solids.length + 96,
+  );
+  layer.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  layer.frustumCulled = false;
+  world.add(layer);
+  const mark = new T.Object3D();
+  let index = 0;
+  function spot(x: number, z: number, w: number, d: number, yaw = 0) {
+    const roadside =
+      Math.abs(z) < 3.35 ||
+      Math.abs(Math.abs(z) - 15) < 3.38 ||
+      Math.abs(Math.abs(x) - 17) < 2.78;
+    const y = stores.some(
+      (a) => Math.abs(x - a.x) < 4.03 && Math.abs(z - a.z) < 3.15,
+    )
+      ? 0.174
+      : roadside
+        ? 0.027
+        : 0.129;
+    mark.position.set(x, y, z);
+    mark.rotation.y = -yaw;
+    mark.scale.set(w, 1, d);
+    mark.updateMatrix();
+    layer.setMatrixAt(index++, mark.matrix);
+  }
+  for (const a of solids) {
+    spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
+  }
+  const permanent = index;
+  const signs = world.getObjectsByProperty("name", "frontage");
+  return (f: Frame, s: number, co: number, pitch: number) => {
+    index = permanent;
+    for (const a of f.players)
+      if (a.car < 0 && a.dead < 1) spot(a.x, a.z, 1.35, 1.07);
+    for (const a of f.cars) if (a.hp) spot(a.x, a.z, 5.25, 2.77, a.yaw);
+    for (const a of f.barrels) if (a.hp) spot(a.x, a.z, 1.39, 1.26);
+    for (const a of f.objects)
+      if (a.kind !== "glass" && !a.timer) spot(a.x, a.z, 1.09, 1.02);
+    layer.count = index;
+    layer.instanceMatrix.needsUpdate = true;
+    for (const sign of signs) {
+      const at = sign.position;
+      sign.visible = !f.players.some((a) => {
+        const x = at.x - a.x,
+          z = at.z - a.z,
+          u = x * s + z * co;
+        return (
+          u > 0 &&
+          u * Math.tan(pitch) < at.y + 0.6 &&
+          Math.abs(x * co - z * s) < 4.3
+        );
+      });
+    }
+  };
+}

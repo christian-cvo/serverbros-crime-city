@@ -1,4 +1,4 @@
-import type { Frame } from "@serverbros/shared";
+import { shells, type Frame } from "@serverbros/shared";
 export function feedback(signal: AbortSignal) {
   let audio: AudioContext | undefined,
     muted = false;
@@ -22,8 +22,10 @@ export function feedback(signal: AbortSignal) {
   function sound(slot: number, pan: number, volume: number) {
     if (!audio || muted) return;
     const ctx = audio,
-      span = [0.14, 0.085, 0.24, 0.15, 0.46, 0.085][slot],
-      freq = [210, 300, 129, 520, 93, 1100][slot],
+      span = [0.14, 0.085, 0.24, 0.15, 0.46, 0.085, 0.067, 0.088, 0.137, 0.063][
+        slot
+      ],
+      freq = [210, 300, 129, 520, 93, 1100, 2300, 640, 1570, 970][slot],
       buf = ctx.createBuffer(
         1,
         Math.floor(span * ctx.sampleRate),
@@ -38,6 +40,19 @@ export function feedback(signal: AbortSignal) {
         (6.283 * freq * (slot === 5 ? 1 + t : Math.exp(-t * 3))) /
         ctx.sampleRate;
       noise += (Math.random() * 2 - 1 - noise) * (slot === 4 ? 0.12 : 0.73);
+      if (slot >= 6) {
+        const ring =
+          Math.sin((6.283 * freq * i) / ctx.sampleRate) +
+          0.27 * Math.sin((6.283 * freq * 2.35 * i) / ctx.sampleRate);
+        const transient =
+          Math.exp(-22 * t) +
+          0.64 * Math.exp(-32 * Math.abs(t - (slot === 8 ? 0.77 : 0.29)));
+        data[i] =
+          volume *
+          ((0.92 * noise + 0.54 * ring) * transient +
+            (slot === 8 ? 0.34 * noise * Math.sin(t * Math.PI) : 0));
+        continue;
+      }
       data[i] =
         volume *
         Math.exp(-5 * t) *
@@ -86,6 +101,45 @@ export function feedback(signal: AbortSignal) {
     still: boolean,
   ) {
     const W = ctx.canvas.width;
+    if (f.time > last) {
+      for (const p of f.players) {
+        if (!p.reload || p.dead) continue;
+        const elapsed = p.loading - p.reload;
+        const cue = (beat: number, fx: number) => {
+          if (elapsed >= beat && elapsed - beat < Math.min(5, f.time - last))
+            sound(
+              fx,
+              p.id === id ? 0 : (xy(p.x, p.z, 1)[0] * 2) / W - 1,
+              p.id === id ? 0.32 : 0.105,
+            );
+        };
+        if (p.slot === 2) {
+          for (
+            let tick = shells.lead + shells.interval;
+            tick <= p.loading - shells.finish;
+            tick += shells.interval
+          )
+            cue(tick, 9);
+          cue(p.loading - 5, 8);
+        } else {
+          cue(Math.round(p.loading * 0.17), 6);
+          cue(Math.round(p.loading * 0.68), 7);
+          cue(Math.round(p.loading * 0.8), 8);
+        }
+      }
+      for (const car of f.cars)
+        if (car.reset > 412 && f.time - 420 + car.reset > last) {
+          sound(4, (xy(car.x, car.z, 0.5)[0] * 2) / W - 1, 0.71);
+          if (!still) burst(car.x, car.z, 0.8, 52);
+        }
+      for (const o of f.objects)
+        if (
+          o.kind === "glass" &&
+          o.timer > 443 &&
+          f.time - 450 + o.timer > last
+        )
+          sound(6, (xy(o.x, o.z, 1)[0] * 2) / W - 1, 0.34);
+    }
     const heard = new Set<string>();
     for (const t of f.shots) {
       if (t.tick <= last) continue;
