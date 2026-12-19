@@ -120,6 +120,41 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
     // Consume on packet receipt, not paint: a low-FPS frame can span the
     // entire can pop. Joining a district must not replay old purchases.
     if (width && observed >= 0) {
+      // A slow frame can skip the entire hand-off, especially on the last shell.
+      // Cross each beat once per network timeline, not once per paint.
+      for (const p of f.players) {
+        if (!p.reload || p.dead) continue;
+        const elapsed = p.loading - p.reload;
+        const cue = (beat: number, fx: Cue) => {
+          if (
+            elapsed >= beat &&
+            elapsed - beat < Math.min(6, f.time - observed)
+          )
+            sound.play(
+              fx,
+              p.id === id ? 0 : (xy(p.x, p.z, 1)[0] * 2) / width - 1,
+              p.id === id ? 0.34 : 0.24 / (1 + dist(p, me) * 0.135),
+            );
+        };
+        if (p.slot === 2) {
+          for (
+            let t = shells.lead + shells.interval;
+            t <= p.loading - shells.finish;
+            t += shells.interval
+          )
+            cue(t, "shell");
+          cue(p.loading - 5, "pump");
+        } else {
+          cue(Math.round(p.loading * 0.17), "release");
+          cue(Math.round(p.loading * 0.68), "insert");
+          if (!p.mag[p.slot]) {
+            if (p.car < 0 && !p.air)
+              cue(Math.round(p.loading * 0.17 + 30 * 0.39), "clatter");
+            cue(Math.round(p.loading * 0.8), p.slot === 0 ? "slide" : "rack");
+          }
+        }
+      }
+
       for (const o of fixtures) {
         const state = f.damage[o.slot];
         if (!state) continue;
@@ -410,31 +445,6 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
       }
     }
     if (f.time > last) {
-      for (const p of f.players) {
-        if (!p.reload || p.dead) continue;
-        const elapsed = p.loading - p.reload;
-        const cue = (beat: number, fx: Cue) => {
-          if (elapsed >= beat && elapsed - beat < Math.min(6, f.time - last))
-            sound.play(
-              fx,
-              p.id === id ? 0 : pan(p),
-              p.id === id ? 0.34 : 0.24 * gain(p),
-            );
-        };
-        if (p.slot === 2) {
-          for (
-            let t = shells.lead + shells.interval;
-            t <= p.loading - shells.finish;
-            t += shells.interval
-          )
-            cue(t, "shell");
-          cue(p.loading - 5, "pump");
-        } else {
-          cue(Math.round(p.loading * 0.17), "release");
-          cue(Math.round(p.loading * 0.68), "insert");
-          cue(Math.round(p.loading * 0.8), "rack");
-        }
-      }
       if (!still && last >= 0)
         for (const o of fixtures) {
           const state = f.damage[o.slot];
@@ -686,6 +696,7 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
     control: sound.control,
     silence: sound.silence,
     shout: sound.shout,
+    speech: sound.speech,
     age,
     prepare,
     draw,

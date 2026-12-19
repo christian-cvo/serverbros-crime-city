@@ -17,6 +17,8 @@ const lengths = {
   hit: 0.103,
   down: 0.26,
   release: 0.079,
+  slide: 0.102,
+  clatter: 0.237,
   insert: 0.118,
   rack: 0.166,
   shell: 0.085,
@@ -179,6 +181,25 @@ function make(ctx: AudioContext, kind: Cue) {
         (0.51 * tone(pitch) + 0.34 * tone(pitch * 1.516)) * Math.exp(-u * 5);
       if (kind === "down" && t > 0.056)
         value += 0.47 * tone(1700) * Math.exp(-(t - 0.056) * 22);
+    } else if (kind === "clatter") {
+      // A hollow metal knock on the pavement, then a smaller second contact.
+      const hit =
+        Math.exp(-t * 48) +
+        (t > 0.173 ? 0.47 * Math.exp(-(t - 0.173) * 64) : 0);
+      value =
+        hit *
+        (1.14 * mid +
+          0.201 * bright +
+          0.29 * tone(422) +
+          0.19 * tone(907) +
+          0.095 * tone(1722));
+    } else if (kind === "slide") {
+      const latch = Math.exp(-t * 183),
+        stop = t > 0.034 ? Math.exp(-(t - 0.034) * 69) : 0;
+      value =
+        (0.52 * bright + 0.17 * tone(1631)) * latch +
+        0.33 * mid * Math.exp(-t * 26) +
+        stop * (0.56 * n + 0.36 * tone(826) + 0.27 * tone(404));
     } else if (kind === "steel" || kind === "glass" || kind === "ding") {
       const pitch = kind === "glass" ? 2630 : kind === "ding" ? 3445 : 1760;
       value =
@@ -211,6 +232,16 @@ function make(ctx: AudioContext, kind: Cue) {
   }
   return buf;
 }
+// Sample a short window of the active voice, not the master bus (gunfire)
+// or the much longer subtitle lifetime. No analyser nodes or per-frame copies.
+export function speechLevel(pcm: Float32Array, rate: number, elapsed: number) {
+  const start = Math.floor(elapsed * rate);
+  if (start < 0 || start >= pcm.length) return 0;
+  const end = Math.min(pcm.length, start + Math.ceil(rate * 0.036));
+  let energy = 0;
+  for (let i = start; i < end; i += 4) energy += pcm[i] ** 2;
+  return Math.min(1, Math.sqrt(energy / Math.ceil((end - start) / 4)) * 8);
+}
 export function foley(signal: AbortSignal, host: HTMLElement) {
   const cache = new Map<Cue, AudioBuffer>();
   let audio: AudioContext | undefined,
@@ -236,6 +267,8 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
   }
   const voices = new Map<string, Promise<AudioBuffer>>();
   let voice: AudioBufferSourceNode | undefined,
+    speaker: string | undefined,
+    voiceStarted = 0,
     generation = 0;
   async function shout(
     event: Shout,
@@ -281,7 +314,9 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
       src.onended = () => {
         if (voice === src) voice = undefined;
       };
-      src.start();
+      speaker = event.radio ? undefined : event.speaker;
+      voiceStarted = ctx.currentTime;
+      src.start(voiceStarted);
     } catch {
       if (voices.get(url) === pending) voices.delete(url);
     } // A missing file must not interrupt game audio or captions.
@@ -350,6 +385,15 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
   return {
     play,
     shout,
+    speech(id: string) {
+      if (!audio || !voice?.buffer || speaker !== id || muted) return 0;
+      const sample = voice.buffer;
+      return speechLevel(
+        sample.getChannelData(0),
+        sample.sampleRate,
+        audio.currentTime - voiceStarted,
+      );
+    },
     silence,
     control,
     cars(

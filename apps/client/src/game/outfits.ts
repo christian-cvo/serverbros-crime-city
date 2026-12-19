@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { ArenaSkin } from "@serverbros/shared";
-import { box, orb } from "./shapes";
+import { box, part, bake } from "./shapes";
 
 // Same silhouettes and colours as the character select portraits. The owner's
 // indicator belongs on the HUD; no viewer-specific materials on an actor.
@@ -46,102 +46,880 @@ export const outfits = {
   },
 } satisfies Record<ArenaSkin, Record<string, number>>;
 
-function hairStyle(g: T.Group, id: ArenaSkin) {
+// Elliptical sections in local Y, with an optional offset for cheekbones,
+// collars and swept locks. Keep smooth normals at the seam before baking.
+type Section = [y: number, rx: number, rz: number, x?: number, z?: number];
+function cut(g: T.Group, color: number, rows: Section[], sides = 12) {
+  const points: number[] = [],
+    indices: number[] = [];
+  for (const [row, [y, rx, rz, x = 0, z = 0]] of rows.entries()) {
+    const offset = row * sides;
+    for (let i = 0; i < sides; i++) {
+      const a = (2 * Math.PI * i) / sides;
+      points.push(x + rx * Math.cos(a), y, z + rz * Math.sin(a));
+      if (!row) continue;
+      const u = offset + i,
+        w = offset + ((i + 1) % sides);
+      indices.push(u - sides, u, w - sides, w - sides, u, w);
+    }
+  }
+  const last = (rows.length - 1) * sides;
+  for (let j = 1; j < sides - 1; j++)
+    indices.push(0, j, j + 1, last, last + j + 1, last + j);
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  geo.setAttribute(
+    "uv",
+    new T.BufferAttribute(new Float32Array(2 * rows.length * sides), 2),
+  );
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return part(g, geo, 0, 0, 0, color);
+}
+function oval(
+  g: T.Group,
+  x: number,
+  y: number,
+  z: number,
+  rx: number,
+  ry: number,
+  rz: number,
+  c: number,
+) {
+  const m = part(g, new T.SphereGeometry(1, 10, 7), x, y, z, c);
+  m.scale.set(rx, ry, rz);
+  return m;
+}
+function shade(c: number, amount: number) {
+  return new T.Color(c).multiplyScalar(amount).getHex();
+}
+const sides = [-1, 1];
+function coiffure(head: T.Group, id: ArenaSkin) {
   const { hair, glint, trim } = outfits[id];
-  orb(g, -0.084, 1.66, 0, 0.359, 0.399, 0.399, hair);
+  // The crown and nape are separate: no helmet line across the face.
+  cut(
+    head,
+    hair,
+    [
+      [-0.156, 0.098, 0.155, -0.145],
+      [0.01, 0.167, 0.248, -0.111],
+      [0.182, 0.199, 0.255, -0.071],
+      [0.277, 0.121, 0.155, -0.037],
+    ],
+    16,
+  );
+  cut(
+    head,
+    hair,
+    [
+      [0.131, 0.25, 0.25, -0.011],
+      [0.204, 0.267, 0.266, -0.02],
+      [0.292, 0.211, 0.206, -0.035],
+      [0.344, 0.1, 0.091, -0.041],
+    ],
+    16,
+  );
   if (id === "lpc_milo") {
-    // Flat top and narrow faded sides.
-    box(g, -0.035, 1.956, 0, 0.749, 0.386, 0.817, hair, 0.163);
-    box(g, -0.048, 2.073, 0, 0.646, 0.152, 0.72, glint, 0.075);
-    for (const z of [-0.21, 0, 0.21])
-      box(g, 0.217, 2.108, z, 0.08, 0.037, 0.08, hair, 0.018);
-  } else if (id === "lpc_rocco") {
-    // Tousled black forelock, with an asymmetric swept crest.
-    for (let i = -1; i <= 1; i++) {
-      const lock = orb(
-        g,
-        0.067,
-        1.944,
-        i * 0.213,
-        0.361,
-        0.156,
-        0.154,
-        i === 0 ? glint : hair,
-      );
-      lock.rotation.z = -0.42 + 0.2 * i;
-      lock.rotation.y = -0.23 * i;
-      orb(g, -0.25, 1.931, i * 0.19, 0.206, 0.151, 0.117, hair).rotation.z =
-        0.39;
+    cut(
+      head,
+      hair,
+      [
+        [0.112, 0.243, 0.243],
+        [0.169, 0.28, 0.282, -0.016],
+        [0.294, 0.282, 0.289, -0.015],
+        [0.34, 0.26, 0.267, -0.012],
+        [0.356, 0.221, 0.224, -0.013],
+      ],
+      16,
+    );
+    // Interlocking curls with a precise fade and a shaved double line.
+    for (let r = -2; r <= 2; r++)
+      for (let i = -2; i <= 2; i++) {
+        if (i * i + r * r > 6) continue;
+        oval(
+          head,
+          i * 0.096 - 0.012,
+          0.328 + Math.sin(i + 5 * r) * 0.009,
+          r * 0.096,
+          0.067,
+          0.05,
+          0.069,
+          (i + 2 * r) % 3 ? hair : 0x302a39,
+        );
+      }
+    for (const s of sides) {
+      oval(head, 0.022, 0.097, s * 0.212, 0.127, 0.097, 0.038, 0x382629);
+      for (const a of [0, 0.038])
+        box(
+          head,
+          0.032 + a,
+          0.089,
+          s * 0.251,
+          0.012,
+          0.082,
+          0.01,
+          0xda9a6d,
+        ).rotation.z = -0.49;
     }
   } else if (id === "lpc_vera") {
-    orb(g, -0.422, 1.725, 0, 0.193, 0.206, 0.237, hair);
-    orb(g, -0.414, 1.872, 0, 0.115, 0.09, 0.15, glint);
-    for (const q of [-1, 1]) {
-      orb(g, 0.093, 1.893, q * 0.197, 0.323, 0.144, 0.165, glint).rotation.x =
-        0.67 * q;
-      orb(g, 0.059, 1.649, q * 0.351, 0.189, 0.29, 0.098, hair).rotation.x =
-        0.19 * q;
-      orb(g, 0.096, 1.436, q * 0.376, 0.059, 0.089, 0.056, brass);
+    oval(head, -0.222, 0.209, 0, 0.131, 0.147, 0.152, 0x773329);
+    oval(head, -0.305, 0.257, 0, 0.162, 0.179, 0.182, hair);
+    for (const s of sides) {
+      oval(
+        head,
+        -0.305,
+        0.265,
+        s * 0.088,
+        0.131,
+        0.152,
+        0.091,
+        glint,
+      ).rotation.z = 0.42;
+      // Parting, swept hints of gold and two loose curls in front of the ears.
+      oval(
+        head,
+        0.124,
+        0.199,
+        s * 0.134,
+        0.164,
+        0.088,
+        0.148,
+        glint,
+      ).rotation.x = 0.67 * s;
+      cut(
+        head,
+        hair,
+        [
+          [-0.141, 0.012, 0.01, 0.124, s * 0.212],
+          [-0.045, 0.044, 0.032, 0.066, s * 0.236],
+          [0.093, 0.079, 0.065, 0.09, s * 0.217],
+          [0.17, 0.102, 0.056, 0.104, s * 0.19],
+          [0.24, 0.071, 0.036, 0.105, s * 0.136],
+        ],
+        9,
+      );
+      oval(
+        head,
+        0.181,
+        0.178,
+        s * 0.156,
+        0.071,
+        0.161,
+        0.049,
+        0xffdb7a,
+      ).rotation.x = -s * 0.86;
+      oval(
+        head,
+        -0.059,
+        0.275,
+        s * 0.127,
+        0.222,
+        0.056,
+        0.087,
+        glint,
+      ).rotation.x = s * 0.38;
     }
+  } else if (id === "lpc_nova") {
+    // An angled bob, layered fringe and luminous earcups.
+    cut(head, hair, [
+      [-0.235, 0.117, 0.261, -0.146],
+      [-0.144, 0.173, 0.291, -0.128],
+      [0.094, 0.171, 0.29, -0.108],
+      [0.238, 0.143, 0.225, -0.084],
+    ]);
+    for (const s of sides) {
+      cut(head, hair, [
+        [-0.261, 0.028, 0.012, 0.103, s * 0.261],
+        [-0.147, 0.091, 0.054, 0.084, s * 0.26],
+        [0.076, 0.125, 0.076, 0.049, s * 0.227],
+        [0.202, 0.078, 0.062, 0.047, s * 0.217],
+      ]);
+      oval(head, -0.059, -0.003, s * 0.285, 0.119, 0.122, 0.041, ink);
+      oval(head, -0.059, -0.003, s * 0.319, 0.08, 0.082, 0.017, trim);
+      oval(head, -0.059, -0.003, s * 0.332, 0.049, 0.05, 0.012, ink);
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = 0.187 - i * 0.059;
+      cut(head, i === 1 ? glint : hair, [
+        [0.011 - i * 0.044, 0.008, 0.012, x, 0.232 + i * 0.017],
+        [0.099, 0.054, 0.059, x, 0.202 + i * 0.018],
+        [0.204, 0.096, 0.141, x - 0.012, 0.102],
+        [0.288, 0.081, 0.144, x - 0.056, 0.008],
+        [0.341, 0.048, 0.067, x - 0.102, -0.048],
+      ]);
+    }
+    oval(head, 0.067, 0.267, -0.143, 0.161, 0.051, 0.114, glint).rotation.x =
+      0.54;
   } else {
-    // Bright blue bob with a darker undercut.
-    orb(g, -0.237, 1.669, 0, 0.255, 0.44, 0.487, hair);
-    for (const q of [-1, 1]) {
-      orb(g, -0.048, 1.67, q * 0.371, 0.326, 0.403, 0.141, hair).rotation.x =
-        0.16 * q;
-      orb(g, 0.014, 1.893, q * 0.262, 0.328, 0.202, 0.125, glint).rotation.x =
-        0.67 * q;
-      box(g, 0.102, 1.524, q * 0.478, 0.126, 0.055, 0.036, trim, 0.014);
+    for (const s of sides)
+      oval(head, 0.071, 0.097, s * 0.206, 0.118, 0.112, 0.048, hair);
+    for (let j = -2; j <= 2; j++) {
+      const k = j * 0.084;
+      cut(
+        head,
+        j === 1 ? glint : hair,
+        [
+          [
+            0.088 + 0.013 * j,
+            0.014,
+            0.017,
+            0.24 - Math.abs(k) * 0.47,
+            k + 0.027,
+          ],
+          [0.188, 0.084, 0.069, 0.17 - Math.abs(k) * 0.39, k],
+          [0.303, 0.14, 0.075, 0.069, k],
+          [0.373 - 0.019 * Math.abs(j), 0.102, 0.058, -0.014, k - 0.029],
+          [
+            0.424 - 0.023 * Math.abs(j),
+            0.016,
+            0.009,
+            -0.094 - 0.031 * j,
+            k - 0.065,
+          ],
+        ],
+        9,
+      );
+      oval(
+        head,
+        -0.134,
+        0.281,
+        k,
+        0.13,
+        0.057,
+        0.058,
+        j % 2 ? hair : 0x282837,
+      ).rotation.z = -0.38;
     }
   }
 }
-
-export function outfit(g: T.Group, id: ArenaSkin) {
-  const { skin, shirt, trim, pants } = outfits[id];
-  box(g, 0, 0.877, 0, 0.56, 0.675, 0.6, shirt, 0.126);
-  box(g, -0.3, 0.91, 0, 0.209, 0.5, 0.442, ink, 0.083);
-  box(g, -0.411, 0.88, 0, 0.055, 0.241, 0.331, trim, 0.026);
-  box(g, 0, 0.629, 0, 0.563, 0.186, 0.612, pants, 0.041);
-  box(g, 0, 0.715, 0, 0.58, 0.082, 0.625, ink, 0.032);
-  box(g, 0.293, 0.716, 0, 0.031, 0.072, 0.118, brass);
-  orb(g, 0, 1.183, 0, 0.337, 0.118, 0.355, trim);
-  orb(g, 0, 1.559, 0, 0.373, 0.395, 0.385, skin);
-  hairStyle(g, id);
-  for (const q of [-1, 1]) {
-    orb(g, 0.332, 1.59, q * 0.138, 0.048, 0.086, 0.055, ivory);
-    orb(g, 0.366, 1.58, q * 0.141, 0.026, 0.067, 0.042, ink);
-    box(
-      g,
-      0.337,
-      1.711,
-      q * 0.139,
-      0.038,
-      0.036,
+function face(id: ArenaSkin) {
+  const { skin, hair } = outfits[id],
+    head = new T.Group(),
+    eyes = new T.Group(),
+    mouth = new T.Group();
+  const milo = id === "lpc_milo",
+    vera = id === "lpc_vera",
+    nova = id === "lpc_nova",
+    soft = vera || nova;
+  const shadeSkin = shade(skin, 0.62),
+    lip = milo ? 0x442026 : soft ? 0xb43e4b : 0x863e38;
+  const iris = milo ? 0xc88031 : nova ? 0x13b5e1 : vera ? 0x15867a : 0x4077b4;
+  // A tapered jaw, forward chin, temples, bridge and cheek plane, not a sphere.
+  cut(
+    head,
+    skin,
+    [
+      [-0.239, 0.091, soft ? 0.079 : 0.112, 0.109],
+      [-0.194, 0.164, soft ? 0.141 : 0.173, 0.068],
+      [-0.132, 0.203, 0.195, 0.026],
+      [-0.058, 0.241, 0.234, 0.011],
+      [0.011, 0.245, 0.238],
+      [0.076, 0.251, 0.235],
+      [0.166, 0.239, 0.23, -0.005],
+      [0.241, 0.204, 0.191, -0.013],
+      [0.286, 0.104, 0.12],
+    ],
+    20,
+  );
+  if (milo) {
+    cut(head, 0x35232a, [
+      [-0.269, 0.082, 0.121, 0.113],
+      [-0.224, 0.146, 0.165, 0.084],
+      [-0.168, 0.171, 0.189, 0.06],
+      [-0.124, 0.105, 0.208, 0.007],
+    ]);
+    for (const s of sides)
+      oval(
+        head,
+        0.055,
+        -0.095,
+        s * 0.187,
+        0.061,
+        0.118,
+        0.027,
+        0x3c2729,
+      ).rotation.z = 0.19;
+  } else if (!soft) {
+    cut(head, 0x684039, [
+      [-0.25, 0.075, 0.106, 0.107],
+      [-0.232, 0.101, 0.117, 0.101],
+      [-0.207, 0.128, 0.116, 0.085],
+    ]);
+  }
+  eyes.position.y = 0.006;
+  mouth.position.set(0.235, -0.138, 0);
+  head.add(eyes, mouth);
+  const brow = vera ? 0x894327 : nova ? 0x252044 : hair;
+  for (const s of sides) {
+    oval(head, -0.007, -0.048, 0.221 * s, 0.051, 0.085, 0.043, skin);
+    oval(head, 0.004, -0.05, 0.25 * s, 0.032, 0.052, 0.016, shadeSkin);
+    if (soft || s > 0)
+      oval(
+        head,
+        0.003,
+        -0.114,
+        s * 0.242,
+        0.018,
+        0.024,
+        0.016,
+        nova ? 0x78edff : brass,
+      );
+    const z = s * 0.102;
+    // A dark socket and upper lash keep eyes legible at gameplay scale.
+    oval(eyes, 0.222, 0, z, 0.029, 0.044, 0.07, 0x331f26).rotation.y =
+      -0.42 * s;
+    oval(eyes, 0.227, -0.004, z, 0.029, 0.038, 0.064, ivory).rotation.y =
+      -0.42 * s;
+    oval(eyes, 0.248, -0.004, s * 0.097, 0.016, 0.036, 0.032, iris).rotation.y =
+      -0.34 * s;
+    oval(eyes, 0.256, -0.006, s * 0.096, 0.013, 0.028, 0.019, 0x151526);
+    oval(eyes, 0.267, 0.01, s * 0.096 + 0.009, 0.005, 0.009, 0.009, 0xffffff);
+    const b = box(
+      head,
+      0.23,
+      soft ? 0.071 : 0.063,
+      z,
+      0.025,
+      soft ? 0.022 : 0.033,
       0.136,
-      ink,
-      0.013,
-    ).rotation.x = q * 0.16;
-    box(
-      g,
-      0.25,
-      1.057,
-      q * 0.165,
-      0.092,
-      0.313,
-      0.071,
-      id === "lpc_vera" ? 0xad654a : ink,
-      0.029,
+      brow,
+      0.009,
+      1,
     );
-    if (id === "lpc_milo")
-      box(g, 0.291, 0.93, q * 0.19, 0.033, 0.325, 0.043, trim);
+    b.rotation.set(
+      -s * (nova ? 0.34 : vera ? 0.14 : 0.24),
+      -s * 0.43,
+      0,
+      "YXZ",
+    );
+    if (vera)
+      for (let i = 0; i < 3; i++)
+        oval(
+          head,
+          0.219 - 0.011 * i,
+          -0.063 + 0.008 * (i % 2),
+          s * (0.113 + i * 0.02),
+          0.006,
+          0.006,
+          0.007,
+          0xb96840,
+        );
+    if (milo)
+      oval(
+        head,
+        0.244,
+        -0.108,
+        s * 0.044,
+        0.019,
+        0.018,
+        0.054,
+        hair,
+      ).rotation.x = s * 0.23;
   }
-  if (id === "lpc_rocco") {
-    for (const y of [0.924, 1.012, 1.1])
-      box(g, 0.293, y, 0, 0.024, 0.041, 0.086, ivory);
-  } else if (id === "lpc_nova") {
-    box(g, 0.288, 0.98, 0, 0.024, 0.123, 0.123, trim, 0.009).rotation.x =
-      Math.PI / 4;
-  } else if (id === "lpc_vera") {
-    orb(g, 0.281, 1.077, 0, 0.026, 0.064, 0.068, brass);
+  cut(
+    head,
+    skin,
+    [
+      [-0.091, 0.027, 0.02, 0.253],
+      [-0.074, 0.039, milo ? 0.057 : 0.04, 0.266],
+      [-0.048, 0.038, 0.036, 0.265],
+      [0.055, 0.019, 0.027, 0.235],
+    ],
+    10,
+  );
+  oval(head, 0.273, -0.083, 0, 0.019, 0.009, 0.031, shadeSkin);
+  oval(mouth, 0, 0, 0, 0.014, 0.014, 0.077, lip);
+  oval(mouth, 0.007, 0.002, 0, 0.012, 0.005, 0.064, 0x39182a);
+  for (const s of sides)
+    oval(
+      mouth,
+      -0.007,
+      vera ? 0.004 : 0,
+      s * 0.061,
+      0.012,
+      0.007,
+      0.022,
+      lip,
+    ).rotation.x = vera ? -s * 0.26 : s * 0.22;
+  if (!soft && !milo) {
+    // Hairline cheek scar following the cheek rather than floating off its edge.
+    cut(
+      head,
+      0xc57859,
+      [
+        [-0.094, 0.004, 0.003, 0.218, -0.096],
+        [-0.066, 0.006, 0.006, 0.216, -0.116],
+        [-0.037, 0.003, 0.003, 0.202, -0.135],
+      ],
+      7,
+    );
   }
+  coiffure(head, id);
+  bake(eyes);
+  bake(mouth);
+  bake(head);
+  return { head, eyes, mouth };
+}
+
+function jacket(g: T.Group, id: ArenaSkin) {
+  const { skin, shirt, trim, pants } = outfits[id],
+    milo = id === "lpc_milo",
+    vera = id === "lpc_vera",
+    nova = id === "lpc_nova";
+  const dark = shade(shirt, 0.47),
+    leather = vera ? 0x8e452a : 0x242332;
+  const torso = new T.Group();
+  g.add(torso);
+  // The waist stays on the pelvis, independent of the shoulder recoil.
+  cut(g, pants, [
+    [0.715, 0.121, 0.189],
+    [0.789, 0.176, 0.25],
+    [0.884, 0.147, 0.207],
+  ]);
+  cut(g, leather, [
+    [0.821, 0.166, 0.233],
+    [0.909, 0.167, 0.23],
+  ]);
+  box(g, 0.169, 0.862, 0, 0.026, 0.067, 0.112, vera ? brass : 0x9ca6ad);
+  box(g, 0.184, 0.862, 0, 0.012, 0.03, 0.063, ink);
+  for (const s of sides) {
+    box(g, -0.012, 0.846, s * 0.234, 0.169, 0.138, 0.074, leather, 0.016, 1);
+    box(g, -0.012, 0.871, s * 0.271, 0.157, 0.052, 0.016, shade(leather, 1.83));
+    box(g, -0.012, 0.862, s * 0.282, 0.026, 0.023, 0.009, trim);
+  }
+  cut(
+    torso,
+    shirt,
+    [
+      [0.066, 0.168, 0.218],
+      [0.125, 0.17, 0.225],
+      [0.217, 0.16, 0.214],
+      [0.393, milo ? 0.209 : 0.197, milo ? 0.286 : 0.265, 0.009],
+      [0.494, 0.178, 0.268],
+      [0.532, 0.142, 0.206],
+      [0.552, 0.117, 0.146],
+    ],
+    16,
+  );
+  cut(torso, dark, [
+    [0.072, 0.172, 0.229],
+    [0.115, 0.174, 0.232],
+  ]);
+  cut(torso, shade(skin, 0.87), [
+    [0.49, 0.12, 0.121],
+    [0.592, 0.104, 0.111, 0.022],
+    [0.703, 0.121, 0.117, 0.05],
+  ]);
+  // Contrasting lines on back and sleeves stay readable from the chase view.
+  if (nova) {
+    oval(torso, -0.144, 0.421, 0, 0.127, 0.164, 0.251, dark);
+    oval(torso, -0.133, 0.49, 0, 0.126, 0.089, 0.242, trim);
+    oval(torso, -0.116, 0.507, 0, 0.118, 0.074, 0.218, shirt);
+    for (const s of sides) {
+      box(
+        torso,
+        0.194,
+        0.395,
+        s * 0.079,
+        0.028,
+        0.204,
+        0.014,
+        ivory,
+      ).rotation.z = 0.166;
+      box(torso, 0.208, 0.306, s * 0.079, 0.026, 0.047, 0.022, trim);
+    }
+    for (const s of sides) {
+      oval(torso, 0.168, 0.494, s * 0.074, 0.027, 0.022, 0.021, ink);
+      oval(torso, 0.188, 0.494, s * 0.074, 0.015, 0.013, 0.013, trim);
+    }
+    for (const [x, w, c] of [
+      [-0.267, 0.109, trim],
+      [-0.273, 0.055, ink],
+    ])
+      box(torso, x, 0.409, 0, 0.014, w, w, c).rotation.x = 0.785;
+  } else if (milo) {
+    cut(torso, dark, [
+      [0.495, 0.167, 0.193],
+      [0.529, 0.161, 0.177],
+      [0.561, 0.118, 0.135],
+    ]);
+    for (const s of sides) {
+      const strap = box(
+        torso,
+        0.204,
+        0.434,
+        0.062 * s,
+        0.019,
+        0.231,
+        0.016,
+        0xe8c988,
+      );
+      strap.rotation.set(s * 0.509, 0, 0.28);
+      box(
+        torso,
+        0.215,
+        0.324 + 0.026 * s,
+        0.024 * s,
+        0.02,
+        0.092,
+        0.057,
+        0xc0c7ca,
+        0.007,
+        1,
+      ).rotation.x = s * 0.29;
+      box(
+        torso,
+        -0.187,
+        0.392,
+        0.094 * s,
+        0.023,
+        0.044,
+        0.154,
+        trim,
+      ).rotation.x = s * 0.41;
+    }
+  } else {
+    const vest = vera ? 0x85352c : 0xa5bed3;
+    cut(
+      torso,
+      vest,
+      [
+        [0.27, 0.013, 0.012, 0.189],
+        [0.412, 0.029, 0.095, 0.181],
+        [0.515, 0.042, 0.125, 0.133],
+      ],
+      8,
+    );
+    for (const s of sides) {
+      const lapel = box(
+        torso,
+        0.181,
+        0.421,
+        s * 0.119,
+        0.043,
+        0.257,
+        0.079,
+        vera ? ivory : 0x4d5668,
+        0.014,
+        1,
+      );
+      lapel.rotation.set(-s * 0.41, -s * 0.34, 0.309);
+      box(
+        torso,
+        0.167,
+        0.42,
+        s * 0.185,
+        0.035,
+        0.027,
+        0.028,
+        vera ? 0xba8153 : 0xc9d7e5,
+      );
+    }
+    if (vera) {
+      for (const s of sides) {
+        box(
+          torso,
+          0.142,
+          0.372,
+          s * 0.191,
+          0.051,
+          0.305,
+          0.045,
+          leather,
+        ).rotation.z = 0.2;
+        box(
+          torso,
+          -0.141,
+          0.326,
+          s * 0.012,
+          0.059,
+          0.496,
+          0.056,
+          leather,
+        ).rotation.x = s * 0.758;
+        oval(torso, 0.01, 0.51, s * 0.178, 0.144, 0.028, 0.034, leather);
+        oval(
+          torso,
+          -0.12,
+          0.477,
+          s * 0.17,
+          0.049,
+          0.063,
+          0.029,
+          leather,
+        ).rotation.z = -0.56;
+        box(torso, 0.17, 0.387, s * 0.191, 0.017, 0.041, 0.067, brass);
+      }
+      box(torso, -0.191, 0.209, 0, 0.088, 0.157, 0.285, leather, 0.024, 1);
+      box(torso, -0.238, 0.217, 0, 0.025, 0.089, 0.28, 0xc16738);
+      box(torso, -0.252, 0.199, 0, 0.016, 0.044, 0.052, brass);
+    } else {
+      box(torso, 0.177, 0.205, 0, 0.018, 0.171, 0.016, 0xbec5ce).rotation.z =
+        0.107;
+      for (const s of sides) {
+        box(
+          torso,
+          -0.184,
+          0.39,
+          s * 0.098,
+          0.029,
+          0.045,
+          0.217,
+          trim,
+        ).rotation.x = -s * 0.387;
+        box(
+          torso,
+          -0.184,
+          0.342,
+          s * 0.073,
+          0.026,
+          0.02,
+          0.155,
+          ivory,
+        ).rotation.x = -s * 0.387;
+        box(
+          torso,
+          0.144,
+          0.208,
+          s * 0.13,
+          0.039,
+          0.025,
+          0.131,
+          ink,
+        ).rotation.set(s * 0.55, -s * 0.59, 0);
+      }
+    }
+  }
+  bake(torso);
+  const pelvis = bake(g);
+  return { torso, pelvis };
+}
+function sleeve(g: T.Group, id: ArenaSkin, side: number) {
+  const { skin, shirt, trim } = outfits[id],
+    bare = id === "lpc_milo",
+    rolled = id === "lpc_vera";
+  const upper = new T.Group(),
+    fore = new T.Group(),
+    hand = new T.Group();
+  g.add(upper, fore, hand);
+  const sleeve = bare ? skin : shirt;
+  cut(
+    upper,
+    sleeve,
+    [
+      [-0.19, 0.054, 0.056],
+      [0.045, 0.112, 0.114],
+      [0.25, 0.116, 0.111],
+      [0.64, 0.103, 0.101],
+      [0.89, 0.088, 0.09],
+      [1.073, 0.067, 0.066],
+    ],
+    10,
+  );
+  cut(
+    upper,
+    shirt,
+    [
+      [-0.251, 0.037, 0.039],
+      [-0.095, 0.099, 0.098],
+      [0.05, 0.121, 0.119],
+      [0.26, 0.121, 0.121],
+      [0.42, 0.114, 0.111],
+    ],
+    10,
+  );
+  cut(
+    upper,
+    trim,
+    [
+      [0.338, 0.12, 0.119],
+      [0.41, 0.117, 0.116],
+    ],
+    10,
+  );
+  if (rolled)
+    cut(
+      upper,
+      ivory,
+      [
+        [0.707, 0.1, 0.104],
+        [0.74, 0.117, 0.119],
+        [0.914, 0.114, 0.115],
+        [0.932, 0.096, 0.096],
+      ],
+      10,
+    );
+  const cloth = bare || rolled ? skin : shade(shirt, 0.85);
+  oval(fore, 0, 0.02, 0, 0.093, 0.233, 0.092, cloth);
+  cut(
+    fore,
+    cloth,
+    [
+      [-0.135, 0.069, 0.069],
+      [0.074, 0.095, 0.093],
+      [0.31, 0.102, 0.099],
+      [0.832, 0.07, 0.07],
+      [1, 0.064, 0.071],
+    ],
+    10,
+  );
+  cut(
+    fore,
+    side === 1 ? ink : shade(cloth, 0.52),
+    [
+      [0.687, 0.084, 0.085],
+      [0.84, 0.083, 0.086],
+    ],
+    10,
+  );
+  if (side > 0) {
+    box(fore, 0, 0.757, 0.078, 0.099, 0.217, 0.045, ink, 0.011, 1);
+    box(fore, 0, 0.757, 0.104, 0.071, 0.149, 0.01, trim);
+  }
+  // Fingerless gloves, thumb and the exposed ridges of three curled fingers.
+  box(hand, 0, 0, 0, 0.133, 0.155, 0.091, 0x282736, 0.032, 1);
+  for (let j = 0; j < 3; j++)
+    box(
+      hand,
+      0.05,
+      0.044 - j * 0.043,
+      -side * 0.021,
+      0.066,
+      0.037,
+      0.089,
+      skin,
+      0.012,
+      1,
+    );
+  oval(
+    hand,
+    -0.006,
+    0.068,
+    -side * 0.034,
+    0.062,
+    0.032,
+    0.031,
+    skin,
+  ).rotation.z = -0.49;
+  bake(upper);
+  bake(fore);
+  bake(hand);
+  return { upper, fore, hand, side };
+}
+function trousers(hips: T.Group, id: ArenaSkin, side: number) {
+  const { pants, boot, trim } = outfits[id],
+    thigh = new T.Group(),
+    shin = new T.Group(),
+    foot = new T.Group();
+  hips.add(thigh, shin, foot);
+  // Normalised hip-to-knee and knee-to-ankle, with separate rigid shoes.
+  cut(
+    thigh,
+    pants,
+    [
+      [-1.113, 0.086, 0.091],
+      [-0.89, 0.116, 0.109],
+      [-0.34, 0.138, 0.126],
+      [-0.061, 0.132, 0.122],
+      [0.135, 0.084, 0.085],
+    ],
+    10,
+  );
+  box(
+    thigh,
+    0,
+    -0.485,
+    side * 0.114,
+    0.161,
+    0.367,
+    0.043,
+    shade(pants, 0.68),
+    0.018,
+    1,
+  );
+  box(thigh, 0, -0.376, side * 0.134, 0.157, 0.081, 0.017, shade(pants, 1.54));
+  cut(
+    shin,
+    shade(pants, 0.81),
+    [
+      [-1, 0.081, 0.086],
+      [-0.709, 0.092, 0.095],
+      [-0.347, 0.113, 0.11, -0.014],
+      [0.027, 0.109, 0.108],
+      [0.168, 0.069, 0.07],
+    ],
+    10,
+  );
+  box(
+    shin,
+    0.081,
+    -0.033,
+    0,
+    0.066,
+    0.337,
+    0.162,
+    shade(pants, 0.54),
+    0.028,
+    1,
+  );
+  cut(
+    shin,
+    boot,
+    [
+      [-1, 0.097, 0.097],
+      [-0.691, 0.106, 0.102],
+      [-0.603, 0.108, 0.107],
+    ],
+    10,
+  );
+  cut(
+    shin,
+    trim,
+    [
+      [-0.689, 0.11, 0.105],
+      [-0.63, 0.11, 0.11],
+    ],
+    10,
+  );
+  box(foot, 0.051, -0.041, 0, 0.359, 0.147, 0.211, boot, 0.049, 1);
+  box(foot, 0.052, -0.099, 0, 0.372, 0.045, 0.223, 0x171b26, 0.017, 1);
+  box(
+    foot,
+    0.056,
+    -0.074,
+    0,
+    0.362,
+    0.018,
+    0.219,
+    id === "lpc_nova" ? trim : 0x827264,
+  );
+  for (let j = 0; j < 3; j++)
+    box(
+      foot,
+      0.064 + 0.035 * j,
+      0.039 - j * 0.007,
+      0,
+      0.021,
+      0.022,
+      0.121,
+      shade(boot, 2.4),
+    );
+  bake(thigh);
+  bake(shin);
+  bake(foot);
+  return { thigh, shin, foot, side };
+}
+export function dress(g: T.Group, id: ArenaSkin) {
+  const hips = new T.Group(),
+    { torso, pelvis } = jacket(g, id),
+    features = face(id);
+  g.add(hips, features.head);
+  return {
+    hips,
+    torso,
+    pelvis,
+    ...features,
+    arms: sides.map((s) => sleeve(g, id, s)),
+    legs: sides.map((s) => trousers(hips, id, s)),
+  };
 }

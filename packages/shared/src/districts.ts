@@ -181,11 +181,19 @@ export function fleet() {
 }
 // All values in ticks of the 30 Hz simulation. Shared by the server, rig and audio cues.
 export const shells = { lead: 6, interval: 11, finish: 8 } as const;
-export const reloadDuration = (slot: number, missing: number) =>
+export const reloadDuration = (
+  slot: number,
+  missing: number,
+  chambered = false,
+) =>
   slot === 2
     ? shells.lead + missing * shells.interval + shells.finish
     : slot === 0
-      ? 36
+      ? chambered
+        ? 27
+        : 36
       : slot === 1
-        ? 42
+        ? chambered
+          ? 33
+          : 42
         : 0;

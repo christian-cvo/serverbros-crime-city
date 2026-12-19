@@ -756,7 +756,7 @@ export class Arena {
       if (p.hit) p.hit--;
       if (k.slot !== p.slot) {
         p.slot = k.slot;
-        p.sway = p.reload = 0;
+        p.sway = p.reload = p.loading = 0;
       }
       const { size, delay } = guns[p.slot];
       // Cool while the trigger rests, not during the minimum firing interval.
@@ -776,16 +776,38 @@ export class Arena {
             p.mag[2] = Math.min(size, p.mag[2] + 1);
         } else if (!p.reload) p.mag[p.slot] = size;
       }
+      // A fresh click can interrupt the pump's tube feed. Never auto-cancel
+      // on held fire, spend an unfinished shell or bypass the shot interval.
+      if (
+        p.slot === 2 &&
+        pressed &&
+        !k.reload &&
+        !p.cd &&
+        !p.driver &&
+        p.roll <= 46 &&
+        p.reload &&
+        p.mag[2] > 0
+      )
+        p.reload = p.loading = 0;
       if (
         !p.driver &&
         p.slot !== 3 &&
         !p.reload &&
-        (k.reload || !p.mag[p.slot]) &&
+        (k.reload || (!p.mag[p.slot] && (p.firedSlot !== p.slot || !p.cd))) &&
         p.mag[p.slot] < size
       )
-        p.reload = p.loading = reloadDuration(p.slot, size - p.mag[p.slot]);
+        p.reload = p.loading = reloadDuration(
+          p.slot,
+          size - p.mag[p.slot],
+          p.mag[p.slot] > 0,
+        );
       const firing =
-        (pressed || k.fire) && !p.driver && !p.cd && !p.reload && p.roll <= 46;
+        (pressed || k.fire) &&
+        p.mag[p.slot] > 0 &&
+        !p.driver &&
+        !p.cd &&
+        !p.reload &&
+        p.roll <= 46;
       // Only a valid moving shot starts sway. Sustain across fire intervals,
       // then settle over four ticks for a tap. Never modify the input angle.
       if (

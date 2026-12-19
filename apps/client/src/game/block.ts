@@ -7,7 +7,7 @@ import { pavement, surfaceY } from "./pavement";
 import * as T from "three";
 import { box, orb, part, bake } from "./shapes";
 import { parkedCar } from "./cars";
-import { outfit, outfits } from "./outfits";
+import { dress } from "./outfits";
 import {
   arenaSkin,
   solids,
@@ -448,51 +448,9 @@ export function street(scene: T.Scene) {
 }
 export function avatar(skinId: string) {
   const skin = arenaSkin(skinId);
-  const g = new T.Group(),
-    { shirt: c, skin: s, boot, trim, pants } = outfits[skin];
+  const g = new T.Group();
   g.name = skin;
-  const hips = new T.Group();
-  g.add(hips);
-  const feet = [-1, 1].map((q) => {
-    const leg = new T.Group();
-    leg.position.set(0, 0.61, q * 0.17);
-    hips.add(leg);
-    box(leg, 0, -0.25, 0, 0.24, 0.51, 0.245, pants, 0.08);
-    box(leg, 0.07, -0.46, 0, 0.45, 0.24, 0.29, boot, 0.08);
-    box(leg, 0.07, -0.55, 0, 0.46, 0.085, 0.3, trim, 0.04);
-    bake(leg);
-    return leg;
-  });
-  outfit(g, skin);
-  bake(g);
-  // Separate upper arm, sleeve and hands: no frozen arm left in the baked chest.
-  const arms = [-1, 1].map((side) => {
-    const upper = new T.Group(),
-      fore = new T.Group(),
-      hand = new T.Group();
-    g.add(upper, fore, hand);
-    box(upper, 0, 0.5, 0, 0.265, 1, 0.26, c, 0.11);
-    orb(upper, 0, 0.12, 0, 0.132, 0.24, 0.13, c);
-    bake(upper);
-    box(
-      fore,
-      0,
-      0.48,
-      0,
-      0.228,
-      1,
-      0.225,
-      skin === "lpc_milo" || skin === "lpc_vera" ? s : c,
-      0.08,
-    );
-    box(fore, 0, 0.85, 0, 0.242, 0.19, 0.232, side > 0 ? dark : white, 0.035);
-    if (side > 0) box(fore, 0, 0.85, 0.115, 0.14, 0.23, 0.06, gold, 0.015);
-    bake(fore);
-    orb(hand, 0, 0, 0, 0.14, 0.14, 0.124, s);
-    orb(hand, 0.062, 0.07, 0.07 * side, 0.066, 0.089, 0.056, s);
-    bake(hand);
-    return { upper, fore, hand, side };
-  });
+  const wardrobe = dress(g, skin);
   // Separate silhouettes, all articulated at the same grip. The end of each
   // barrel is also a world-space socket for the flash and tracers.
   const gun = new T.Group(),
@@ -537,12 +495,28 @@ export function avatar(skinId: string) {
     -0.16;
   box(gun, 0.143, -0.064, 0, 0.18, 0.036, 0.091, dark, 0.01);
   box(gun, 0.217, -0.024, 0, 0.046, 0.09, 0.082, dark, 0.013);
+  box(gun, 0.119, -0.026, 0, 0.026, 0.072, 0.036, steel).rotation.z = 0.28;
+  for (const s of [-1, 1]) {
+    box(gun, -0.011, -0.128, s * 0.084, 0.115, 0.183, 0.017, black).rotation.z =
+      -0.16;
+    for (let j = 0; j < 4; j++)
+      box(
+        gun,
+        -0.018 + j * 0.004,
+        -0.196 + j * 0.039,
+        s * 0.094,
+        0.099,
+        0.009,
+        0.006,
+        0x444555,
+      ).rotation.z = 0.16;
+  }
   bake(gun);
-  // Compact black frame and warm brass slide, white notch and front post.
+  // Gunmetal slide, recessed chamber, brass accents and glowing sight pair.
   box(pistol, 0.184, 0.023, 0, 0.635, 0.138, 0.191, iron, 0.029);
   rod(pistol, 0.12, 0.566, 0.117, 0.077, black);
   rim(pistol, 0.599, 0.117, 0.085);
-  box(slide, 0.172, 0.135, 0, 0.679, 0.152, 0.213, gold, 0.024);
+  box(slide, 0.172, 0.135, 0, 0.679, 0.152, 0.213, 0x51637a, 0.024);
   box(slide, -0.103, 0.23, 0, 0.081, 0.045, 0.147, black, 0.009);
   box(slide, 0.453, 0.227, 0, 0.042, 0.043, 0.058, red, 0.009);
   for (let i = 0; i < 4; i++)
@@ -554,18 +528,43 @@ export function avatar(skinId: string) {
       0.017,
       0.106,
       0.217,
-      0x904119,
+      black,
     ).rotation.z = -0.18;
   box(slide, 0.177, 0.212, 0, 0.161, 0.014, 0.112, iron);
   box(slide, 0.192, 0.22, 0, 0.094, 0.009, 0.071, steel);
+  for (const s of [-1, 1]) {
+    box(slide, 0.226, 0.103, 0.106 * s, 0.516, 0.026, 0.009, 0xdda04e);
+    box(slide, 0.267, 0.194, 0.099 * s, 0.411, 0.013, 0.012, 0x92a6bb);
+    box(slide, -0.145, 0.233, s * 0.05, 0.01, 0.025, 0.024, 0xfcf0a3);
+    box(pistol, -0.039, 0.044, 0.098 * s, 0.083, 0.024, 0.021, black);
+    for (let i = 0; i < 3; i++)
+      box(
+        slide,
+        0.338 + i * 0.036,
+        0.153,
+        0.107 * s,
+        0.017,
+        0.041,
+        0.009,
+        black,
+      ).rotation.z = -0.21;
+  }
+  box(pistol, 0.338, -0.044, 0, 0.172, 0.037, 0.166, black);
+  box(slide, 0.161, 0.225, 0, 0.157, 0.013, 0.074, steel);
+  pistol.scale.set(0.84, 0.9, 0.89);
+  slide.scale.copy(pistol.scale);
   bake(slide);
   // Small carbine: open stock, illuminated sight, ribbed barrel shroud.
-  for (const y of [0.014, 0.132])
-    box(smg, -0.29, y, 0, 0.368, 0.044, 0.108, steel, 0.012);
-  box(smg, -0.46, 0.027, 0, 0.088, 0.255, 0.159, black, 0.035);
+  for (const y of [-0.018, 0.086])
+    box(smg, -0.29, y, -0.048, 0.368, 0.044, 0.108, steel, 0.012).rotation.set(
+      0,
+      -0.256,
+      0.14,
+    );
+  box(smg, -0.46, -0.014, -0.094, 0.088, 0.238, 0.159, black, 0.035);
   box(smg, 0.151, 0.078, 0, 0.722, 0.211, 0.253, iron, 0.031);
   box(smg, 0.25, -0.028, 0, 0.184, 0.166, 0.192, black, 0.024);
-  box(smg, 0.39, 0.082, 0, 0.204, 0.221, 0.263, mint, 0.024);
+  box(smg, 0.39, 0.082, 0, 0.204, 0.221, 0.263, 0x245460, 0.024);
   box(smg, 0.018, 0.205, 0, 0.4, 0.058, 0.176, black, 0.012);
   box(smg, 0.103, 0.293, 0, 0.091, 0.11, 0.15, 0x36c0d0, 0.018);
   for (const side of [-1, 1]) {
@@ -578,24 +577,40 @@ export function avatar(skinId: string) {
     rod(smg, 0.506 + i * 0.049, 0.53 + i * 0.049, 0.096, 0.113, steel);
   rod(smg, 0.765, 0.802, 0.096, 0.105, mint);
   rim(smg, 0.894, 0.096, 0.11);
+  for (let i = 0; i < 5; i++) {
+    box(smg, 0.288 + i * 0.043, 0.19, 0, 0.022, 0.033, 0.171, black);
+    box(
+      smg,
+      0.303 + i * 0.037,
+      0.113,
+      0,
+      0.017,
+      0.094,
+      0.267,
+      black,
+    ).rotation.z = -0.28;
+  }
+  box(smg, 0.191, 0.132, 0, 0.178, 0.068, 0.261, black);
+  box(smg, 0.28, 0.158, 0, 0.051, 0.021, 0.267, steel);
+  box(smg, -0.462, -0.012, -0.094, 0.047, 0.2, 0.17, iron);
   const bolt = new T.Group();
   gun.add(bolt);
-  box(bolt, 0.132, 0.124, 0, 0.092, 0.057, 0.342, gold, 0.012);
+  box(bolt, 0.132, 0.124, 0, 0.092, 0.057, 0.342, steel, 0.012);
   bake(bolt);
-  // Long pump gun: red receiver, upper barrel and a separate lower tube.
+  // Walnut, a blued receiver and a separate handguard on the action.
   box(
     shotgun,
     -0.268,
-    0.038,
-    0,
+    0.018,
+    -0.048,
     0.407,
     0.132,
     0.149,
     0x86412a,
     0.042,
-  ).rotation.z = 0.15;
-  box(shotgun, -0.442, -0.002, 0, 0.087, 0.257, 0.16, black, 0.028);
-  box(shotgun, 0.086, 0.07, 0, 0.548, 0.218, 0.221, cherry, 0.028);
+  ).rotation.set(0, -0.25, 0.236);
+  box(shotgun, -0.442, -0.035, -0.094, 0.087, 0.257, 0.16, black, 0.028);
+  box(shotgun, 0.086, 0.07, 0, 0.548, 0.218, 0.221, 0x392c34, 0.028);
   box(shotgun, 0.122, 0.179, 0, 0.496, 0.047, 0.155, iron, 0.012);
   rod(shotgun, 0.31, 1.161, 0.126, 0.075, iron);
   rod(shotgun, 0.225, 0.963, -0.014, 0.055, black);
@@ -615,9 +630,29 @@ export function avatar(skinId: string) {
       0.022,
       0.153,
       0.217,
-      0xffac4d,
+      0x723e2a,
       0.01,
     );
+  box(shotgun, 0.14, 0.132, 0, 0.213, 0.077, 0.229, black);
+  box(shotgun, 0.154, 0.132, 0, 0.142, 0.054, 0.233, steel);
+  box(shotgun, 0.225, 0.056, 0, 0.213, 0.022, 0.229, cherry);
+  box(
+    shotgun,
+    -0.382,
+    0.022,
+    -0.075,
+    0.103,
+    0.119,
+    0.162,
+    0xa44c2d,
+    0.018,
+    1,
+  ).rotation.set(0, -0.25, 0.236);
+  box(shotgun, 0.612, 0.202, 0, 0.735, 0.021, 0.059, 0x718094);
+  for (let i = 0; i < 4; i++)
+    box(shotgun, 0.317 + 0.18 * i, 0.194, 0, 0.043, 0.018, 0.062, black);
+  for (let i = 0; i < 3; i++)
+    rod(shotgun, -0.164, -0.055, 0.014 + i * 0.058, 0.023, cherry, 0.119);
   bake(pump);
   for (const body of bodies) bake(body);
   function mag() {
@@ -633,6 +668,11 @@ export function avatar(skinId: string) {
   }
   const clip = mag(),
     spare = mag();
+  // One reusable mesh outside the gun pivot, so a dropped magazine does not
+  // follow a turning muzzle, and still shares the owning rig's lifetime.
+  const spent = mag();
+  g.add(spent);
+  spent.visible = false;
   box(casing, 0, 0, 0, 0.185, 0.104, 0.104, 0xe53a1a, 0.035);
   box(casing, -0.09, 0, 0, 0.047, 0.112, 0.112, gold, 0.02);
   bake(casing);
@@ -656,7 +696,17 @@ export function avatar(skinId: string) {
   return {
     skin,
     carry: 0,
-    arms,
+    shoulder: 0,
+    held: -1,
+    draw: 0,
+    spent,
+    ejection: {
+      at: -100,
+      origin: new T.Vector3(),
+      facing: new T.Quaternion(),
+      tilt: new T.Quaternion(),
+    },
+    ...wardrobe,
     clip,
     spare,
     pump,
@@ -667,10 +717,8 @@ export function avatar(skinId: string) {
     slide,
     casing,
     g,
-    feet,
     gun,
     fish,
-    hips,
   };
 }
 export function barrel(station = false) {

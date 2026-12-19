@@ -199,7 +199,7 @@ export function mount(host: HTMLElement, room?: Room) {
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onwheel = (e) => {
     e.preventDefault();
-    if (!lock) zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 13, 27);
+    if (!lock) zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 8.5, 27);
   };
   // Pointer events send one pointerdown for a chord: pressing fire while
   // already holding focus arrives as a pointermove with both button bits set.
@@ -576,7 +576,7 @@ export function mount(host: HTMLElement, room?: Room) {
         actors.set(a.id, rig);
         rig.g.position.set(a.x, 0, a.z);
       }
-      const { g, feet } = rig;
+      const { g } = rig;
       g.visible = !a.dead || a.dead >= 62;
       if (a.dead) {
         collapse(rig, a, phase, still);
@@ -586,8 +586,7 @@ export function mount(host: HTMLElement, room?: Room) {
       // Local steps already include unacknowledged inputs. Interpolate only
       // the fraction since the last local tick (remote: since the snapshot).
       const gait = strideAt(a, a.id === id ? acc * 30 : phase);
-      const moving = a.pace > 0.05;
-      rig.hips.rotation.y = moving ? a.angle - Math.atan2(a.vz, a.vx) : 0;
+
       g.position.lerp(
         new T.Vector3(a.x, 0, a.z),
         dist(g.position, a) > 2
@@ -599,13 +598,10 @@ export function mount(host: HTMLElement, room?: Room) {
           ? -aimAngle(firingOrigin(a, f.cars), target, a.angle)
           : -a.angle;
       g.rotation.z = a.roll > 46 && !still ? ((54 - a.roll) * Math.PI) / 4 : 0;
-      feet.forEach((v, j) => {
-        const stride = gait + j * Math.PI;
-        v.rotation.set(0, 0, moving ? Math.sin(stride) * 0.715 : 0);
-        v.position.y =
-          0.61 + (moving && !still ? 0.081 * Math.max(0, Math.cos(stride)) : 0);
-      });
+      g.position.y = surfaceY(a.x, a.z);
       pose(rig, a, {
+        time: (f.time + phase) / 30,
+        speech: still ? 0 : effects.speech(a.id),
         phase,
         still,
         gait,
@@ -614,9 +610,6 @@ export function mount(host: HTMLElement, room?: Room) {
         aimSway: a.id === id ? localSway : still ? 0 : weaponSway(a, phase),
         turn: cars[a.car]?.turn ?? 0,
       });
-      g.position.y =
-        surfaceY(a.x, a.z) +
-        (moving && !still ? 0.055 * Math.abs(Math.sin(gait)) : 0);
       if (a.air)
         g.position.y += still ? 0.45 : 2.8 * Math.sin((a.air * Math.PI) / 31);
       const vehicle = f.cars[a.car];
@@ -837,7 +830,13 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H / 2 + 86,
-        me.slot === 2 ? "Patronen laden" : "Magazin wechseln",
+        me.slot === 2
+          ? me.mag[2] && !me.cd && me.roll <= 46
+            ? "Klick · Schießen"
+            : "Patronen laden"
+          : me.mag[me.slot]
+            ? "Magazin wechseln"
+            : "Leer · Nachladen",
         whiteColor,
         12,
       );

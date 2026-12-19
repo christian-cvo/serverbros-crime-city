@@ -227,3 +227,87 @@ it("filters individual pellet endpoints but preserves a visible shooter's firing
     firedSlot: 1,
   });
 });
+it.each([0, 1])(
+  "preserves the chamber on a shorter tactical reload and only commits on the final tick, slot %i",
+  (slot) => {
+    const { p, tick, q, a } = range();
+    p.mag[slot] = 3;
+    tick({ slot, reload: true });
+    const swap = p.loading;
+    expect(swap).toBe(slot ? 33 : 27);
+    for (let t = 1; t < swap; t++) tick({ slot, fire: true });
+    expect(p.mag[slot]).toBe(3);
+    expect(a.traces).toHaveLength(0);
+    tick({ slot });
+    expect(p.mag[slot]).toBe(slot ? 30 : 12);
+    p.mag[slot] = 0;
+    tick({ slot });
+    expect(p.loading).toBe(swap + 9);
+    const other = a.view(q.id).players.find((v) => v.id === p.id)!;
+    expect(other.reload).toBe(p.loading);
+    expect(other.mag[slot]).toBe(0);
+    tick({ slot: 3 });
+    expect(p.mag[slot]).toBe(0);
+    expect(p.loading).toBe(0);
+  },
+);
+it("finishes the final shot before empty auto-load, without a second shot or negative ammo", () => {
+  for (const slot of [0, 1, 2]) {
+    const { p, tick, a } = range();
+    p.mag[slot] = 1;
+    tick({ slot, fire: true });
+    const start = p.firedAt;
+    expect(p.mag[slot]).toBe(0);
+    while (p.cd > 1) {
+      tick({ slot, fire: true });
+      expect(p.reload).toBe(0);
+      expect(p.mag[slot]).toBe(0);
+    }
+    tick({ slot, fire: true });
+    expect(p.reload).toBeGreaterThan(0);
+    expect(p.firedAt).toBe(start);
+    expect(a.traces.every((t) => t.tick === start)).toBe(true);
+  }
+});
+it("only a new click interrupts the feed and spends one fully inserted shell on both sockets", () => {
+  const { p, q, tick, a } = range();
+  p.mag[2] = 0;
+  const load = (seq: number, tap = false) => tick({ slot: 2, seq, tap });
+  load(1);
+  for (let i = 0; i < 16; i++) load(i + 2, true);
+  expect(p.mag[2]).toBe(0);
+  expect(a.traces).toHaveLength(0);
+  load(17, true); // the held packet must not turn a rejected tap into a delayed shot
+  expect(p.mag[2]).toBe(1);
+  expect(p.reload).toBeGreaterThan(0);
+  load(18, true);
+  expect(p.mag[2]).toBe(0);
+  expect(p.reload).toBe(0);
+  expect(a.traces).toHaveLength(7);
+  for (const id of [p.id, q.id]) {
+    const view = a.view(id);
+    expect(view.players.find((v) => v.id === p.id)).toMatchObject({
+      reload: 0,
+      loading: 0,
+      firedAt: a.time,
+    });
+    expect(view.shots.filter((t) => t.owner === p.id)).toHaveLength(7);
+  }
+  const last = p.firedAt;
+  load(19, true);
+  expect(p.firedAt).toBe(last);
+});
+it("cannot shortcut a pump cooldown with reload then tap, or gain a round by switching", () => {
+  const { p, tick, a } = range();
+  tick({ slot: 2, fire: true });
+  const last = p.firedAt;
+  tick({ slot: 2, reload: true });
+  tick({ slot: 2, seq: 3, tap: true });
+  expect(p.firedAt).toBe(last);
+  expect(p.reload).toBeGreaterThan(0);
+  expect(p.mag[2]).toBe(4);
+  tick({ slot: 0 });
+  for (let i = 0; i < 25; i++) tick();
+  expect(p.mag[2]).toBe(4);
+  expect(a.traces).toHaveLength(0);
+});

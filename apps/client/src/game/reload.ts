@@ -1,5 +1,6 @@
 import * as T from "three";
 import { shells, type Actor } from "@serverbros/shared";
+import { surfaceY } from "./pavement";
 import type { avatar } from "./block";
 type Rig = ReturnType<typeof avatar>;
 const up = new T.Vector3(0, 1, 0);
@@ -9,21 +10,140 @@ function ease(t: number, a: number, b: number) {
   const u = clamp((t - a) / (b - a));
   return u * u * (3 - 2 * u);
 }
-function segment(part: T.Group, from: T.Vector3, to: T.Vector3) {
+
+const down = v(0, -1, 0);
+function segment(part: T.Group, from: T.Vector3, to: T.Vector3, axis = up) {
   const d = to.clone().sub(from);
   part.position.copy(from);
   part.scale.y = d.length();
-  part.quaternion.setFromUnitVectors(up, d.normalize());
+  part.quaternion.setFromUnitVectors(axis, d.normalize());
 }
-function reach(arm: Rig["arms"][number], to: T.Vector3, slack = 0) {
+// Solve the joint on the circle between two equal bones. Project the pole
+// onto the bend plane so that elbows don't invert on a reload or a strafe.
+function joint(
+  start: T.Vector3,
+  end: T.Vector3,
+  pole: T.Vector3,
+  length: number,
+) {
+  const d = end.clone().sub(start),
+    half = d.length() * 0.5;
+  d.normalize();
+  pole.addScaledVector(d, -d.dot(pole)).normalize();
+  return start
+    .clone()
+    .lerp(end, 0.5)
+    .addScaledVector(
+      pole,
+      Math.sqrt(Math.max(0.003, length * length - half * half)),
+    );
+}
+function reach(rig: Rig, arm: Rig["arms"][number], to: T.Vector3, slack = 0) {
   const side = arm.side,
-    from = v(0.025, 1.1, side * 0.305),
-    elbow = from.clone().lerp(to, 0.48);
-  const bend = clamp(1 - from.distanceTo(to));
-  elbow.add(v(-0.074, -0.07 - 0.25 * bend + slack, 0.145 * side));
+    from = v(side > 0 ? 0.106 : 0.024, 0.45, side * 0.263).applyMatrix4(
+      rig.torso.matrix,
+    ),
+    elbow = joint(
+      from,
+      to,
+      v(-0.43, -1 + slack, side * 0.54),
+      side > 0 ? 0.408 : 0.383,
+    );
   segment(arm.upper, from, elbow);
   segment(arm.fore, elbow, to);
   arm.hand.position.copy(to);
+  if (rig.gun.visible) arm.hand.quaternion.copy(rig.gun.quaternion);
+  else arm.hand.rotation.set(0, 0, slack);
+}
+// All gait inputs are replicated. Keep the torso looking at the target, but
+// turn the hips part way into a strafe. Walking backwards isn't a 180° spin.
+function footwork(
+  rig: Rig,
+  p: Actor,
+  gait: number,
+  still: boolean,
+  brace: number,
+  downshift: number,
+) {
+  const speed = Math.hypot(p.vx, p.vz),
+    step =
+      !still &&
+      p.pace > 0.05 &&
+      !p.air &&
+      p.car < 0 &&
+      p.roll <= 46 &&
+      speed > 0.001,
+    dir = step ? Math.atan2(p.vz, p.vx) - p.angle : 0,
+    hipYaw = Math.asin(0.82 * Math.sin(dir)),
+    dx = Math.cos(dir - hipYaw),
+    dz = Math.sin(dir - hipYaw),
+    tuck = !still && (p.air > 0 || p.roll > 46);
+  rig.hips.rotation.y = -hipYaw;
+  for (const { thigh, shin, foot, side } of rig.legs) {
+    const phase = gait + (side < 0 ? Math.PI : 0),
+      swing = step ? Math.max(0, Math.cos(phase)) : 0;
+    // The supporting boot stays flat. The other heel rises, rolls off its toe
+    // and settles before the knee extends at the next contact.
+    const travel = step ? 0.448 * Math.sin(phase) : 0,
+      heel = swing * (0.141 + 0.067 * p.pace),
+      toe = -0.38 * swing * Math.max(0, -Math.sin(phase)) * dx,
+      ankle = v(
+        tuck
+          ? -0.19 + side * 0.13
+          : dx * travel + side * (step ? 0.018 : 0.104 + brace * 0.055),
+        0.122 + heel + (tuck ? 0.227 + side * 0.072 : 0),
+        side * (0.169 + brace * 0.044) +
+          T.MathUtils.clamp(dz * travel, -0.118, 0.118),
+      ),
+      start = v(0, 0.808 - downshift, side * 0.127),
+      knee = joint(start, ankle, v(1, 0, side * 0.156), 0.382);
+    segment(thigh, start, knee, down);
+    segment(shin, knee, ankle, down);
+    foot.position.copy(ankle);
+    foot.rotation.set(0, -side * 0.097, tuck ? -0.48 : toe, "YXZ");
+  }
+}
+function upperBody(
+  rig: Rig,
+  p: Actor,
+  brace: number,
+  lift: number,
+  weight: number,
+  twist: number,
+  downshift: number,
+  breath: number,
+  clock: number,
+  speech: number,
+  still: boolean,
+) {
+  const { head, eyes, mouth, torso, pelvis } = rig;
+  const flinch = still ? 0 : (p.hit / 5) ** 2;
+  pelvis.position.y = -downshift;
+  torso.position.set(0, 0.794 - downshift + breath * 0.009, 0);
+  torso.rotation.set(
+    0.037 * twist,
+    -0.14 + 0.089 * twist - 0.16 * brace + 0.24 * lift,
+    -0.048 - 0.122 * brace - 0.105 * rig.carry + weight * 0.4 + flinch * 0.098,
+    "YXZ",
+  );
+  torso.updateMatrix();
+  head.position.copy(
+    v(0.054, 0.878, -0.027 * brace).applyMatrix4(torso.matrix),
+  );
+  head.rotation.set(
+    0.038 * twist - 0.116 * brace + flinch * 0.114,
+    0.044 * twist + 0.116 * lift,
+    -0.043 - 0.29 * lift - 0.076 * brace + 0.24 * weight + 0.015 * breath,
+    "YXZ",
+  );
+  const blink = Math.abs(((clock + 0.08) % 3.83) - 0.08);
+  eyes.scale.y = still
+    ? 1
+    : (0.055 + 0.945 * ease(blink, 0.014, 0.078)) *
+      (1 - 0.18 * brace - 0.65 * flinch);
+  const opening = still ? 0 : speech;
+  mouth.scale.y = 1 + 1.55 * opening;
+  mouth.position.y = -0.138 - 0.015 * opening;
 }
 // All timings are evaluated from the server clock. There are no independent browser timers to cancel.
 export function choreography(p: Actor, phase: number) {
@@ -35,7 +155,12 @@ export function choreography(p: Actor, phase: number) {
   const raise = ease(ticks, 0, 6) - ease(ticks, p.loading - 5, p.loading);
   const drop = ease(t, 0.17, 0.48),
     insert = ease(t, 0.39, 0.68),
-    rack = ease(t, 0.72, 0.81) - ease(t, 0.81, 0.9);
+    chambered = !shotgun && p.mag[p.slot] > 0,
+    rack = chambered
+      ? 0
+      : p.slot === 0
+        ? 1 - ease(t, 0.755, 0.825)
+        : ease(t, 0.72, 0.81) - ease(t, 0.81, 0.9);
   const feed = ticks - shells.lead,
     cycling = shotgun && feed >= 0 && ticks < p.loading - shells.finish;
   const cycle = cycling ? (feed % shells.interval) / shells.interval : 0;
@@ -47,6 +172,7 @@ export function choreography(p: Actor, phase: number) {
   return {
     t,
     ticks,
+    chambered,
     raise,
     drop,
     insert,
@@ -58,6 +184,57 @@ export function choreography(p: Actor, phase: number) {
     pump,
   };
 }
+// Release once in world-space. The clock comes from the same frame as the
+// shell count. No physics engine, object pool growth or timers on disconnect.
+function looseClip(rig: Rig, time: number, elapsed: number, clear: boolean) {
+  const { g, clip, gun, spent, ejection: e } = rig;
+  if (clear) {
+    spent.visible = false;
+    e.at = -100;
+    return;
+  }
+  if (
+    elapsed >= 0 &&
+    elapsed < 0.22 &&
+    Math.abs(time - elapsed - e.at) > 0.25
+  ) {
+    e.at = time - elapsed;
+    e.origin
+      .copy(clip.position)
+      .applyMatrix4(gun.matrix)
+      .applyQuaternion(g.quaternion)
+      .add(g.position);
+    e.facing.copy(g.quaternion);
+    e.tilt.copy(gun.quaternion);
+    spent.scale.copy(clip.scale);
+  }
+  const age = time - e.at;
+  spent.visible = age >= 0 && age < 1.78;
+  if (!spent.visible) return;
+  const t = Math.min(0.57, age),
+    land = 0.39,
+    bounce = clamp((t - land) / 0.18);
+  const inv = g.quaternion.clone().invert();
+  spent.position
+    .set(-t * 0.38, 0, t * 0.7)
+    .applyQuaternion(e.facing)
+    .add(e.origin);
+  const floor = surfaceY(spent.position.x, spent.position.z) + 0.081;
+  spent.position.y =
+    floor +
+    (e.origin.y - floor) * (1 - (Math.min(t, land) / land) ** 2) +
+    0.113 * Math.sin(Math.PI * bounce);
+  spent.position.sub(g.position).applyQuaternion(inv);
+  spent.quaternion
+    .copy(e.tilt)
+    .slerp(flatClip, ease(t, 0, land))
+    .premultiply(e.facing)
+    .premultiply(inv);
+  spent.rotateX(t * 2.7 * (1 - ease(t, 0, land)));
+}
+const flatClip = new T.Quaternion().setFromEuler(
+  new T.Euler(0, 0, -Math.PI / 2),
+);
 export function pose(
   rig: Rig,
   p: Actor,
@@ -69,7 +246,11 @@ export function pose(
     gait,
     dt,
     turn,
+    time = 0,
+    speech = 0,
   }: {
+    time?: number;
+    speech?: number;
     phase: number;
     still: boolean;
     age: number;
@@ -84,7 +265,6 @@ export function pose(
   const {
     t,
     raise,
-    drop,
     insert,
     rack,
     shotgun,
@@ -98,13 +278,16 @@ export function pose(
   const lift = changing ? raise : 0,
     smg = p.slot === 1,
     fish = p.slot === 3;
-  const kick = shotgun ? 0.305 : smg ? 0.107 : 0.203;
+  const kick =
+    fish || p.driver
+      ? 0
+      : (shotgun ? 0.34 : smg ? 0.112 : 0.222) * (p.focus ? 0.72 : 1);
   const after = still || changing || age > 0.6 ? 1 : age;
   const recoil =
     after >= 0.6
       ? 0
-      : Math.exp(-after * (shotgun ? 10 : 17)) *
-        Math.cos(after * (shotgun ? 12 : 19));
+      : Math.exp(-after * (shotgun ? 7.5 : smg ? 19 : 12)) *
+        Math.cos(after * (shotgun ? 13 : smg ? 29 : 21));
   // Only the rig carries this weight. Follow the feet (including remote
   // interpolation), not a second oscillator or a held movement key.
   const grounded =
@@ -119,21 +302,96 @@ export function pose(
     carry * Math.sin(gait) * (shotgun ? 0.063 : smg ? 0.076 : 0.087);
   const bob = carry * Math.sin(gait * 2 - 0.6);
   const sway = aimSway + swing;
-  const brace = p.focus && !changing && !fish ? 0.063 : 0;
+  const focus = p.focus && !fish && !p.reload && !p.driver ? 1 : 0;
+  // Use seconds, not frames: a heavy piece takes longer to shoulder. Drawing
+  // is cosmetic and immediately gives way to an acknowledged shot.
+  rig.shoulder =
+    still || changing || p.driver || fish
+      ? focus
+      : T.MathUtils.damp(rig.shoulder, focus, shotgun ? 13 : smg ? 18 : 24, dt);
+  const braced = rig.shoulder;
+  if (rig.held !== p.slot) {
+    rig.draw = rig.held < 0 ? 0 : 1;
+    rig.held = p.slot;
+  }
+  rig.draw =
+    still || changing || p.driver || fish || age < 0.55
+      ? 0
+      : Math.max(0, rig.draw - dt / (shotgun ? 0.265 : smg ? 0.224 : 0.174));
+  const draw = ease(rig.draw, 0, 1);
+  const canLean = !p.driver && !fish && p.car < 0 && !still;
+  const clock =
+    time +
+    { lpc_milo: 0.84, lpc_nova: 1.55, lpc_rocco: 2.41, lpc_vera: 0.33 }[
+      rig.skin
+    ];
+  const breath = canLean
+    ? Math.sin(clock * 2.39) *
+      (1 - 0.64 * braced) *
+      (1 - Math.min(1, rig.carry))
+    : 0;
+  const sink = canLean
+    ? 0.043 * braced +
+      rig.carry * (0.023 + 0.019 * Math.cos(2 * gait)) +
+      0.01 * lift
+    : 0;
+  // Sustained SMG fire carries some stock pressure between individual kicks.
+  // Use the simulation's spread history, never invent a second shot direction.
+  const pressure =
+    smg && !changing && !still
+      ? (p.bloom / 8) * (1 - 0.59 * braced) * (1 - ease(after, 0.09, 0.28))
+      : 0;
+  const force = kick * recoil + 0.074 * pressure;
+  footwork(rig, p, gait, still, braced, sink);
+  upperBody(
+    rig,
+    p,
+    braced,
+    lift,
+    force,
+    carry * Math.sin(gait),
+    sink,
+    breath,
+    clock,
+    speech,
+    still,
+  );
+  // Ease the low ready up to the shoulder. On the first shot frame the
+  // barrel is level before the impulse, even coming straight out of a run.
+  const ready =
+    still || fish || p.driver ? 0 : ease(age, 0.25, 0.55) * (1 - braced);
+  const long = shotgun || smg;
+  const rise = long ? 0.058 : 0.105;
+  const dropAngle =
+    ready * (0.064 + (shotgun ? 0.207 : smg ? 0.173 : 0.134) * rig.carry);
   gun.position.set(
-    0.51 + brace - 0.09 * lift - kick * 0.64 * recoil,
-    1.095 +
-      0.16 * lift +
-      0.052 * recoil +
-      brace -
+    (long ? 0.556 : 0.583) -
+      0.095 * draw +
+      0.029 * braced -
+      0.084 * lift -
+      force * 0.52 -
+      0.065 * dropAngle,
+    1.229 +
+      rise * braced +
+      0.07 * lift +
+      0.094 * force -
+      0.184 * draw -
+      0.079 * dropAngle -
+      0.046 * ready +
+      breath * 0.012 -
       6 * aimSway * aimSway +
       0.032 * bob,
-    -0.032 + 0.15 * lift + 0.8 * sway,
+    -0.032 - (long ? 0.079 : 0.019) * braced + 0.122 * lift + 0.8 * sway,
   );
   gun.rotation.set(
-    -(shotgun ? 1.13 : 0.68) * lift + 2 * sway,
+    -(shotgun ? 1.13 : 0.68) * lift + 2 * sway - 0.19 * force - 0.28 * draw,
     -0.31 * lift - sway,
-    (shotgun ? 0.24 : smg ? 0.38 : 0.56) * lift + kick * recoil + 0.045 * bob,
+    (shotgun ? 0.24 : smg ? 0.38 : 0.56) * lift +
+      force +
+      0.045 * bob -
+      0.55 * draw -
+      dropAngle +
+      0.005 * breath,
     "YZX",
   );
   gun.updateMatrix();
@@ -141,16 +399,20 @@ export function pose(
   rig.fish.visible = fish && !p.driver;
   bodies.forEach((v, i) => (v.visible = i === p.slot));
   muzzle.position.set(
-    shotgun ? 1.193 : smg ? 0.897 : 0.602,
-    shotgun ? 0.126 : smg ? 0.096 : 0.117,
+    shotgun ? 1.193 : smg ? 0.897 : 0.506,
+    shotgun ? 0.126 : smg ? 0.096 : 0.105,
     0,
   );
   port.position.set(shotgun ? 0.183 : smg ? 0.15 : 0.102, 0.155, 0.091);
   slide.visible = !smg && !shotgun;
-  slide.position.x = magazine ? -0.197 * rack : -0.132 * Math.max(0, recoil);
+  const slideCycle = 1 - ease(after, 0.023, 0.103);
+  // The last shot catches the slide. A tactical swap keeps the slide shut.
+  slide.position.x = still
+    ? 0
+    : -0.154 * (magazine ? rack : !p.mag[0] ? 1 : slideCycle);
   // The SMG has an internal bolt. Its lever travels instead of the entire receiver.
   rig.bolt.visible = smg;
-  rig.bolt.position.x = magazine ? -0.18 * rack : -0.104 * Math.max(0, recoil);
+  rig.bolt.position.x = magazine ? -0.18 * rack : -0.119 * slideCycle;
   pump.visible = shotgun;
   const cyclePull = ease(after, 0.105, 0.23) - ease(after, 0.25, 0.386);
   pump.position.x = changing ? -0.203 * pull : -0.205 * cyclePull;
@@ -160,12 +422,19 @@ export function pose(
       : 0;
   const socket = smg ? 0.218 : 0.042,
     base = smg ? -0.235 : -0.166;
-  clip.visible = !shotgun && (!magazine || t < 0.48);
+  const tactical = magazine && !!p.mag[p.slot];
+  clip.visible = !shotgun && (!magazine || t < (tactical ? 0.374 : 0.17));
   spare.visible = magazine && t >= 0.38;
   clip.scale.y = spare.scale.y = smg ? 1.32 : 0.93;
-  const fall = magazine ? drop : 0;
-  clip.position.set(socket - 0.16 * fall, base - 0.93 * fall, 0.13 * fall);
-  clip.rotation.z = -1.24 * fall;
+  const stow = tactical ? ease(t, 0.17, 0.375) : 0;
+  clip.position.set(socket - 0.24 * stow, base - 0.335 * stow, 0.145 * stow);
+  clip.rotation.z = -0.34 * stow;
+  looseClip(
+    rig,
+    time,
+    magazine && !tactical ? ((t - 0.17) * p.loading) / 30 : -1,
+    still || p.car >= 0 || !!p.air,
+  );
   spare.position.set(
     socket - 0.14 * (1 - insert),
     base - 0.41 * (1 - insert),
@@ -193,11 +462,24 @@ export function pose(
       .add(v(0, -0.045, 0.111))
       .applyMatrix4(gun.matrix);
     const belt = v(0.245, 0.715, 0.478).lerp(fresh, ease(t, 0.345, 0.455));
-    support.lerp(belt, ease(t, 0.1, 0.36) - ease(t, 0.68, 0.77));
+    if (tactical) {
+      const partial = clip.position
+        .clone()
+        .add(v(0, -0.045, 0.111))
+        .applyMatrix4(gun.matrix);
+      belt.copy(partial.lerp(fresh, ease(t, 0.332, 0.444)));
+    }
     support.lerp(
-      local(0.069 - 0.197 * rack, 0.203, 0.074),
-      ease(t, 0.675, 0.75) - ease(t, 0.85, 0.985),
+      belt,
+      ease(t, 0.037, tactical ? 0.17 : 0.36) - ease(t, 0.68, 0.8),
     );
+    if (!p.mag[p.slot])
+      support.lerp(
+        smg
+          ? local(0.132 - 0.18 * rack, 0.124, 0.161)
+          : local(-0.021, 0.052, 0.129),
+        ease(t, 0.675, 0.75) - ease(t, 0.85, 0.985),
+      );
   } else if (changing && shotgun) {
     const shell = casing.position
       .clone()
@@ -217,8 +499,8 @@ export function pose(
     grip.set(0.366 - y * 0.29, 0.982 - y, -z);
     support.set(0.366 + y * 0.29, 0.982 + y, z);
   }
-  reach(arms[0], grip);
-  reach(arms[1], support);
+  reach(rig, arms[0], grip);
+  reach(rig, arms[1], support);
 }
 // Fixed-step gravity and damped joint impulses, sampled from the replicated death clock.
 // This is a cosmetic ragdoll only. It never advances collision or hit state.
@@ -252,7 +534,7 @@ function fallSamples() {
 }
 const fall = fallSamples();
 export function collapse(rig: Rig, p: Actor, phase: number, still: boolean) {
-  const { g, gun, feet, arms, hips, fish } = rig;
+  const { g, gun, legs, arms, hips, fish } = rig;
   const at = still ? 120 : Math.min(120, Math.floor((90 - p.dead + phase) * 4));
   const { height, angle, limb } = fall[at];
   const s = Math.sin(angle),
@@ -264,20 +546,36 @@ export function collapse(rig: Rig, p: Actor, phase: number, still: boolean) {
     0.44 * s + height,
     p.z + drift * Math.sin(p.fallAngle),
   );
-  rig.carry = 0;
+  rig.carry = rig.shoulder = rig.draw = 0;
+  rig.spent.visible = false;
+  rig.ejection.at = -100;
   gun.visible = fish.visible = false;
   hips.visible = true;
   hips.rotation.y = 0.21 * s;
-  feet.forEach((f, j) => {
-    const dir = j ? 1 : -1;
-    f.rotation.set(
+  upperBody(rig, p, 0, 0, 0, 0, 0, 0, 1, 0, true);
+  rig.eyes.scale.y = 0.035;
+  for (const { thigh, shin, foot, side: dir } of legs) {
+    thigh.position.set(0, 0.808, dir * 0.127);
+    thigh.scale.y = 0.35;
+    thigh.rotation.set(
       dir * s * (0.21 + limb * 0.35),
       dir * 0.34 * s,
       0.31 * limb - 0.13 * c,
     );
-  });
+    shin.position.copy(
+      v(0, -0.35, 0).applyQuaternion(thigh.quaternion).add(thigh.position),
+    );
+    shin.rotation.copy(thigh.rotation);
+    shin.rotation.z -= 0.21 * s;
+    shin.scale.y = 0.34;
+    foot.position.copy(
+      v(0, -0.34, 0).applyQuaternion(shin.quaternion).add(shin.position),
+    );
+    foot.rotation.copy(shin.rotation);
+  }
   for (const a of arms)
     reach(
+      rig,
       a,
       v(0.07 + 0.35 * limb, 1.03 + limb * 0.38, a.side * (0.44 + 0.46 * s)),
       limb * 0.15,
@@ -324,7 +622,11 @@ export function loadDisplay(
       ? "Magazin lösen"
       : t < 0.72
         ? "Magazin einsetzen"
-        : "Durchladen";
+        : a.chambered
+          ? "Anschlagen"
+          : smg
+            ? "Durchladen"
+            : "Verschluss lösen";
   c.textAlign = "center";
   c.font = "bold 12px system-ui";
   c.fillStyle = white;
