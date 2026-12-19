@@ -5,7 +5,7 @@
 const sessions = new Map<string, number>();
 
 export const MAX_PLAYERS = 32;
-export const GAME_MODE = 'Survival RP';
+export const GAME_MODE = 'Free-for-all';
 
 export function registerSession(sessionId: string): void {
   sessions.set(sessionId, (sessions.get(sessionId) ?? 0) + 1);

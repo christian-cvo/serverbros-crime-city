@@ -19,5 +19,15 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/christian-cvo/serverbros-crime-city:sha-${{ github.sha }}
+          tags: ghcr.io/christian-cvo/serverbros-crime-city-arena:sha-${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: Export verified GHCR image for Wings
+        run: |
+          image=ghcr.io/christian-cvo/serverbros-crime-city-arena:sha-${{ github.sha }}
+          docker pull "$image"
+          docker save "$image" | gzip -1 > arena.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena
+          path: arena.tar.gz
+          retention-days: 1

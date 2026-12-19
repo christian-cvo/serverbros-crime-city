@@ -1,3 +1,5 @@
+import { feedback } from "./feedback";
+import { barrel } from "./block";
 import * as T from "three";
 import { Client, type Room } from "colyseus.js";
 import {
@@ -58,10 +60,11 @@ export function mount(host: HTMLElement, room?: Room) {
     mx = innerWidth * 0.7,
     my = innerHeight * 0.61,
     rot = false,
+    tap = false,
     fire = false,
-    yaw = 0.53,
+    yaw = 0.49,
     pitch = 0.68,
-    zoom = 17,
+    zoom = 19,
     lock = false,
     lastMid = -500,
     slot = 0,
@@ -74,14 +77,14 @@ export function mount(host: HTMLElement, room?: Room) {
     controller = new AbortController(),
     signal = controller.signal;
   function reset() {
-    yaw = 0.53;
+    yaw = 0.49;
     pitch = 0.68;
-    zoom = 17;
+    zoom = 19;
     rot = false;
   }
   function stop() {
     key.clear();
-    fire = rot = aim = false;
+    tap = fire = rot = aim = false;
   }
   window.addEventListener("blur", stop, { signal });
   window.addEventListener(
@@ -117,7 +120,7 @@ export function mount(host: HTMLElement, room?: Room) {
     started = true;
     mx = e.clientX;
     my = e.clientY;
-    if (e.button === 0) fire = true;
+    if (e.button === 0) tap = fire = true;
     if (e.button === 2) aim = true;
     if (e.button === 1 && !lock) {
       const now = performance.now();
@@ -145,6 +148,13 @@ export function mount(host: HTMLElement, room?: Room) {
     pending: Keys[] = [];
   let frame: Frame | undefined;
   const actors = new Map<string, ReturnType<typeof avatar>>();
+  const effects = feedback(signal),
+    props = sim.barrels.map((o) => {
+      const mesh = barrel();
+      mesh.position.set(o.x, 0, o.z);
+      world.add(mesh);
+      return mesh;
+    });
   let age = 0;
   function receive(f: Frame) {
     const p = f.players.find((a) => a.id === id);
@@ -186,9 +196,10 @@ export function mount(host: HTMLElement, room?: Room) {
       roll: key.has("Space"),
       reload: key.has("KeyR"),
       slot,
-      fire: fire && !rot,
+      fire: (tap || fire) && !rot,
     };
     const len = Math.max(1, Math.hypot(input.x, input.z));
+    tap = false;
     input.x /= len;
     input.z /= len;
     if (room) {
@@ -254,8 +265,8 @@ export function mount(host: HTMLElement, room?: Room) {
     raf = requestAnimationFrame(draw);
     const dt = Math.min(0.12, (now - clock) / 1000);
     clock = now;
-    age += dt;
-    acc += dt;
+    if (room) age += dt;
+    acc = Math.min(0.13, acc + dt);
     if (W !== innerWidth || H !== innerHeight) {
       W = overlay.width = innerWidth;
       H = overlay.height = innerHeight;
@@ -284,11 +295,11 @@ export function mount(host: HTMLElement, room?: Room) {
     camera.updateProjectionMatrix();
     const s = Math.sin(yaw),
       c = Math.cos(yaw),
-      lead = still || rot ? 0 : 0.72;
+      lead = still || rot ? 0 : aim ? 1.5 : 0.65;
     const dest = new T.Vector3(
-      player.x + lead * (mx / W - 0.5) * c,
+      player.x + lead * ((mx / W - 0.5) * c + (my / H - 0.5) * s),
       0.7,
-      player.z - lead * (mx / W - 0.5) * s,
+      player.z + lead * ((my / H - 0.5) * c - (mx / W - 0.5) * s),
     );
     center.lerp(
       dest,
@@ -323,7 +334,9 @@ export function mount(host: HTMLElement, room?: Room) {
       const { g, feet, gun, fish } = rig;
       g.visible = !a.dead;
       if (a.dead) continue;
-      const moving = dist(g.position, a) > 0.025;
+      const moving = Math.hypot(a.vx, a.vz) > 0.05;
+      rig.hips.rotation.y = moving ? a.angle - Math.atan2(a.vz, a.vx) : 0;
+      rig.stride += dt * 18 * Math.hypot(a.vx, a.vz);
       g.position.lerp(
         new T.Vector3(a.x, 0, a.z),
         dist(g.position, a) > 2
@@ -335,9 +348,15 @@ export function mount(host: HTMLElement, room?: Room) {
       feet.forEach(
         (v, j) =>
           (v.rotation.z = moving
-            ? Math.sin(now * 0.018) * (j ? 1 : -1) * 0.66
+            ? Math.sin(rig.stride) * (j ? 1 : -1) * 0.66
             : 0),
       );
+      const recoil = still ? 0 : Math.max(0, 1 - (guns[a.slot][2] - a.cd) / 3);
+      gun.position.x = -0.14 * recoil;
+      gun.rotation.z = a.reload ? -0.52 : recoil * 0.12;
+      g.position.y =
+        (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
+        (moving && !still ? 0.055 * Math.abs(Math.sin(rig.stride)) : 0);
       gun.visible = a.slot !== 3;
       gun.scale.x = [0.76, 1, 1.18, 1][a.slot];
       fish.visible = !gun.visible;
@@ -374,7 +393,22 @@ export function mount(host: HTMLElement, room?: Room) {
         }
       });
     });
+    f.barrels.forEach((o, j) => {
+      props[j].visible = o.hp > 0;
+      props[j].rotation.z = o.hp < 50 ? 0.14 : 0;
+      if (o.reset > 378) {
+        const [x, y] = xy(o.x, o.z, 0.7);
+        ctx.save();
+        ctx.globalAlpha = (o.reset - 378) / 12;
+        ctx.fillStyle = "#ff8423";
+        ctx.beginPath();
+        ctx.arc(x, y, 18 + (390 - o.reset) * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
     renderer.render(world, camera);
+    effects(ctx, f, xy, id, dt, still);
     for (const t of f.shots) {
       const [x, y] = xy(t.x, t.z, 1.16),
         [u, v] = xy(t.end.x, t.end.z, 1.16);
@@ -388,7 +422,21 @@ export function mount(host: HTMLElement, room?: Room) {
       ctx.lineTo(u, v);
       ctx.stroke();
       ctx.restore();
-      if (t.hit) tag(u, v, "✕", "#ffbd2b", 19);
+      if (t.slot !== 3) {
+        ctx.fillStyle = "#fff5ae";
+        ctx.beginPath();
+        const factor = Math.min(0.94, 1 / Math.max(0.01, dist(t, t.end)));
+        ctx.arc(
+          x + (u - x) * factor,
+          y + (v - y) * factor,
+          still ? 3 : 2 + t.life,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      if (t.hit && t.owner === id)
+        tag(u, v - 20, "−" + t.damage, "#ffbd2b", 19);
     }
     const cyan = "#50e2fb",
       yellow = "#ffd159";
@@ -406,7 +454,7 @@ export function mount(host: HTMLElement, room?: Room) {
     tag(
       W - 111,
       38,
-      `★ ${Math.floor(me.streak / 3)}    ${me.kills} KILLS`,
+      `★ ${Math.floor(me.streak / 3)}    ${me.kills} ${me.kills === 1 ? "KILL" : "KILLS"}`,
       yellow,
     );
     panel(16, H - 67, 174, 49);
@@ -444,7 +492,7 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 95,
-        "Mausrad ziehen: Kamera · Scrollen: Zoom · C sperren · H Hilfe",
+        "Mausrad ziehen: Kamera · Scrollen: Zoom · C sperren · M Ton · H Hilfe",
         cyan,
         13,
       );

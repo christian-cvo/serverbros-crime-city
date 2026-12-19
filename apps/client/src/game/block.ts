@@ -104,7 +104,19 @@ export function street(scene: T.Scene) {
   const floor = new T.Group();
   scene.add(floor);
   const blocks: T.Group[] = [];
-  box(floor, 0, -0.12, 0, 80, 0.2, 80, 0x535363);
+  const asphalt = box(floor, 0, -0.12, 0, 80, 0.2, 80, 0x585562);
+  const samples = new Uint8Array(256 * 256 * 4);
+  for (let n = 0; n < samples.length; n += 4) {
+    const v = 193 + Math.random() * 62;
+    samples.set([v, v, v, 255], n);
+  }
+  const grain = new T.DataTexture(samples, 256, 256);
+  grain.wrapS = grain.wrapT = T.RepeatWrapping;
+  grain.repeat.set(28, 28);
+  grain.generateMipmaps = true;
+  grain.minFilter = T.LinearMipMapLinearFilter;
+  grain.needsUpdate = true;
+  asphalt.material.map = grain;
   let seed = 84;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let x = -28; x <= 28; x++) {
@@ -203,6 +215,27 @@ export function street(scene: T.Scene) {
         d,
         [0xbf6747, 0x35837e, 0xb45639, 0xa86652, 0xe29d55, 0x58798a][i],
       );
+      for (let y = 0.22; y < h - 0.2; y += 0.245) {
+        for (let j = 0; j < w / 0.62 - 1; j++) {
+          const x =
+            -w / 2 + 0.32 + j * 0.62 + (Math.floor(y / 0.245) % 2) * 0.31;
+          box(
+            g,
+            x,
+            y,
+            2.503,
+            0.6,
+            0.219,
+            0.016,
+            [0xb65939, 0x96492e, 0xc96b45, 0xa85134][Math.floor(rand() * 4)],
+          );
+        }
+      }
+      for (const side of [-1, 1]) {
+        box(g, side * (w * 0.5 - 0.09), h * 0.5, 2.57, 0.105, h, 0.09, dark);
+        for (let y = 0.36; y < h; y += 1.3)
+          box(g, side * (w * 0.5 - 0.09), y, 2.58, 0.15, 0.06, 0.12, white);
+      }
       box(g, 0, h, 0, w + 0.18, 0.22, d + 0.2, white);
       box(g, 0, h + 0.16, 0, w - 0.12, 0.13, d - 0.12, 0x747887);
       box(g, -1, h + 0.49, 0.2, 1.6, 0.59, 1.23, 0xa2aba8);
@@ -213,6 +246,9 @@ export function street(scene: T.Scene) {
           for (let y = 1.28; y < h - 1; y += 2.6) {
             box(g, x, y, side * 2.52, 1.23, 1.83, 0.12, white);
             box(g, x, y, side * 2.6, 1.1, 1.67, 0.07, glass);
+            box(g, x, y - 0.25, side * 2.65, 0.045, 1.15, 0.04, 0x193446);
+            box(g, x - 0.32, y + 0.55, side * 2.65, 0.38, 0.16, 0.03, 0x6a9698);
+            box(g, x + 0.3, y + 0.55, side * 2.65, 0.32, 0.16, 0.03, 0xffcf80);
             box(g, x, y + 0.31, side * 2.65, 1.11, 0.07, 0.04, white);
             box(g, x, y - 0.85, side * 2.62, 1.31, 0.1, 0.25, white);
           }
@@ -351,6 +387,21 @@ export function street(scene: T.Scene) {
     for (let k = -10; k <= 10; k++)
       box(floor, q * 14.14, 0.9, k, 0.25, 0.07, 0.5, white);
   }
+  for (const [x, z] of [
+    [-1.6, -3.69],
+    [5.3, 3.8],
+    [-7.4, 3.8],
+  ]) {
+    part(floor, new T.CylinderGeometry(0.13, 0.15, 0.6, 12), x, 0.42, z, red);
+    orb(floor, x, 0.75, z, 0.17, 0.13, 0.17, red);
+    box(floor, x, 0.57, z, 0.47, 0.13, 0.14, red);
+    box(floor, x, 0.2, z, 0.33, 0.06, 0.33, dark);
+  }
+  for (const x of [-10.4, 5.2, 10.6]) {
+    box(floor, x, 0.47, -4.88, 0.8, 0.78, 0.62, 0x26554e, 0.065);
+    box(floor, x, 0.87, -4.88, 0.85, 0.1, 0.68, dark);
+    box(floor, x, 0.54, -4.56, 0.36, 0.19, 0.04, white);
+  }
   bake(floor);
   return blocks;
 }
@@ -358,10 +409,12 @@ export function avatar(local: boolean) {
   const g = new T.Group(),
     c = local ? 0x00bafb : 0xff293a,
     s = 0xffad6b;
+  const hips = new T.Group();
+  g.add(hips);
   const feet = [-1, 1].map((q) => {
     const leg = new T.Group();
     leg.position.set(0, 0.61, q * 0.17);
-    g.add(leg);
+    hips.add(leg);
     box(leg, 0, -0.25, 0, 0.24, 0.51, 0.245, dark, 0.08);
     box(leg, 0.07, -0.46, 0, 0.45, 0.24, 0.29, c, 0.08);
     box(leg, 0.07, -0.55, 0, 0.46, 0.085, 0.3, white, 0.04);
@@ -387,6 +440,15 @@ export function avatar(local: boolean) {
       orb(g, k * 0.21, 2 - 0.066 * Math.abs(k), 0, 0.136, 0.185, 0.126, red);
     orb(g, 0.4, 1.47, 0, 0.21, 0.091, 0.14, gold);
   }
+  box(g, -0.422, 0.88, 0, 0.06, 0.24, 0.34, 0x514450, 0.03);
+  box(g, 0, 0.66, 0, 0.56, 0.11, 0.61, 0x342935, 0.03);
+  box(g, 0.274, 0.69, 0, 0.04, 0.09, 0.13, gold);
+  for (const q of [-1, 1]) {
+    box(g, 0.285, 1.09, q * 0.11, 0.04, 0.22, 0.025, white);
+    box(g, 0.12, 1.59, q * 0.358, 0.39, 0.048, 0.045, dark);
+    box(g, 0.352, 1.59, q * 0.143, 0.088, 0.148, 0.22, dark, 0.04);
+    box(g, 0.4, 1.63, q * 0.143, 0.012, 0.024, 0.115, 0x84b0cf);
+  }
   bake(g);
   const gun = new T.Group();
   g.add(gun);
@@ -402,5 +464,32 @@ export function avatar(local: boolean) {
   for (const q of [-1, 1])
     orb(fish, 1.27, 1.21, 0.113 * q, 0.055, 0.055, 0.03, dark);
   bake(fish);
-  return { g, feet, gun, fish };
+  return { g, feet, gun, fish, hips, stride: 0 };
+}
+export function barrel() {
+  const g = new T.Group();
+  for (const [y, r, h, c] of [
+    [0.5, 0.36, 0.97, red],
+    [0.5, 0.37, 0.28, gold],
+    [0.12, 0.38, 0.07, dark],
+    [0.9, 0.38, 0.07, dark],
+    [0.99, 0.35, 0.03, 0x793329],
+    [1.025, 0.075, 0.05, dark],
+  ])
+    part(g, new T.CylinderGeometry(r, r, h, 18), 0, y, 0, c);
+  for (let j = 0; j < 8; j++) {
+    const a = (j * Math.PI) / 4;
+    box(
+      g,
+      Math.sin(a) * 0.37,
+      0.5,
+      Math.cos(a) * 0.37,
+      0.14,
+      0.14,
+      0.04,
+      dark,
+    ).rotation.set(0, a, 0.785, "YXZ");
+  }
+  bake(g);
+  return g;
 }

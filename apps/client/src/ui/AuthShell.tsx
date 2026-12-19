@@ -248,7 +248,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
         <span className="cc-logo-line1">Serverbro&apos;s</span>
         <span className="cc-logo-line2">Crime City</span>
       </div>
-      <div className="cc-logo-tag">An Open World Crime Survival Experience</div>
+      <div className="cc-logo-tag">Multiplayer Arcade-Shooter · Alpha 0.2</div>
     </div>
   );
 }
@@ -349,7 +349,7 @@ export function StatusBar() {
       <span className="cc-status-sep" />
       <span className="cc-status-item">{stats ? `${stats.online} Spieler online` : '– Spieler online'}</span>
       <span className="cc-status-sep" />
-      <span className="cc-status-item cc-status-mode">{stats?.mode ?? 'Survival RP'}</span>
+      <span className="cc-status-item cc-status-mode">{stats?.mode ?? 'Free-for-all'}</span>
     </div>
   );
 }
