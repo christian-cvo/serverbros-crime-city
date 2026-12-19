@@ -1,6 +1,35 @@
 // Browser smoke test for an empty, isolated Crime City room. No accounts and no test hooks in the game.
 const { chromium } = require(process.cwd() + "/node_modules/@playwright/test");
 const assert = require("node:assert/strict");
+const { decode } = require(
+  process.cwd() + "/apps/client/node_modules/colyseus.js/lib/msgpack",
+);
+// Colyseus 0.15 ROOM_DATA + fixstr("frame"). Software WebGL may skip
+// a short intermediate shell pose. Check the actual updates in BOTH tabs.
+const frameHeader = Buffer.from([13, 0xa5, ...Buffer.from("frame")]);
+function trackShells(page) {
+  const rounds = [];
+  page.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      if (
+        !Buffer.isBuffer(payload) ||
+        !payload.subarray(0, frameHeader.length).equals(frameHeader)
+      )
+        return;
+      const bytes = payload.buffer.slice(
+        payload.byteOffset,
+        payload.byteOffset + payload.byteLength,
+      );
+      const frame = decode(bytes, frameHeader.length);
+      const shooter = frame.players.find(
+        (actor) => actor.slot === 2 && actor.reload > 0,
+      );
+      if (shooter && rounds.length < 10 && rounds.at(-1) !== shooter.mag[2])
+        rounds.push(shooter.mag[2]);
+    });
+  });
+  return rounds;
+}
 const base = process.argv[2] || "http://127.0.0.1:3199";
 const dir = process.env.CC_CAPTURE || require("node:os").tmpdir();
 if (
@@ -29,17 +58,24 @@ const newFrame = (p) =>
 (async () => {
   await empty();
   const browser = await chromium.launch({
-    args: ["--enable-unsafe-swiftshader"],
+    args: [
+      "--enable-unsafe-swiftshader",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows",
+    ],
   });
   const pages = [],
+    shells = [],
     errors = [];
   try {
     for (let i = 0; i < 2; i++) {
       const p = await browser.newPage({
-        deviceScaleFactor: 0.55,
+        deviceScaleFactor: 0.4,
         viewport: { width: 1366, height: 840 },
       });
       pages.push(p);
+      shells.push(trackShells(p));
       p.on("pageerror", (e) =>
         errors.push(e.name + ": " + e.message.slice(0, 120)),
       );
@@ -88,12 +124,12 @@ const newFrame = (p) =>
     await p.waitForTimeout(840);
     await p.mouse.click(992, 262);
     await wait(p, "3 / 5");
-    await newFrame(p);
+    await Promise.all(pages.map(newFrame));
     await p.keyboard.press("r");
-    await wait(p, "Patronen laden");
-    await wait(p, "4 / 5");
+    await Promise.all([wait(p, "Patronen laden"), wait(q, "LÄDT …")]);
     await wait(p, "5 / 5");
-    console.log("PASS shotgun 3→4→5");
+    for (const seen of shells) assert.deepEqual(seen, [3, 4, 5]);
+    console.log("PASS shotgun 3→4→5 on both sockets and both reload HUDs");
     await p.keyboard.press("2");
     await newFrame(p);
     await wait(p, "SMG");
