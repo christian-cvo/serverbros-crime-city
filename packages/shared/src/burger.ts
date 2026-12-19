@@ -1,4 +1,14 @@
 import {
+  halfWidth,
+  halfDepth,
+  place,
+  innerStalls,
+  kerbZ,
+  fuel,
+  parkingBay,
+} from "./layout.js";
+export * from "./layout.js";
+import {
   equipment,
   fixture,
   empty,
@@ -41,8 +51,8 @@ export const controls = z
     focus: z.boolean().optional(),
     aimPoint: z
       .object({
-        x: z.number().min(-80).max(80),
-        z: z.number().min(-80).max(80),
+        x: z.number().min(-128).max(128),
+        z: z.number().min(-128).max(128),
       })
       .strict()
       .optional(),
@@ -78,12 +88,12 @@ export const solids = [
     [11, 8, 5, 5],
     [-1, 8, 7, 5],
     [-10, 8, 6, 5],
-  ].map(([x, z, w, d], i) => ({ x, z, w, d, kind: "house", i })),
+  ].map(([x, z, w, d], i) => ({ ...place(x, z), w, d, kind: "house", i })),
   ...[
-    [-6, -2],
-    [7, 2],
-    [-11, 2],
-    [11, -2],
+    [innerStalls[1], -kerbZ],
+    [innerStalls[3], kerbZ],
+    [innerStalls[0], kerbZ],
+    [innerStalls[3], -kerbZ],
   ].map(([x, z], i) => ({ x, z, w: 3.85, d: 1.75, kind: "car", i })),
   ...[
     [-8.8, -4.3],
@@ -92,8 +102,31 @@ export const solids = [
     [6, 4.4],
     [-3, 4.4],
     [-11, 4.4],
-  ].map(([x, z], i) => ({ x, z, w: 1, d: 1, kind: "tree", i })),
+  ].map(([x, z], i) => ({ ...place(x, z), w: 1, d: 1, kind: "tree", i })),
   ...equipment,
+  // Trees in the new private apron. Keep repair/fixture indices stable.
+  ...[
+    [-14.75, -4.7],
+    [14.75, -4.7],
+    [-14.75, 4.7],
+    [14.75, 4.7],
+    [-38.55, -4.15],
+    [-19.45, -4.35],
+    [19.45, -4.35],
+    [38.55, -4.15],
+    [-38.55, -19.2],
+    [-19.45, -19.2],
+    [-38.55, 19.65],
+    [-19.45, 19.65],
+    [-14.72, 19.55],
+    [14.72, 19.55],
+  ].map(([x, z], i) => ({
+    ...place(x, z),
+    w: 1,
+    d: 1,
+    kind: "tree",
+    i: i + 2,
+  })),
 ].map((o, slot) => ({ ...o, slot, fixture: fixture(o.kind) }));
 export const fixtures = solids.filter((o) => o.fixture);
 const supplies = fixtures.filter((o) =>
@@ -105,8 +138,8 @@ function overlaps(p: Point, b: (typeof solids)[number], r = 0.34) {
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 export function free(p: Point, r = 0.34, street?: Street) {
   return (
-    Math.abs(p.x) < 39 - r &&
-    Math.abs(p.z) < 32 - r &&
+    Math.abs(p.x) < halfWidth - r &&
+    Math.abs(p.z) < halfDepth - r &&
     !solids.some((b) => overlaps(p, b, r) && !isBroken(street, b.slot))
   );
 }
@@ -205,7 +238,7 @@ function make(id: string, name: string) {
     pick: 0,
     pickAt: 0,
     bonus: 0,
-    skin: "default",
+    skin: "lpc_rocco",
     loading: 0,
     kills: 0,
     streak: 0,
@@ -348,7 +381,20 @@ export class Arena {
     const c = this.cars[p.car];
     if (!c) return;
     let exit: Point | undefined;
+    // When parked, let both seats out onto the protected path rather than
+    // into the next lane. Keep normal escape routes if the walk is blocked.
+    const bay = Math.hypot(c.vx, c.vz) < 0.04 ? parkingBay(c) : undefined;
+    if (bay) {
+      const across = bay.inward * 2.15,
+        along = c.driver === p.id ? 0.54 : -0.54;
+      const v = {
+        x: bay.x + (bay.vertical ? across : along),
+        z: bay.z + (bay.vertical ? along : across),
+      };
+      if (stand(v, this) && clearPath(c, v, this)) exit = v;
+    }
     for (const a of [1, -1, 2, 0, 0.75, -0.75, 1.25, -1.25]) {
+      if (exit) break;
       const angle = c.yaw + (a * Math.PI) / 2;
       const r = a === 1 || a === -1 ? 1.55 : 2.55;
       const v = { x: c.x + Math.cos(angle) * r, z: c.z + Math.sin(angle) * r };
@@ -358,7 +404,10 @@ export class Arena {
       }
     }
     if (!exit && c.hp && !p.dead) return;
-    if (c.driver === p.id) c.driver = "";
+    if (c.driver === p.id) {
+      c.driver = "";
+      if (bay) c.speed = c.vx = c.vz = 0;
+    }
     if (c.rider === p.id) c.rider = "";
     p.car = -1;
     p.driver = false;
@@ -529,7 +578,7 @@ export class Arena {
       o.hp = Math.max(0, o.hp - power);
       if (!o.hp) {
         o.reset = 390;
-        this.blast(p, o, o.z === 22 ? 3 : 1.95);
+        this.blast(p, o, o.z === fuel.z ? 3 : 1.95);
       }
     } else if (body.kind === "prop") {
       const o = body.prop;
@@ -554,14 +603,14 @@ export class Arena {
 
   time = 0;
   barrels = [
-    [2, -2],
-    [-5, 2],
-    [-9, -1.7],
-    [10, 2.4],
+    [1.46, -3.1],
+    [-5, 3.75],
+    [-9.68, -3.48],
+    [10, 3.66],
     [-29, 22],
     [-26.5, 22],
     [-24, 22],
-  ].map(([x, z]) => ({ x, z, hp: 50, reset: 0 }));
+  ].map(([x, z]) => ({ ...place(x, z), hp: 50, reset: 0 }));
   hurt(p: Actor, t: Actor, damage: number, name: string) {
     if (t.dead || t.shield) return;
     t.hit = 5;
@@ -601,10 +650,7 @@ export class Arena {
       others[0].x === -3 &&
       stand(starts[1], this)
         ? starts[1]
-        : (available.sort((a, b) => score(b) - score(a))[0] ?? {
-            x: 0,
-            z: -23,
-          });
+        : (available.sort((a, b) => score(b) - score(a))[0] ?? place(0, -23));
     Object.assign(p, make(p.id, p.name), pos, {
       kills: p.kills,
       bonus: p.bonus,

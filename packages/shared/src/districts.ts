@@ -1,3 +1,11 @@
+import {
+  junctionX,
+  junctionZ,
+  sideX,
+  innerStalls,
+  kerbZ,
+  place,
+} from "./layout.js";
 export const districts = [
   "Westend",
   "Stadtpark",
@@ -10,12 +18,16 @@ export const districts = [
   "Industrie",
 ];
 export const district = (x: number, z: number) =>
-  districts[(z < -15 ? 0 : z > 15 ? 6 : 3) + (x < -17 ? 0 : x > 17 ? 2 : 1)];
-export const stores = [
+  districts[
+    (z < -junctionZ ? 0 : z > junctionZ ? 6 : 3) +
+      (x < -junctionX ? 0 : x > junctionX ? 2 : 1)
+  ];
+const storeSites = [
   { x: -28, z: -6, title: "POLIZEI", paint: 0x36688b },
   { x: 28, z: -6, title: "CITY BANK", paint: 0xb6935d },
   { x: 0, z: 22, title: "FRISCHMARKT", paint: 0x328768 },
 ];
+export const stores = storeSites.map((a) => ({ ...a, ...place(a.x, a.z) }));
 // Back and front entrances form shortcuts; storefront panes sit between the jambs.
 const rect = (
   x: number,
@@ -24,9 +36,9 @@ const rect = (
   d: number,
   kind: string,
   i = 0,
-) => ({ x, z, w, d, kind, i });
+) => ({ ...place(x, z), w, d, kind, i });
 export const extension = [
-  ...stores.flatMap(({ x, z }, i) =>
+  ...storeSites.flatMap(({ x, z }, i) =>
     [-1, 1].flatMap((q) => [
       rect(x + q * 4, z, 0.32, 6, "wall", i),
       rect(x + q * 2.52, z - 3, 3, 0.32, "wall", i),
@@ -83,11 +95,11 @@ export const extension = [
 ];
 export function streetObjects() {
   const group = (kind: string, points: number[][]) =>
-    points.map(([x, z]) => ({ kind, x, z, timer: 0, vx: 0, vz: 0 }));
+    points.map(([x, z]) => ({ kind, ...place(x, z), timer: 0, vx: 0, vz: 0 }));
   return [
     ...group(
       "glass",
-      stores.flatMap(({ x, z }) => [
+      storeSites.flatMap(({ x, z }) => [
         [x - 2.04, z + 3],
         [x + 2.04, z + 3],
       ]),
@@ -145,12 +157,12 @@ export const parked = {
 };
 export function fleet() {
   return [
-    [-13, 0],
-    [12, 0],
-    [0, -15],
-    [0, 15],
-    [-29, 15],
-    [29, -15],
+    [innerStalls[1], kerbZ],
+    [innerStalls[2], -kerbZ],
+    [innerStalls[1], -junctionZ - kerbZ],
+    [innerStalls[2], junctionZ + kerbZ],
+    [-sideX, junctionZ - kerbZ],
+    [sideX, -junctionZ + kerbZ],
   ].map(([x, z]) => ({
     x,
     z,

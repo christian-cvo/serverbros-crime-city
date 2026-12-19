@@ -13,7 +13,7 @@ import { pose } from "../src/game/reload";
 function setup() {
   const sim = new Arena(),
     p = sim.join("walk", "A");
-  const rig = avatar(true, p.skin);
+  const rig = avatar(p.skin);
   function render(a: Actor = p, still = false, age = 1, phase = 0) {
     pose(rig, a, {
       phase,

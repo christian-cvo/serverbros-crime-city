@@ -1,6 +1,7 @@
 // Serverbro's: Crime City — shared atmospheric shell for all menu/auth screens.
 // Everything here is CSS + inline SVG, so the screen needs no external assets.
 
+import { arenaSkin, cast } from '@serverbros/shared';
 import { ReactNode, useEffect, useState } from 'react';
 
 // ---------------------------------------------------------------- utilities
@@ -273,23 +274,15 @@ export interface CharacterModel {
   tint: number;
 }
 
-export const CHARACTER_MODELS: CharacterModel[] = [
-  { id: 'lpc_rocco', label: 'Rocco', charId: 'rocco', col: 0, filter: 'none', tint: 0xffffff },
-  { id: 'lpc_vera', label: 'Vera', charId: 'vera', col: 0, filter: 'none', tint: 0xffffff },
-  { id: 'lpc_milo', label: 'Milo', charId: 'milo', col: 0, filter: 'none', tint: 0xffffff },
-  { id: 'lpc_nova', label: 'Nova', charId: 'nova', col: 0, filter: 'none', tint: 0xffffff },
-];
+export const CHARACTER_MODELS: CharacterModel[] = cast.map(model => ({
+  ...model, col: 0, filter: 'none', tint: 0xffffff,
+}));
 
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];
 
 export function modelFor(skinId?: string): CharacterModel {
-  const hit = CHARACTER_MODELS.find(m => m.id === skinId);
-  if (hit) return hit;
-  if (!skinId) return DEFAULT_MODEL;
-  // legacy characters carry old appearance ids: hash them onto a stable model
-  let h = 0;
-  for (let i = 0; i < skinId.length; i += 1) h = (h * 31 + skinId.charCodeAt(i)) >>> 0;
-  return CHARACTER_MODELS[h % CHARACTER_MODELS.length];
+  const id = arenaSkin(skinId);
+  return CHARACTER_MODELS.find(model => model.id === id) ?? DEFAULT_MODEL;
 }
 
 export function modelFrame(skinId?: string): number {

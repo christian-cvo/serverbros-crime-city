@@ -1,3 +1,4 @@
+import { halfWidth, halfDepth } from "./layout.js";
 import { chassis } from "./handling.js";
 import type { Actor, Arena, Point } from "./burger.js";
 
@@ -211,8 +212,10 @@ export function volley(
         body = target;
       }
     }
-    if (dx) consider(((dx > 0 ? 39 : -39) - origin.x) / dx, "wall");
-    if (dz) consider(((dz > 0 ? 32 : -32) - origin.z) / dz, "wall");
+    if (dx)
+      consider(((dx > 0 ? halfWidth : -halfWidth) - origin.x) / dx, "wall");
+    if (dz)
+      consider(((dz > 0 ? halfDepth : -halfDepth) - origin.z) / dz, "wall");
     for (const s of solids) {
       if (arena.damage[s.slot]?.hp === 0) continue;
       const x = s.x - origin.x,

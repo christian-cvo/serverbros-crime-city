@@ -1,5 +1,11 @@
+import { volumeControl } from "./volume";
 import { motorMix } from "./motors";
-import { shouts, type Actor, type Frame } from "@serverbros/shared";
+import {
+  shoutUrl,
+  type Shout,
+  type Actor,
+  type Frame,
+} from "@serverbros/shared";
 // Original mono effects. Each buffer is synthesised once per audio context;
 // the mixer, not another buffer allocation, handles each round in a burst.
 const lengths = {
@@ -205,17 +211,19 @@ function make(ctx: AudioContext, kind: Cue) {
   }
   return buf;
 }
-export function foley(signal: AbortSignal) {
+export function foley(signal: AbortSignal, host: HTMLElement) {
   const cache = new Map<Cue, AudioBuffer>();
   let audio: AudioContext | undefined,
     bus: GainNode | undefined,
     traffic: ReturnType<typeof motorMix> | undefined,
-    muted = false;
+    muted = false,
+    master = 0;
   function enable() {
     if (!window.AudioContext) return;
     if (!audio) {
       audio = new AudioContext({ latencyHint: "interactive" });
       bus = audio.createGain();
+      bus.gain.value = master;
       const limiter = audio.createDynamicsCompressor();
       limiter.threshold.value = -7;
       limiter.ratio.value = 8;
@@ -226,47 +234,32 @@ export function foley(signal: AbortSignal) {
     }
     if (audio.state === "suspended") void audio.resume();
   }
-  window.addEventListener("pointerdown", enable, { signal });
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      enable();
-      if (e.code === "KeyM" && !e.repeat) {
-        muted = !muted;
-        if (muted) stopVoice();
-        if (audio && bus)
-          bus.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.005);
-      }
-    },
-    { signal },
-  );
-  const voices = new Map<number, Promise<AudioBuffer>>();
+  const voices = new Map<string, Promise<AudioBuffer>>();
   let voice: AudioBufferSourceNode | undefined,
     generation = 0;
-  async function shout(clip: number, pan: number, volume: number) {
+  async function shout(
+    event: Shout,
+    skin: string,
+    pan: number,
+    volume: number,
+  ) {
+    const url = shoutUrl(skin, event);
     enable();
-    if (
-      !audio ||
-      !bus ||
-      muted ||
-      document.hidden ||
-      !Number.isInteger(clip) ||
-      !shouts[clip]
-    )
-      return;
+    if (!audio || !bus || muted || document.hidden || !url) return;
     const ctx = audio,
       output = bus,
       token = ++generation;
+    let pending = voices.get(url);
     try {
-      const pending =
-        voices.get(clip) ??
-        fetch(`/assets/shouts/${clip + 1}.mp3`, { signal }).then(
-          async (res) => {
-            if (!res.ok) throw Error("Missing shout");
-            return ctx.decodeAudioData(await res.arrayBuffer());
-          },
-        );
-      voices.set(clip, pending);
+      if (!pending)
+        pending = fetch(url, { signal }).then(async (res) => {
+          if (!res.ok) throw Error("Missing shout");
+          return ctx.decodeAudioData(await res.arrayBuffer());
+        });
+      // Decoded PCM is much larger than the MP3. Never retain the entire catalogue.
+      voices.delete(url);
+      voices.set(url, pending);
+      if (voices.size > 16) voices.delete(voices.keys().next().value!);
       const buffer = await pending;
       if (
         signal.aborted ||
@@ -290,7 +283,7 @@ export function foley(signal: AbortSignal) {
       };
       src.start();
     } catch {
-      voices.delete(clip);
+      if (voices.get(url) === pending) voices.delete(url);
     } // A missing file must not interrupt game audio or captions.
   }
   function stopVoice() {
@@ -298,6 +291,27 @@ export function foley(signal: AbortSignal) {
     voice?.stop();
     voice = undefined;
   }
+  const control = volumeControl(host, signal, (gain) => {
+    master = gain;
+    muted = master === 0;
+    if (muted) stopVoice();
+    if (audio && bus)
+      bus.gain.setTargetAtTime(master, audio.currentTime, 0.005);
+  });
+  window.addEventListener("pointerdown", enable, { signal });
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      enable();
+      if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey) {
+        if (e.altKey) {
+          e.preventDefault();
+          control.focus();
+        } else control.toggle();
+      }
+    },
+    { signal },
+  );
   function silence() {
     stopVoice();
     traffic?.silence();
@@ -337,9 +351,7 @@ export function foley(signal: AbortSignal) {
     play,
     shout,
     silence,
-    get muted() {
-      return muted;
-    },
+    control,
     cars(
       f: Frame,
       me: Actor,

@@ -1,5 +1,18 @@
 import {
   solids,
+  halfWidth,
+  halfDepth,
+  avenue,
+  avenues,
+  crossStreet,
+  crossStreets,
+  lots,
+  outerZ,
+  sideX,
+  pavementWidth,
+  parking,
+  bayLength,
+  bayWidth,
   fixtures,
   isBroken,
   empty,
@@ -15,23 +28,25 @@ export function radar(
   yaw: number,
 ) {
   const size = Math.min(176, c.canvas.width * 0.2),
-    k = size / 80;
+    k = size / (Math.max(halfWidth, halfDepth) * 2 + 3);
   c.save();
-  c.translate(c.canvas.width - size / 2 - 18, 85 + size * 0.4);
+  c.translate(c.canvas.width - size / 2 - 18, 85 + size * 0.5);
   c.fillStyle = "#11192bef";
   c.beginPath();
-  c.roundRect(-size * 0.5, -size * 0.42, size, size * 0.84 + 23, 9);
+  c.roundRect(-size * 0.5, -size * 0.52, size, size * 1.04 + 23, 9);
   c.fill();
   c.textAlign = "center";
   c.font = "bold 13px system-ui";
   c.fillStyle = "#fff4c6";
-  c.fillText(district(me.x, me.z) + "   ·   B", 0, size * 0.42 + 9);
+  c.fillText(district(me.x, me.z) + "   ·   B", 0, size * 0.52 + 9);
   c.scale(k, k);
   c.fillStyle = "#38455b";
-  for (const z of [-15, 0, 15]) c.fillRect(-39, z - 2.7, 78, 5.4);
-  for (const x of [-17, 17]) c.fillRect(x - 3, -32, 6, 64);
+  for (const z of avenues)
+    c.fillRect(-halfWidth, z - avenue / 2, 2 * halfWidth, avenue);
+  for (const x of crossStreets)
+    c.fillRect(x - crossStreet / 2, -halfDepth, crossStreet, 2 * halfDepth);
   c.fillStyle = "#35685b";
-  c.fillRect(-13, -31, 26, 12);
+  c.fillRect(-14, -outerZ - 6.5, 28, 13);
   for (const a of solids) {
     if (isBroken(f, a.slot)) continue;
     c.fillStyle = a.kind === "tree" ? "#86bf68" : "#827f86";
@@ -40,17 +55,22 @@ export function radar(
   for (const a of f.cars)
     if (a.hp && !a.driver && !a.rider) {
       c.fillStyle = "#ffc248";
-      c.fillRect(a.x - 1.3, a.z - 0.75, 2.6, 1.5);
+      c.save();
+      c.translate(a.x, a.z);
+      c.rotate(a.yaw);
+      c.fillRect(-1.925, -0.875, 3.85, 1.75);
+      c.restore();
     }
   for (const a of f.players)
     if (!a.dead && a !== me) {
       c.fillStyle = "#ff594a";
       c.beginPath();
-      c.arc(a.x, a.z, 1.3, 0, 7);
+      c.arc(a.x, a.z, 1.92, 0, 7);
       c.fill();
     }
   c.translate(me.x, me.z);
   c.rotate(-yaw);
+  c.scale(1.47, 1.47);
   c.fillStyle = "#53f6ff";
   c.beginPath();
   c.moveTo(0, -4);
@@ -106,27 +126,37 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
   text(342, -324, "B   ·   SCHLIESSEN", muted, 15);
   c.save();
   c.translate(0, -9);
-  c.scale(10.6, 8.6);
-  rect(0, 0, 78, 64, "#2d4356", 1);
-  for (const x of [-29, 0, 29])
-    for (const z of [-25, -7.5, 7.5, 25]) {
-      const col =
-        !x && z === -25
-          ? "#346456"
-          : x === 29 && z === -25
-            ? "#68513c"
-            : x === 29 && z === 25
-              ? "#444456"
-              : "#1c2a3c";
-      rect(x, z, x ? 19 : 27.5, Math.abs(z) === 25 ? 13 : 8, col, 0.48);
-    }
-  for (const q of [-1, 1]) {
-    for (let n = -37; n < 39; n += 2.1) {
-      rect(n, 15 * q, 0.92, 0.09, "#76909b");
-      if (n < 32 && n > -32) rect(17 * q, n, 0.08, 0.92, "#76909b");
-    }
+  const sx = 412 / halfWidth,
+    sz = 275 / halfDepth;
+  c.scale(sx, sz);
+  rect(0, 0, 2 * halfWidth, 2 * halfDepth, "#384f60", 1);
+  for (const { x, z, w, d } of lots) {
+    const col =
+      !x && z === -outerZ
+        ? "#346456"
+        : x === sideX && z === -outerZ
+          ? "#68513c"
+          : x === sideX && z === outerZ
+            ? "#444456"
+            : "#1c2a3c";
+    rect(x, z, w, d, "#27364a", 0.74);
+    rect(x, z, w - pavementWidth * 2, d - pavementWidth * 2, col, 0.48);
   }
-  for (let n = -37; n < 39; n += 2.1) rect(n, 0, 0.92, 0.09, "#76909b");
+  for (const b of parking)
+    rect(
+      b.x,
+      b.z,
+      b.vertical ? bayWidth : bayLength,
+      b.vertical ? bayLength : bayWidth,
+      "#354963",
+      0.28,
+    );
+  for (const z of avenues)
+    for (let n = -halfWidth + 1; n < halfWidth; n += 2.4)
+      rect(n, z, 1.18, 0.19, "#93a2a3");
+  for (const x of crossStreets)
+    for (let n = -halfDepth + 1; n < halfDepth; n += 2.4)
+      rect(x, n, 0.19, 1.18, "#93a2a3");
   for (const b of solids) {
     if (isBroken(f, b.slot)) continue;
     const color =
@@ -163,8 +193,12 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
   }
   for (const p of f.cars)
     if (p.hp && !p.driver && !p.rider) {
-      rect(p.x, p.z, 2.85, 1.58, amber, 0.44);
-      rect(p.x, p.z, 1.06, 1.3, "#55412c", 0.16);
+      c.save();
+      c.translate(p.x, p.z);
+      c.rotate(p.yaw);
+      rect(0, 0, 3.85, 1.75, amber, 0.44);
+      rect(0, 0, 1.3, 1.44, "#55412c", 0.16);
+      c.restore();
     }
   for (const o of f.objects) {
     if (o.kind === "burger" && !o.timer) {
@@ -179,19 +213,19 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
   }
   c.restore();
   for (const [i, t] of districts.entries()) {
-    const x = [-302, 0, 302][i % 3],
-      z = [-162, 29, 157][Math.floor(i / 3)];
+    const x = [-sideX, 0, sideX][i % 3] * sx,
+      z = [-outerZ + 9, 0, outerZ - 9][Math.floor(i / 3)] * sz - 9;
     const current = t === district(me.x, me.z);
     rect(x, z, 139, 25, current ? ice : "#101c30ef", 6);
     text(x, z, t.toUpperCase(), current ? "#101c30" : cream, 13);
   }
   for (const p of f.players) {
     if (p.dead || p.id === me.id) continue;
-    rect(p.x * 10.6, p.z * 8.6 - 9, 11, 11, "#ff6154", 6);
+    rect(p.x * sx, p.z * sz - 9, 11, 11, "#ff6154", 6);
   }
   c.save();
-  c.translate(me.x * 10.6, me.z * 8.6 - 9);
-  c.rotate(me.angle);
+  c.translate(me.x * sx, me.z * sz - 9);
+  c.rotate(Math.atan2(sz * Math.sin(me.angle), sx * Math.cos(me.angle)));
   c.fillStyle = ice;
   c.strokeStyle = "#03162c";
   c.lineWidth = 2.2;

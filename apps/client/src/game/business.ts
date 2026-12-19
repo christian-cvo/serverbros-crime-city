@@ -1,5 +1,5 @@
 import * as T from "three";
-import { stores } from "@serverbros/shared";
+import { stores, fuel } from "@serverbros/shared";
 import { box, part, bake } from "./shapes";
 import { sign } from "./architecture";
 
@@ -228,7 +228,7 @@ export function marquees(scene: T.Scene, floor: T.Group) {
   }
   const canopy = new T.Group();
   canopy.name = "frontage";
-  canopy.position.set(-26.5, 3.8, 22);
+  canopy.position.set(fuel.x, 3.8, fuel.z);
   box(canopy, 0, 0.32, 0, 8.43, 0.284, 2.1, white);
   box(canopy, 0, 0.498, 0, 8.56, 0.116, 2.21, red);
   box(canopy, 0, 0.574, 0, 8.16, 0.046, 1.83, 0x847879);
@@ -238,11 +238,11 @@ export function marquees(scene: T.Scene, floor: T.Group) {
       q < 0 ? Math.PI : 0;
     box(canopy, 4.11 * q, 0, 0, 0.184, 0.782, 2.11, red);
     box(canopy, 4.222 * q, 0, 0, 0.057, 0.127, 2.15, gold);
-    const x = -26.5 + q * 3.5;
-    box(floor, x, 1.92, 22, 0.174, 3.72, 0.174, dark);
-    box(floor, x, 0.57, 22, 0.33, 0.978, 0.326, red);
+    const x = fuel.x + q * 3.5;
+    box(floor, x, 1.92, fuel.z, 0.174, 3.72, 0.174, dark);
+    box(floor, x, 0.57, fuel.z, 0.33, 0.978, 0.326, red);
     for (const y of [0.35, 0.756])
-      box(floor, x, y, 22, 0.343, 0.142, 0.345, white);
+      box(floor, x, y, fuel.z, 0.343, 0.142, 0.345, white);
     for (const j of [-1, 1])
       box(
         canopy,

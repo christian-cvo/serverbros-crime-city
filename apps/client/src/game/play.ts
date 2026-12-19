@@ -13,6 +13,9 @@ import * as T from "three";
 import { Client, type Room } from "colyseus.js";
 import {
   Arena,
+  arenaSkin,
+  fuel,
+  parkingBay,
   ShoutDeck,
   shouts,
   shoutCooldown,
@@ -92,7 +95,7 @@ export function mount(host: HTMLElement, room?: Room) {
     fire = false,
     yaw = 0.49,
     pitch = 0.68,
-    zoom = 19,
+    zoom = 22,
     lock = false,
     lastMid = -500,
     slot = 0,
@@ -107,7 +110,7 @@ export function mount(host: HTMLElement, room?: Room) {
   function reset() {
     yaw = 0.49;
     pitch = 0.68;
-    zoom = 19;
+    zoom = 22;
     rot = false;
   }
   function stop() {
@@ -124,19 +127,19 @@ export function mount(host: HTMLElement, room?: Room) {
       if (e.repeat) return;
       if (
         e.code === "KeyV" &&
-        !e.altKey &&
         !e.ctrlKey &&
         !e.metaKey &&
         !mapOpen &&
         !disconnected
       ) {
+        e.preventDefault();
         const me = frame?.players.find((a) => a.id === id),
           now = performance.now();
         if (!me || me.dead || !me.hp || now < nextShout) return;
         nextShout = now + shoutCooldown;
-        if (room) room.send("shout");
+        if (room) room.send("shout", e.altKey);
         else {
-          const event = deck.pick(id, now);
+          const event = deck.pick(id, now, e.altKey);
           if (event) hear(event);
         }
       }
@@ -167,7 +170,7 @@ export function mount(host: HTMLElement, room?: Room) {
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onwheel = (e) => {
     e.preventDefault();
-    if (!lock) zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 13, 23);
+    if (!lock) zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 13, 27);
   };
   // Pointer events send one pointerdown for a chord: pressing fire while
   // already holding focus arrives as a pointermove with both button bits set.
@@ -182,6 +185,7 @@ export function mount(host: HTMLElement, room?: Room) {
     if (!(e.buttons & 4)) rot = false;
   }
   canvas.onpointerdown = (e) => {
+    effects.control.blur();
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     started = true;
@@ -196,6 +200,8 @@ export function mount(host: HTMLElement, room?: Room) {
     }
   };
   canvas.onpointermove = (e) => {
+    // A drag that began over a HUD control must never become a shot.
+    if (e.buttons && !canvas.hasPointerCapture(e.pointerId)) return;
     buttons(e);
     if (rot) {
       yaw -= (e.clientX - mx) * 0.009;
@@ -212,9 +218,9 @@ export function mount(host: HTMLElement, room?: Room) {
   let frame: Frame | undefined;
   const actors = new Map<string, ReturnType<typeof avatar>>();
   const damage = streetDamage(world, blocks, sim.barrels.length),
-    effects = feedback(signal, id),
+    effects = feedback(signal, id, host),
     props = sim.barrels.map((o) => {
-      const mesh = barrel(o.z === 22);
+      const mesh = barrel(o.z === fuel.z);
       mesh.position.set(o.x, 0, o.z);
       world.add(mesh);
       return mesh;
@@ -258,11 +264,16 @@ export function mount(host: HTMLElement, room?: Room) {
     const now = performance.now();
     if (actor.id !== id && caption?.speaker === id && caption.until > now)
       return;
-    caption = { speaker: actor.id, line, until: now + 1950 };
+    caption = {
+      speaker: actor.id,
+      line: event.radio ? `Chris · Funk: ${line}` : line,
+      until: now + Math.min(4300, Math.max(1950, 1100 + line.length * 88)),
+    };
     const dx = actor.x - me.x,
       dz = actor.z - me.z;
     void effects.shout(
-      event.clip,
+      event,
+      actor.skin,
       (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / 10,
       0.95 / (1 + 0.092 * Math.hypot(dx, dz)),
     );
@@ -277,7 +288,7 @@ export function mount(host: HTMLElement, room?: Room) {
   room?.onLeave(left);
   if (!room) {
     sim.join(id, "Chris");
-    sim.join("bot", "Dega · Bot");
+    sim.join("bot", "Dega · Bot").skin = "lpc_milo";
     receive(sim.view(id));
   }
   const ray = new T.Raycaster(),
@@ -420,11 +431,11 @@ export function mount(host: HTMLElement, room?: Room) {
     }
     const player = frame.players.find((a) => a.id === id)!;
     const focusing = aim && !rot && !mapOpen && !player.driver && !player.dead;
-    const desiredZoom = focusing && !lock ? 0.87 : 1;
+    const desiredZoom = lock ? 1 : focusing ? 0.87 : player.driver ? 1.26 : 1;
     zoomFactor +=
       (desiredZoom - zoomFactor) * (still ? 1 : 1 - Math.exp(-dt * 20));
     const w =
-        Math.min(24, Math.max(zoom, ((zoom * W) / H) * 0.54)) * zoomFactor,
+        Math.min(28, Math.max(zoom, ((zoom * W) / H) * 0.54)) * zoomFactor,
       h = (w * H) / W;
     Object.assign(camera, {
       left: -w / 2,
@@ -518,8 +529,13 @@ export function mount(host: HTMLElement, room?: Room) {
     for (const a of actors.values()) a.g.visible = false;
     for (const a of f.players) {
       let rig = actors.get(a.id);
-      if (!rig) {
-        rig = avatar(a.id === id, a.skin);
+      const skin = arenaSkin(a.skin);
+      if (!rig || rig.skin !== skin) {
+        if (rig) {
+          world.remove(rig.g);
+          dispose(rig.g);
+        }
+        rig = avatar(skin);
         world.add(rig.g);
         actors.set(a.id, rig);
         rig.g.position.set(a.x, 0, a.z);
@@ -591,7 +607,15 @@ export function mount(host: HTMLElement, room?: Room) {
         a.hit ? "#ffcd42" : "white",
       );
       if (caption?.speaker === a.id && caption.until > now) {
-        tag(tx, ty - 36, caption.line, "#ffde72", 16);
+        const text = caption.line;
+        ctx.font = "900 16px system-ui";
+        const width = ctx.measureText(text).width;
+        const size = Math.min(16, (16 * Math.max(1, W - 36)) / width);
+        const half = (width * size) / 32 + 10;
+        const cx = Math.max(half + 6, Math.min(tx, W - half - 6)),
+          cy = Math.max(18, ty - 36);
+        panel(cx - half, cy - 14, half * 2, 28);
+        tag(cx, cy, text, "#ffde72", size);
       }
       panel(tx - 38, ty + 10, 76, 8);
       ctx.fillStyle = a.id === id ? "#4aeafa" : "#ff4754";
@@ -765,6 +789,8 @@ export function mount(host: HTMLElement, room?: Room) {
     }
     if (me.car >= 0) {
       const car = f.cars[me.car];
+      if (me.driver && Math.abs(car.travel) < 0.012 && parkingBay(car))
+        tag(W / 2, 107, "P · Sauber geparkt", "#9affaf", 14);
       if (!me.driver)
         tag(
           W / 2,
@@ -815,7 +841,7 @@ export function mount(host: HTMLElement, room?: Room) {
         13,
       );
     }
-    if (me.bonus) tag(105, 78, `Prämie ${me.bonus}`, yellow);
+    if (me.bonus) tag(105, 121, `Prämie ${me.bonus}`, yellow);
     if (f.feed) tag(W / 2, 36, f.feed);
     if (me.dead)
       tag(W / 2, H / 2, "Erwischt!  " + Math.ceil(me.dead / 30), yellow, 31);
@@ -833,14 +859,14 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 118,
-        "WASD laufen · Shift Sprint · Leertaste Rolle · 1–4 Waffen · R laden",
+        "WASD laufen · Shift Sprint · Leertaste Rolle · 1–4 Waffen · R laden · Rad Zoom",
         whiteColor,
         13,
       );
       tag(
         W / 2,
         H - 95,
-        "Mausrad: Kamera · E Auto / Vorräte / Beute · V Pöbeln · B Karte · M Ton · H Hilfe",
+        "E Auto/Beute · V Pöbeln · Alt+V Chris-Funk · B Karte · M Ton · H Hilfe",
         cyan,
         13,
       );
@@ -872,6 +898,7 @@ export function mount(host: HTMLElement, room?: Room) {
       }
       effects.cursor(ctx, me, cx, cy, px, distance, focusing, still, phase);
     }
+    effects.control.visible(!mapOpen && !key.has("Tab"));
     if (mapOpen) cityPlan(ctx, f, me);
     else if (key.has("Tab")) {
       panel(W / 2 - 160, 90, 320, 58 + f.board.length * 30);

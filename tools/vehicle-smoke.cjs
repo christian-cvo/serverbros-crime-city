@@ -276,15 +276,63 @@ const audio = (page) => page.evaluate(() => window.soundReport());
         await page.mouse.down({ button: "middle" });
         await page.mouse.move(454, 380);
         await page.mouse.up({ button: "middle" });
-        await page.keyboard.down("Shift");
-        await page.keyboard.down("a");
-        await until(() => latest(i).px <= -10.5, "reach Komet GT");
-        await page.keyboard.up("a");
-        await page.keyboard.up("Shift");
+        // The pair of spawn points face a two-way avenue, with the GT in a
+        // raised bay. Cross the street on foot, then park along the kerb.
+        if (i) {
+          await page.keyboard.down("a");
+          await until(
+            () => latest(i).px <= latest(i).x + 0.74,
+            "walk across to GT",
+          );
+          await page.keyboard.up("a");
+        }
+        await page.keyboard.down("s");
+        await until(() => latest(i).pz >= latest(i).z - 1.92, "reach Komet GT");
+        await page.keyboard.up("s");
         await wait(page, "Einsteigen");
       }),
     );
+    const slider = p.getByRole("slider", { name: "Spiellautstärke" });
+    const expectLevel = async (page, percent) => {
+      await page.waitForFunction(
+        (pct) => Math.abs(window.soundReport().bus - pct / 100) < 0.001,
+        percent,
+        { polling: 50, timeout: 4000 },
+      );
+      assert.equal(
+        await page
+          .getByRole("slider", { name: "Spiellautstärke" })
+          .inputValue(),
+        String(percent),
+      );
+    };
+    await Promise.all(pages.map((page) => expectLevel(page, 30)));
+    // Exercise native range, keyboard increments and mute; do not inject values.
+    await slider.press("End");
+    await expectLevel(p, 100);
+    await slider.press("ArrowLeft");
+    await expectLevel(p, 99);
+    await slider.press("Home");
+    await expectLevel(p, 0);
+    await p.getByRole("button", { name: "Ton an (M)" }).click();
+    await expectLevel(p, 99);
+    await slider.click();
+    const level = Number(await slider.inputValue());
+    assert(level >= 47 && level <= 53);
+    await expectLevel(p, level);
+    await expectLevel(q, 30);
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem("scc.volume")),
+      String(level),
+    );
+    assert.equal(latest(0).mag, 12, "range must not trigger fire");
+    console.log(
+      "PASS master bus 30% from first unlock, keyboard, click, mute/restore, stored",
+      level,
+      "second player 30%",
+    );
     await p.keyboard.press("e");
+    await wait(p, "Sauber geparkt");
     await wait(p, "Linksklick Hupe");
     await wait(p, "km/h");
     await q.keyboard.press("e");
@@ -298,15 +346,21 @@ const audio = (page) => page.evaluate(() => window.soundReport());
     await delay(400);
     assert.equal(latest(0).mag, 12, "driver must not shoot");
     console.log("PASS driver HUD, passenger, horn without firing");
-    await p.keyboard.down("w");
-    await until(() => latest(0).x > -11.5, "first gear");
+    // Hold the brake before accelerating. Under slow software rendering, a
+    // second keydown can otherwise arrive after the entire run to the bumper.
     await p.keyboard.down("Space");
-    await until(() => latest(0).x > 4, "brake under throttle");
-    await p.keyboard.up("Space");
+    await until(() => latest(0).brake, "handbrake");
+    await p.keyboard.down("w");
+    await until(() => seen[0].some((s) => s.travel > 0.15), "first gear");
+    await until(
+      () => seen[0].some((s) => s.skid > 0.25 && s.brake),
+      "brake under throttle",
+    );
     await until(
       () => latest(0).bumpAt > 0 && latest(1).bumpAt > 0,
       "bumper impact",
     );
+    await p.keyboard.up("Space");
     await p.keyboard.up("w");
     await delay(670);
     const other = new Map(seen[1].map((s) => [s.t, s]));
@@ -319,7 +373,7 @@ const audio = (page) => page.evaluate(() => window.soundReport());
       common++;
     }
     assert(common >= 5);
-    assert(latest(0).x <= 8.151 && latest(0).x > 7.7);
+    assert(Math.abs(latest(0).x - (12.5 - 3.85)) < 0.005);
     assert(seen.every((arr) => arr.some((f) => f.skid > 0.25 && f.brake)));
     console.log(
       "PASS matched driver/passenger motion on",
@@ -368,7 +422,7 @@ const audio = (page) => page.evaluate(() => window.soundReport());
     await delay(720);
     for (const page of pages) {
       const a = await audio(page);
-      assert(a.bus > 0.99);
+      await expectLevel(page, page === p ? level : 30);
       assert(a.layers.every((l) => l.ended));
       assert(a.volume < 0.001);
     }

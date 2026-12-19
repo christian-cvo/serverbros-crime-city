@@ -1,6 +1,10 @@
 import { it, expect } from "vitest";
 import {
   Arena,
+  place,
+  halfWidth,
+  kerbZ,
+  innerStalls,
   rest,
   controls,
   dist,
@@ -39,21 +43,21 @@ it("sends a single confirmed damage value, never a hit on shield or empty air", 
 });
 it("intersects the nearest edge and does not shoot through a grazing corner or the world border", () => {
   const { a, p, q, shoot } = range();
-  Object.assign(p, { x: -6, z: -4 });
-  Object.assign(q, { x: -6, z: 0 });
+  Object.assign(p, { x: innerStalls[1], z: -kerbZ - 2 });
+  Object.assign(q, { x: innerStalls[1], z: 0 });
   const [t] = shoot(0, { angle: Math.PI / 2 });
   expect(t.impact).toBe("metal");
-  expect(t.end.z).toBeCloseTo(-2.875, 3);
+  expect(t.end.z).toBeCloseTo(-kerbZ - 0.875, 3);
   expect(q.hp).toBe(100);
   expect(a.view(q.id).shots).toHaveLength(0);
   const edge = range();
-  Object.assign(edge.p, { x: 38, z: 1 });
-  expect(edge.shoot()[0].end.x).toBeCloseTo(39, 3);
+  Object.assign(edge.p, { x: halfWidth - 1, z: 1 });
+  expect(edge.shoot()[0].end.x).toBeCloseTo(halfWidth, 3);
   const corner = range();
-  Object.assign(corner.p, { x: -5, z: -3.7999 });
+  Object.assign(corner.p, { x: innerStalls[1] + 1, z: -kerbZ - 1.7999 });
   const [s] = corner.shoot(0, { angle: Math.PI / 4 });
   expect(s.impact).toBe("metal");
-  expect(s.end.z).toBeCloseTo(-2.875, 3);
+  expect(s.end.z).toBeCloseTo(-kerbZ - 0.875, 3);
 });
 it("selects by distance rather than join order and caps lethal damage at remaining HP", () => {
   const { a, q, shoot, p } = range();
@@ -121,8 +125,8 @@ it("one shell makes seven simultaneous rays, with tight aimed spread, damage fal
 });
 it("a single shell cannot both break intact glass and hit through that same pane", () => {
   const { p, q, shoot, a } = range();
-  Object.assign(p, { x: 2.04, z: 23.6 });
-  Object.assign(q, { x: 2.04, z: 26.3 });
+  Object.assign(p, place(2.04, 23.6));
+  Object.assign(q, place(2.04, 26.3));
   const rays = shoot(2, { angle: Math.PI / 2 });
   expect(rays.every((t) => t.impact === "glass")).toBe(true);
   expect(q.hp).toBe(100);
@@ -190,7 +194,7 @@ it("SMG and shotgun damage fades over distance rather than changing at an arbitr
 it("wood, concrete, glass and water have distinct contacts, fish knocks back but cannot hit at distance", () => {
   const probe = (x: number, z: number, angle: number) => {
     const { p, shoot } = range();
-    Object.assign(p, { x, z });
+    Object.assign(p, place(x, z));
     return shoot(0, { angle })[0].impact;
   };
   expect(probe(-3, 3, Math.PI / 2)).toBe("wood");
@@ -206,14 +210,16 @@ it("wood, concrete, glass and water have distinct contacts, fish knocks back but
 
 it("filters individual pellet endpoints but preserves a visible shooter's firing event", () => {
   const { p, q, shoot, a } = range();
-  shoot(2, { angle: -1.2 });
+  p.z = q.z = -kerbZ - 2.2;
+  shoot(2, { angle: -1.1 });
   const own = a.view(p.id).shots,
     visible = a.view(q.id).shots;
   expect(own).toHaveLength(7);
   expect(visible).toHaveLength(5);
   expect(visible).toEqual(own.filter((t) => clearPath(q, t.end)));
   const lane = range();
-  lane.shoot(1, { angle: -1.1 });
+  lane.p.z = lane.q.z = -kerbZ - 2.2;
+  lane.shoot(1, { angle: -0.94 });
   const view = lane.a.view(lane.q.id);
   expect(view.shots).toEqual([]);
   expect(view.players.find((v) => v.id === lane.p.id)).toMatchObject({

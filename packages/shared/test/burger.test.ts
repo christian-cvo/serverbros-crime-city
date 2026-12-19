@@ -1,6 +1,9 @@
 import { it, expect } from "vitest";
 import {
   Arena,
+  place,
+  kerbZ,
+  innerStalls,
   clearPath,
   walk,
   rest,
@@ -13,11 +16,17 @@ import {
   controls,
 } from "../src/burger";
 it("cars block shots and movement, not an open lane", () => {
-  expect(clearPath({ x: -6, z: -4 }, { x: -6, z: 0 })).toBe(false);
+  expect(
+    clearPath(
+      { x: innerStalls[1], z: -kerbZ - 2 },
+      { x: innerStalls[1], z: 0 },
+    ),
+  ).toBe(false);
   expect(clearPath({ x: -3, z: 0 }, { x: 3, z: 0 })).toBe(true);
-  let p = { x: -6, z: 0 };
+  let p = { x: innerStalls[1], z: 0 };
   for (let i = 0; i < 80; i++) p = walk(p, 0, -1, 0.3);
-  expect(p.z).toBeGreaterThan(-1);
+  expect(p.z).toBeGreaterThan(-kerbZ + 0.875);
+  expect(p.z).toBeLessThan(-kerbZ + 1.52);
   expect(free(p)).toBe(true);
   expect(solids.length).toBeGreaterThan(5);
 });
@@ -34,16 +43,17 @@ it("kills, protects respawn and filters hidden players", () => {
   for (let i = 0; i < 90; i++) a.tick(new Map());
   expect(q.hp).toBe(100);
   expect(q.shield).toBeGreaterThan(0);
-  Object.assign(p, { x: -6, z: -4 });
-  Object.assign(q, { x: -6, z: 0 });
+  Object.assign(p, { x: innerStalls[1], z: -kerbZ - 2 });
+  Object.assign(q, { x: innerStalls[1], z: 0 });
   expect(a.view("x").players.length).toBe(1);
 });
 it("a barrel ruptures once, hurts nearby actors and resets", () => {
   const a = new Arena(),
     p = a.join("A", "A"),
     q = a.join("B", "B");
-  Object.assign(p, { x: 0, z: -2, shield: 0 });
-  Object.assign(q, { x: 2, z: -1, shield: 0 });
+  const b = a.barrels[0];
+  Object.assign(p, { x: b.x - 2, z: b.z, shield: 0 });
+  Object.assign(q, { x: b.x, z: b.z + 1, shield: 0 });
   for (let i = 0; i < 9; i++) a.tick(new Map([["A", { ...rest, fire: true }]]));
   expect(a.view("A").barrels[0].hp).toBe(0);
   expect(q.hp).toBeLessThan(100);
@@ -110,18 +120,18 @@ it("station chain, glass, burger, bounce and bounty", () => {
   const a = new Arena(),
     p = a.join("a", "A"),
     q = a.join("b", "B");
-  Object.assign(p, { x: -33, z: 22, shield: 0 });
+  Object.assign(p, { ...place(-33, 22), shield: 0 });
   for (let i = 0; i < 9; i++) a.tick(new Map([["a", { ...rest, fire: true }]]));
   expect(a.barrels.slice(4, 7).every((o) => !o.hp)).toBe(true);
-  Object.assign(p, { x: 2, z: 24 });
+  Object.assign(p, place(2, 24));
   a.tick(new Map([["a", { ...rest, fire: true, angle: Math.PI / 2 }]]));
   for (let i = 0; i < 8; i++)
     a.tick(new Map([["a", { ...rest, fire: true, angle: Math.PI / 2 }]]));
   expect(a.objects.some((o) => o.kind === "glass" && o.timer)).toBe(true);
-  Object.assign(p, { x: -2, z: -3.8, hp: 30 });
+  Object.assign(p, { ...place(-2, -3.8), hp: 30 });
   a.tick(new Map());
   expect(p.hp).toBeGreaterThan(30);
-  Object.assign(p, { x: 0, z: -23 });
+  Object.assign(p, place(0, -23));
   a.tick(new Map());
   expect(p.air).toBeGreaterThan(0);
   q.shield = 0;
@@ -160,16 +170,18 @@ it("loads only missing shells, keeps inserted rounds on switch and auto-loads em
 it("glass and the full car body block prediction and authoritative movement", () => {
   const a = new Arena(),
     p = a.join("A", "A");
-  Object.assign(p, { x: 2, z: 23.6 });
+  Object.assign(p, place(2, 23.6));
   const go = () => a.tick(new Map([["A", { ...rest, z: 1 }]]));
   for (let i = 0; i < 20; i++) go();
-  expect(p.z).toBeLessThan(25);
+  expect(p.z).toBeLessThan(stores[2].z + 3);
   a.tick(new Map([["A", { ...rest, angle: Math.PI / 2, fire: true }]]));
   for (let i = 0; i < 15; i++) go();
-  expect(p.z).toBeGreaterThan(25);
-  Object.assign(p, { x: -9, z: 0 });
+  expect(p.z).toBeGreaterThan(stores[2].z + 3);
+  const car = a.cars[0];
+  Object.assign(p, { x: car.x + 4, z: car.z });
   for (let i = 0; i < 32; i++) a.tick(new Map([["A", { ...rest, x: -1 }]]));
-  expect(p.x).toBeGreaterThan(-11);
+  expect(p.x).toBeGreaterThan(car.x + 1.925);
+  expect(p.x).toBeLessThan(car.x + 2.42);
 });
 it("only reachable objects, hydrant launches, bin moves, pickups equip", () => {
   const a = new Arena(),
@@ -204,7 +216,7 @@ it("drifting, run-over, car destruction and occupied vehicle visibility", () => 
     c = a.cars[2];
   Object.assign(p, { x: c.x, z: c.z + 1.6 });
   p.mag[0] = 4;
-  Object.assign(q, { x: 6, z: -15, shield: 0 });
+  Object.assign(q, { x: c.x + 6, z: c.z, shield: 0 });
   a.tick(new Map([["A", { ...rest, use: true, reload: true }]]));
   expect(p.driver).toBe(true);
   expect(p.reload).toBe(0);
@@ -239,8 +251,10 @@ it("connects all nine districts and shortcuts to the spawn without crossing a wa
   expect([...reached].sort()).toEqual([...districts].sort());
   expect(pickup.size).toBe(0);
   for (const { x, z } of stores) {
-    for (let i = -8; i <= 8; i++)
-      expect(seen.has(`${x},${z + i / 2}`)).toBe(true);
+    for (let i = -8; i <= 8; i++) {
+      expect(stand({ x, z: z + i / 2 }, a)).toBe(true);
+      expect(seen.has(`${Math.round(x * 2) / 2},${z + i / 2}`)).toBe(true);
+    }
   }
 });
 it("blocks impossible inputs; interrupted reload ends on death and respawn restores the chosen skin", () => {

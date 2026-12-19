@@ -3,16 +3,113 @@ import { junctions } from "./cityLife";
 import { roof, sign, shopWindow, townhouse, tree } from "./architecture";
 import { counter, marquees, storeWall } from "./business";
 import { cargo, chimney, crane } from "./docks";
-import { pavement } from "./pavement";
+import { pavement, surfaceY } from "./pavement";
 import * as T from "three";
 import { box, orb, part, bake } from "./shapes";
 import { parkedCar } from "./cars";
-import { solids, stores } from "@serverbros/shared";
+import { outfit, outfits } from "./outfits";
+import {
+  arenaSkin,
+  solids,
+  stores,
+  columns,
+  avenues,
+  junctionZ,
+  avenue,
+  pavementWidth,
+  place,
+} from "@serverbros/shared";
 const dark = 0x202136,
   white = 0xfff2d5,
   red = 0xe63825,
   glass = 0x26556a,
   gold = 0xffab0a;
+// Street furniture is in the static batch. Low planting stays on the private
+// setbacks, and lamp posts sit in the gaps at the ends of parking rows.
+function boulevard(floor: T.Group) {
+  for (const z of avenues)
+    for (const { x, w } of columns)
+      for (const q of [-1, 1]) {
+        const side = z + q * (avenue / 2 + 0.55),
+          u = x + q * (w / 2 - 3.77);
+        box(floor, u, 0.36, side, 0.224, 0.5, 0.224, dark);
+        box(floor, u, 1.94, side, 0.084, 3.68, 0.084, 0x354353);
+        box(floor, u, 3.76, side - q * 0.52, 0.09, 0.092, 1.13, dark);
+        box(floor, u, 3.75, side - q * 1.14, 0.37, 0.135, 0.79, dark);
+        box(floor, u, 3.658, side - q * 1.14, 0.287, 0.065, 0.69, 0xffdb8a);
+        box(floor, u, 2.4, side, 0.789, 0.876, 0.103, white);
+        box(floor, u, 2.4, side, 0.706, 0.795, 0.118, 0x196399);
+        for (const t of [-1, 1]) {
+          const a = side + t * 0.064;
+          box(floor, u - 0.132 * t, 2.4, a, 0.091, 0.535, 0.018, white);
+          box(floor, u + 0.126 * t, 2.502, a, 0.091, 0.254, 0.018, white);
+          for (const y of [2.403, 2.623])
+            box(floor, u, y, a, 0.273, 0.088, 0.018, white);
+        }
+        const v = z + q * (avenue / 2 + pavementWidth + 0.55);
+        for (const t of [-1, 1]) {
+          const a = x + t * (w / 2 - pavementWidth - 2.57);
+          box(floor, a, 0.142, v, 3.86, 0.088, 0.756, 0x8c5841);
+          box(floor, a, 0.198, v, 3.75, 0.052, 0.629, 0x495233);
+          for (let j = 0; j < 7; j++) {
+            const b = a + (j - 3) * 0.493;
+            const bush = part(
+              floor,
+              new T.IcosahedronGeometry(1),
+              b,
+              0.257,
+              v,
+              [0x53813d, 0x709a3d, 0x39755a][j % 3],
+            );
+            bush.scale.set(0.454, 0.221 + (j % 3) * 0.069, 0.369);
+            bush.rotation.y = j;
+            if (j % 2)
+              box(
+                floor,
+                b + 0.06,
+                0.517,
+                v - q * 0.179,
+                0.121,
+                0.128,
+                0.14,
+                j === 3 ? 0xffdda1 : 0xf16a34,
+              ).rotation.z = 0.56;
+          }
+        }
+      }
+}
+// Shade and scalloped canvas form a single occluder per table. Leave the low
+// furniture in the floor batch so it still reads when the canopy fades away.
+function parasol(scene: T.Scene, x: number, z: number) {
+  const shade = new T.Group();
+  shade.name = "frontage";
+  shade.position.set(x, 2.1, z);
+  box(shade, 0, -0.51, 0, 0.043, 1.3, 0.043, white);
+  const arc = Math.PI / 5;
+  for (let n = 0; n < 10; n++) {
+    const angle = n * arc,
+      hue = n % 2 ? white : x < -4 ? 0xf09213 : 0xd43a25;
+    part(
+      shade,
+      new T.CylinderGeometry(0.068, 1.01, 0.36, 1, 1, true, angle, arc),
+      0,
+      0.13,
+      0,
+      hue,
+    );
+    part(
+      shade,
+      new T.CylinderGeometry(1.01, 1.02, 0.117, 1, 1, true, angle, arc),
+      0,
+      -0.106,
+      0,
+      hue,
+    );
+  }
+  part(shade, new T.CylinderGeometry(0.059, 0.093, 0.11, 8), 0, 0.339, 0, gold);
+  bake(shade).material.side = T.DoubleSide;
+  scene.add(shade);
+}
 export function street(scene: T.Scene) {
   const floor = new T.Group();
   scene.add(floor);
@@ -20,26 +117,16 @@ export function street(scene: T.Scene) {
   pavement(scene, floor);
   let seed = 84;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let x = -13; x <= 13; x++)
-    for (const q of [-1, 1])
-      box(
-        floor,
-        x,
-        0.035,
-        q * 3.45,
-        0.99,
-        0.14,
-        0.23,
-        x % 3 === 0 ? red : white,
-      );
-  for (const x of [-5.2, -4.55, 1.6, 3.3, 4]) {
-    const z = x > 3 ? 3 : -3;
-    box(floor, x, 0.05, z, 0.4, 0.1, 0.4, dark);
+  boulevard(floor);
+  // Traffic cones belong inside the works yard, not in the driving lane.
+  for (const offset of [24, 24.7, 27, 32, 32.7]) {
+    const { x, z } = place(offset, -18.34);
+    box(floor, x, 0.136, z, 0.4, 0.078, 0.4, dark);
     part(
       floor,
       new T.CylinderGeometry(0.035, 0.18, 0.53, 12),
       x,
-      0.35,
+      0.435,
       z,
       0xff5609,
     );
@@ -47,7 +134,7 @@ export function street(scene: T.Scene) {
       floor,
       new T.CylinderGeometry(0.092, 0.12, 0.1, 12),
       x,
-      0.38,
+      0.465,
       z,
       white,
     );
@@ -253,23 +340,25 @@ export function street(scene: T.Scene) {
             0.029,
             white,
           );
-        for (const x of [-5.9, -2.8]) {
-          box(floor, x, 0.5, -4.37, 0.095, 0.85, 0.095, dark);
+        for (const x of [-5.97, -3.32]) {
+          const { z: patio } = place(x, -3.46);
+          parasol(scene, x, patio);
+          box(floor, x, 0.5, patio, 0.095, 0.85, 0.095, dark);
           part(
             floor,
             new T.CylinderGeometry(0.49, 0.488, 0.077, 18),
             x,
             0.94,
-            -4.37,
+            patio,
             0x94492e,
           );
-          box(floor, x - 0.093, 1, -4.347, 0.435, 0.032, 0.262, white);
+          box(floor, x - 0.093, 1, patio + 0.023, 0.435, 0.032, 0.262, white);
           part(
             floor,
             new T.CylinderGeometry(0.095, 0.064, 0.263, 8),
             x + 0.194,
             1.108,
-            -4.44,
+            patio - 0.07,
             red,
           );
           part(
@@ -277,28 +366,30 @@ export function street(scene: T.Scene) {
             new T.CylinderGeometry(0.11, 0.11, 0.041, 8),
             x + 0.194,
             1.25,
-            -4.44,
+            patio - 0.07,
             white,
           );
           box(
             floor,
             x + 0.2,
             1.326,
-            -4.44,
+            patio - 0.07,
             0.032,
             0.161,
             0.032,
             red,
           ).rotation.z = -0.249;
           for (const q of [-1, 1]) {
-            box(floor, x + q * 0.67, 0.35, -4.37, 0.08, 0.57, 0.08, dark);
-            orb(floor, x + q * 0.67, 0.63, -4.37, 0.223, 0.06, 0.223, red);
+            box(floor, x + q * 0.67, 0.35, patio, 0.08, 0.57, 0.08, dark);
+            orb(floor, x + q * 0.67, 0.63, patio, 0.223, 0.06, 0.223, red);
           }
         }
       }
     }
-    if (b.kind === "tree") tree(g, i, b.z < -18 && Math.abs(b.x) < 14, rand);
+    if (b.kind === "tree")
+      tree(g, i, b.z < -junctionZ && Math.abs(b.x) < 14, rand);
     if (b.kind === "car") {
+      g.position.y = surfaceY(b.x, b.z);
       parkedCar(g, i);
       continue;
     }
@@ -307,16 +398,6 @@ export function street(scene: T.Scene) {
     if (b.kind === "ammo") supplyCrate(g, i);
     if (b.kind === "fruit") fruitBarrow(g, i);
     bake(g);
-  }
-  for (const x of [-9.6, 1.45, 7.36]) {
-    box(floor, x, 1.9, -3.82, 0.06, 3.66, 0.06, dark);
-    box(floor, x, 3.72, -3.42, 0.08, 0.08, 0.86, dark);
-    box(floor, x, 3.72, -2.95, 0.32, 0.13, 0.67, dark);
-    box(floor, x, 3.636, -2.95, 0.25, 0.06, 0.566, 0xffdc87);
-    box(floor, x, 0.279, -3.82, 0.194, 0.389, 0.194, dark);
-    box(floor, x + 0.224, 2.522, -3.82, 0.425, 0.737, 0.055, 0x245054);
-    for (const y of [2.28, 2.78])
-      box(floor, x + 0.224, y, -3.82, 0.427, 0.054, 0.06, 0xffac20);
   }
   marquees(scene, floor);
   for (const { x, z } of junctions) {
@@ -347,13 +428,15 @@ export function street(scene: T.Scene) {
       Math.abs(Math.hypot(x / 10.1, (z + 25) / 4.55) - 1) < 0.18
     )
       continue;
-    box(floor, x, 0.154, z, 0.038, 0.127, 0.061, 0x42803b).rotation.z = 0.34;
+    const lawn = place(x, z);
+    box(floor, x, 0.154, lawn.z, 0.038, 0.127, 0.061, 0x42803b).rotation.z =
+      0.34;
     if (j % 3 === 0)
       box(
         floor,
         x - 0.024,
         0.223,
-        z,
+        lawn.z,
         0.109,
         0.081,
         0.099,
@@ -363,87 +446,24 @@ export function street(scene: T.Scene) {
   bake(floor);
   return blocks;
 }
-export function avatar(local: boolean, skin: string) {
+export function avatar(skinId: string) {
+  const skin = arenaSkin(skinId);
   const g = new T.Group(),
-    c =
-      (
-        {
-          lpc_rocco: 0xd64725,
-          lpc_milo: 0x15a875,
-          lpc_vera: 0x9939ce,
-          lpc_nova: 0x2d72bf,
-        } as Record<string, number>
-      )[skin] ?? (local ? 0x00bafb : 0xff293a),
-    s = 0xffad6b;
+    { shirt: c, skin: s, boot, trim, pants } = outfits[skin];
+  g.name = skin;
   const hips = new T.Group();
   g.add(hips);
   const feet = [-1, 1].map((q) => {
     const leg = new T.Group();
     leg.position.set(0, 0.61, q * 0.17);
     hips.add(leg);
-    box(leg, 0, -0.25, 0, 0.24, 0.51, 0.245, dark, 0.08);
-    box(leg, 0.07, -0.46, 0, 0.45, 0.24, 0.29, c, 0.08);
-    box(leg, 0.07, -0.55, 0, 0.46, 0.085, 0.3, white, 0.04);
+    box(leg, 0, -0.25, 0, 0.24, 0.51, 0.245, pants, 0.08);
+    box(leg, 0.07, -0.46, 0, 0.45, 0.24, 0.29, boot, 0.08);
+    box(leg, 0.07, -0.55, 0, 0.46, 0.085, 0.3, trim, 0.04);
     bake(leg);
     return leg;
   });
-  box(g, 0, 0.87, 0, 0.54, 0.67, 0.59, c, 0.13);
-  box(g, -0.3, 0.91, 0, 0.24, 0.52, 0.45, dark, 0.1);
-  orb(g, 0, 1.2, 0, 0.357, 0.143, 0.359, c);
-  orb(g, 0, 1.56, 0, 0.372, 0.39, 0.38, s);
-  orb(g, -0.087, 1.65, 0, 0.354, 0.39, 0.39, dark);
-  for (const q of [-1, 1]) {
-    orb(g, 0.323, 1.59, q * 0.142, 0.048, 0.083, 0.05, dark);
-  }
-  if (skin === "lpc_nova" || skin === "lpc_vera") {
-    orb(
-      g,
-      -0.24,
-      1.76,
-      0,
-      0.29,
-      0.39,
-      0.45,
-      skin === "lpc_vera" ? 0x852d22 : dark,
-    );
-    orb(g, -0.46, 1.51, 0, 0.18, 0.31, 0.2, dark);
-  } else if (skin === "lpc_milo") {
-    box(g, 0, 1.91, 0, 0.8, 0.29, 0.8, gold, 0.12);
-  } else if (local || skin === "lpc_rocco") {
-    orb(g, 0, 1.85, 0, 0.425, 0.24, 0.43, c);
-    orb(g, 0.33, 1.81, 0, 0.34, 0.05, 0.38, c);
-    orb(g, 0, 2.079, 0, 0.05, 0.045, 0.05, white);
-  } else {
-    for (let k = -1; k <= 1; k++)
-      orb(g, k * 0.21, 2 - 0.066 * Math.abs(k), 0, 0.136, 0.185, 0.126, red);
-    orb(g, 0.4, 1.47, 0, 0.21, 0.091, 0.14, gold);
-  }
-  box(g, -0.422, 0.88, 0, 0.06, 0.24, 0.34, 0x514450, 0.03);
-  box(g, 0, 0.66, 0, 0.56, 0.11, 0.61, 0x342935, 0.03);
-  box(g, 0.274, 0.69, 0, 0.04, 0.09, 0.13, gold);
-  for (const q of [-1, 1]) {
-    box(g, 0.285, 1.09, q * 0.11, 0.04, 0.22, 0.025, white);
-    box(g, 0.12, 1.59, q * 0.358, 0.39, 0.048, 0.045, dark);
-    box(g, 0.352, 1.59, q * 0.143, 0.088, 0.148, 0.22, dark, 0.04);
-    box(g, 0.4, 1.63, q * 0.143, 0.012, 0.024, 0.115, 0x84b0cf);
-  }
-  if (skin === "lpc_milo") {
-    box(g, 0.272, 0.95, 0, 0.027, 0.41, 0.42, 0x275958);
-    for (const q of [-1, 1])
-      box(g, 0.276, 0.93, q * 0.19, 0.028, 0.54, 0.055, gold);
-    box(g, 0.29, 1.83, 0, 0.53, 0.071, 0.86, gold, 0.032);
-  } else if (skin === "lpc_vera") {
-    for (const q of [-1, 1])
-      orb(g, 0, 1.56, q * 0.377, 0.157, 0.18, 0.085, gold);
-    orb(g, 0, 1.195, 0, 0.38, 0.093, 0.37, 0xf375ad);
-  } else if (skin === "lpc_rocco") {
-    for (const q of [-1, 1])
-      box(g, 0.242, 0.91, q * 0.18, 0.097, 0.475, 0.19, dark, 0.034);
-    box(g, 0.263, 0.94, 0, 0.12, 0.038, 0.44, gold);
-  } else if (skin === "lpc_nova") {
-    box(g, 0.266, 0.91, 0, 0.052, 0.424, 0.31, 0xefecde, 0.022);
-    orb(g, 0, 1.21, 0, 0.39, 0.127, 0.37, 0x30cee1);
-  }
+  outfit(g, skin);
   bake(g);
   // Separate upper arm, sleeve and hands: no frozen arm left in the baked chest.
   const arms = [-1, 1].map((side) => {
@@ -454,7 +474,17 @@ export function avatar(local: boolean, skin: string) {
     box(upper, 0, 0.5, 0, 0.265, 1, 0.26, c, 0.11);
     orb(upper, 0, 0.12, 0, 0.132, 0.24, 0.13, c);
     bake(upper);
-    box(fore, 0, 0.48, 0, 0.228, 1, 0.225, c, 0.08);
+    box(
+      fore,
+      0,
+      0.48,
+      0,
+      0.228,
+      1,
+      0.225,
+      skin === "lpc_milo" || skin === "lpc_vera" ? s : c,
+      0.08,
+    );
     box(fore, 0, 0.85, 0, 0.242, 0.19, 0.232, side > 0 ? dark : white, 0.035);
     if (side > 0) box(fore, 0, 0.85, 0.115, 0.14, 0.23, 0.06, gold, 0.015);
     bake(fore);
@@ -624,6 +654,7 @@ export function avatar(local: boolean, skin: string) {
   fish.position.set(0.5, 1.16, 0);
   bake(fish);
   return {
+    skin,
     carry: 0,
     arms,
     clip,

@@ -1,3 +1,4 @@
+import { place } from "./layout.js";
 import { guns } from "./weapons.js";
 import type { Actor } from "./burger.js";
 
@@ -19,7 +20,7 @@ export function fixture(kind: string) {
     : undefined;
 }
 function sites(kind: Fixture, w: number, d: number, at: number[][]) {
-  return at.map(([x, z], i) => ({ kind, x, z, w, d, i }));
+  return at.map(([x, z], i) => ({ kind, ...place(x, z), w, d, i }));
 }
 export const equipment = [
   ...sites("soda", 1, 0.85, [

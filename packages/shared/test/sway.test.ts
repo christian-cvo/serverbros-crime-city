@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   Arena,
+  halfWidth,
   rest,
   controls,
   step,
@@ -71,7 +72,7 @@ it("agrees with prediction, swings to both sides and does not change cadence or 
 });
 it("uses distance after collision, not keys: blocked at a wall, sliding and normalised diagonal", () => {
   const wall = lane();
-  Object.assign(wall.p, { x: 38.65, z: 0 });
+  Object.assign(wall.p, { x: halfWidth - 0.35, z: 0 });
   const [locked] = wall.tick({ x: 1, fire: true, run: true, angle: 0.7 });
   expect(wall.p.pace).toBe(0);
   expect(angle(locked)).toBeCloseTo(0.7, 7);

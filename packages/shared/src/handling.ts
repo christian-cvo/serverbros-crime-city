@@ -1,3 +1,4 @@
+import { halfWidth, halfDepth } from "./layout.js";
 import type { Actor, Keys, Point } from "./burger.js";
 import type { fleet } from "./districts.js";
 
@@ -185,8 +186,8 @@ export function driveCar(
     }
     const u = Math.abs(Math.cos(at.yaw)),
       v = Math.abs(Math.sin(at.yaw));
-    const ex = Math.abs(at.x) + coreX * u + coreZ * v + radius - 39,
-      ez = Math.abs(at.z) + coreX * v + coreZ * u + radius - 32;
+    const ex = Math.abs(at.x) + coreX * u + coreZ * v + radius - halfWidth,
+      ez = Math.abs(at.z) + coreX * v + coreZ * u + radius - halfDepth;
     if (ex > 0) add({ x: -Math.sign(at.x), z: 0, depth: ex });
     if (ez > 0) add({ x: 0, z: -Math.sign(at.z), depth: ez });
     for (const o of near) {

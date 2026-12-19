@@ -75,8 +75,8 @@ const impactY = (t: Trace) =>
     : t.impact === "car" || t.impact === "barrel"
       ? 0.86
       : 1.16;
-export function feedback(signal: AbortSignal, id: string) {
-  const sound = foley(signal);
+export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
+  const sound = foley(signal, host);
   type Report = {
     owner: string;
     slot: number;
@@ -679,16 +679,11 @@ export function feedback(signal: AbortSignal, id: string) {
       }
       c.restore();
     }
-    if (sound.muted) {
-      c.textAlign = "center";
-      c.fillStyle = "white";
-      c.font = "bold 13px system-ui";
-      c.fillText("Ton aus · M", 87, 100);
-    }
     c.restore();
   }
   return {
     observe,
+    control: sound.control,
     silence: sound.silence,
     shout: sound.shout,
     age,

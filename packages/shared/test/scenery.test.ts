@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import {
   Arena,
+  place,
   solids,
   fixtures,
   district,
@@ -174,9 +175,11 @@ it("a safe must be cracked before a single nearby player can collect the prize",
 });
 it("blast chains smash nearby stock, and a fast bumper can break through a roadblock", () => {
   const { a, p, tick } = setup();
-  Object.assign(p, { x: -33, z: 22 });
+  Object.assign(p, place(-33, 22));
   tick(p, { fire: true }, 9);
-  const pumpStock = fixtures.find((o) => o.kind === "ammo" && o.x === -28.8)!;
+  const pumpStock = fixtures.find(
+    (o) => o.kind === "ammo" && o.x === place(-28.8, 23.64).x,
+  )!;
   expect(isBroken(a, pumpStock.slot)).toBe(true);
   const o = first("barricade"),
     c = a.cars[0];

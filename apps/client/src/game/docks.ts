@@ -1,3 +1,4 @@
+import { halfWidth, halfDepth } from "@serverbros/shared";
 import * as T from "three";
 import { box, part, bake } from "./shapes";
 
@@ -146,11 +147,20 @@ export function chimney(g: T.Group) {
 export function waterfront(scene: T.Scene) {
   const quay = new T.Group();
   scene.add(quay);
-  box(quay, 0, -0.415, 0, 78.2, 0.764, 64.2, 0x62545a);
+  box(
+    quay,
+    0,
+    -0.415,
+    0,
+    2 * halfWidth + 0.2,
+    0.764,
+    2 * halfDepth + 0.2,
+    0x62545a,
+  );
   for (const side of [-1, 1]) {
     for (const vertical of [false, true]) {
-      const length = vertical ? 64 : 78,
-        at = (vertical ? 39 : 32) * side;
+      const length = 2 * (vertical ? halfDepth : halfWidth),
+        at = (vertical ? halfWidth : halfDepth) * side;
       const beam = (
         p: number,
         y: number,
@@ -169,7 +179,7 @@ export function waterfront(scene: T.Scene) {
         beam(j, 0.529, 0, 0.104, 0.53, 0.144, iron);
         beam(j, 0.789, 0, 0.144, 0.103, 0.155, gold);
         beam(j + 0.45, 0.384, 0, 0.76, 0.054, 0.277, white);
-        if (j % 4 === 0) {
+        if ((j + length / 2) % 4 === 0) {
           beam(j, -0.233, 0.217, 0.43, 0.973, 0.35, 0x593a30);
           beam(j, 0.257, 0.217, 0.456, 0.067, 0.362, 0xa96a3d);
           beam(j, 0.078, 0.217, 0.45, 0.083, 0.36, iron);
@@ -178,13 +188,13 @@ export function waterfront(scene: T.Scene) {
     }
   }
   // Small mooring fingers and dinghies. Low silhouettes avoid masking the edge.
-  for (const [x, z] of [
-    [-33, -35],
-    [6, -35],
-    [34, 35],
-    [-9, 35],
+  for (const [x, q] of [
+    [-halfWidth + 6, -1],
+    [6, -1],
+    [halfWidth - 7, 1],
+    [-9, 1],
   ]) {
-    const q = Math.sign(z);
+    const z = q * (halfDepth + 3);
     for (let j = -7; j <= 7; j++)
       box(
         quay,
@@ -224,10 +234,12 @@ export function waterfront(scene: T.Scene) {
   }
   const map = new T.CanvasTexture(canvas);
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(10, 10);
+  map.repeat.set(16, 16);
   map.colorSpace = T.SRGBColorSpace;
   const sea = new T.Mesh(
-    new T.PlaneGeometry(150, 150).rotateX(-Math.PI / 2),
+    new T.PlaneGeometry(2 * halfWidth + 120, 2 * halfDepth + 120).rotateX(
+      -Math.PI / 2,
+    ),
     new T.MeshStandardMaterial({ map }),
   );
   sea.position.y = -0.54;

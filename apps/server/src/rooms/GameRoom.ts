@@ -1,7 +1,14 @@
 // Game Room - Main gameplay simulation room (Colyseus state-based)
 
 import { Room, Client, ServerError } from "colyseus";
-import { Arena, controls, ShoutDeck, type Keys } from "@serverbros/shared";
+import {
+  Arena,
+  arenaSkin,
+  guestSkin,
+  controls,
+  ShoutDeck,
+  type Keys,
+} from "@serverbros/shared";
 import { verifySessionToken } from "../authentication/session.js";
 import { getDatabase, schema } from "../database/index.js";
 import { sql } from "drizzle-orm";
@@ -24,10 +31,14 @@ export class GameRoom extends Room {
       sessions: new Set(),
       players: new Set(),
     });
-    this.onMessage("shout", (client: Client) => {
+    this.onMessage("shout", (client: Client, radio: unknown) => {
       const actor = this.arena.people.get(client.sessionId);
       if (!actor || actor.dead || !actor.hp) return;
-      const event = this.shouts.pick(actor.id, performance.now());
+      const event = this.shouts.pick(
+        actor.id,
+        performance.now(),
+        radio === true,
+      );
       if (!event) return;
       for (const listener of this.clients) {
         if (!this.arena.people.has(listener.sessionId)) continue;
@@ -82,15 +93,7 @@ export class GameRoom extends Room {
   }
   onJoin(c: Client, options: { characterId?: string; sessionToken?: string }) {
     const id = c.sessionId;
-    const visitors = [
-      "default",
-      "default",
-      "lpc_milo",
-      "lpc_vera",
-      "lpc_rocco",
-      "lpc_nova",
-    ];
-    let skin = visitors[this.arena.people.size % visitors.length];
+    let skin: string;
     let name = "Gast-" + id.slice(0, 4);
     if (options.characterId !== undefined) {
       const auth =
@@ -107,7 +110,9 @@ export class GameRoom extends Room {
         .get();
       if (!row) throw new ServerError(403, "Figur unbekannt");
       name = row.name;
-      skin = row.skinId;
+      skin = arenaSkin(row.skinId);
+    } else {
+      skin = guestSkin([...this.arena.people.values()].map((a) => a.skin));
     }
     this.arena.join(id, name).skin = skin;
     registerSession(id);

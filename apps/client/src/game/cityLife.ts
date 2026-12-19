@@ -1,5 +1,11 @@
 import * as T from "three";
-import { solids } from "@serverbros/shared";
+import {
+  solids,
+  crossStreets,
+  avenues,
+  crossStreet,
+  avenue,
+} from "@serverbros/shared";
 import { waterfront } from "./docks";
 import { surfaceY } from "./pavement";
 
@@ -64,8 +70,11 @@ export function silhouette(block: T.Group) {
   };
 }
 
-export const junctions = [-17, 17].flatMap((x) =>
-  [-15, 0, 15].map((z) => ({ x: x - 3.32, z: z - 3.18 })),
+export const junctions = crossStreets.flatMap((x) =>
+  avenues.map((z) => ({
+    x: x - crossStreet / 2 - 0.42,
+    z: z - avenue / 2 - 0.42,
+  })),
 );
 function trafficLights(scene: T.Scene) {
   // One lit lens per junction. Unlit lenses and visors live in the static batch.
