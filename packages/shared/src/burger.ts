@@ -105,6 +105,8 @@ function make(id: string, name: string) {
     dead: 0,
     shield: 45,
     roll: 0,
+    vx: 0,
+    vz: 0,
     dx: 0,
     dz: 0,
     mag: [12, 30, 5, 1],
@@ -116,7 +118,15 @@ function make(id: string, name: string) {
   };
 }
 export type Actor = ReturnType<typeof make>;
-type Trace = Point & { end: Point; life: number; hit: boolean };
+type Trace = Point & {
+  end: Point;
+  life: number;
+  hit: boolean;
+  owner: string;
+  slot: number;
+  tick: number;
+  damage: number;
+};
 const starts = [
   [-3, 0],
   [3, 0],
@@ -136,12 +146,15 @@ export function step(p: Actor, k: Keys) {
     p.dz = k.z;
   }
   const dash = p.roll > 46;
+  const factor = k.x || k.z ? 0.59 : 0.77;
+  p.vx += (k.x - p.vx) * factor;
+  p.vz += (k.z - p.vz) * factor;
   Object.assign(
     p,
     walk(
       p,
-      dash ? p.dx : k.x,
-      dash ? p.dz : k.z,
+      dash ? p.dx : p.vx,
+      dash ? p.dz : p.vz,
       dash ? 0.32 : k.run ? 0.205 : 0.145,
     ),
   );
@@ -151,6 +164,26 @@ export class Arena {
   traces: Trace[] = [];
   feed = "";
   time = 0;
+  barrels = [
+    [2, -2],
+    [-5, 2],
+    [-9, -1.7],
+    [10, 2.4],
+  ].map(([x, z]) => ({ x, z, hp: 50, reset: 0 }));
+  hurt(p: Actor, t: Actor, damage: number, name: string) {
+    if (t.dead || t.shield) return;
+    t.hit = 5;
+    t.hp = Math.max(0, t.hp - damage);
+    if (t.hp) return;
+    t.dead = 90;
+    t.streak = 0;
+    if (p !== t) {
+      p.kills++;
+      p.streak++;
+    }
+    this.feed = `${p.name}  ›  ${name}  ›  ${t.name}`;
+  }
+
   join(id: string, name: string) {
     const p = make(id, name);
     this.spawn(p);
@@ -178,6 +211,7 @@ export class Arena {
     const me = this.people.get(id)!;
     return {
       time: this.time,
+      barrels: this.barrels.map((o) => ({ ...o })),
       feed: this.feed,
       players: [...this.people.values()].filter(
         (p) => p === me || (!p.dead && clearPath(me, p)),
@@ -190,6 +224,8 @@ export class Arena {
   }
   tick(inputs: Map<string, Keys>) {
     this.time++;
+    if (this.time % 180 === 0) this.feed = "";
+    for (const o of this.barrels) if (o.reset && !--o.reset) o.hp = 50;
     this.traces = this.traces.filter((t) => --t.life > 0);
     for (const p of this.people.values()) {
       if (p.dead) {
@@ -225,15 +261,32 @@ export class Arena {
       p.cd = cd;
       if (p.slot !== 3) p.mag[p.slot]--;
       for (let j = 0; j < count; j++) {
-        const a = k.angle + (j - (count - 1) / 2) * 0.072,
+        const a =
+            k.angle +
+            (p.slot === 1 ? Math.sin(this.time * 2.7) * 0.043 : 0) +
+            (j - (count - 1) / 2) * 0.072,
           dx = Math.cos(a),
           dz = Math.sin(a),
           end = { x: p.x, z: p.z };
-        let hit = false;
+        let hit = false,
+          dealt = 0;
         for (let d = 0.09; d <= range; d += 0.09) {
           const next = { x: p.x + d * dx, z: p.z + d * dz };
           if (!free(next, 0) || !clearPath(end, next)) break;
           Object.assign(end, next);
+          const prop = this.barrels.find((o) => o.hp && dist(o, end) < 0.39);
+          if (prop) {
+            prop.hp = Math.max(0, prop.hp - damage);
+            if (!prop.hp) {
+              prop.reset = 390;
+              for (const victim of this.people.values()) {
+                const radius = dist(prop, victim);
+                if (radius < 1.95 && clearPath(prop, victim))
+                  this.hurt(p, victim, Math.ceil(105 - 42 * radius), "Fass");
+              }
+            }
+            break;
+          }
           const t = [...this.people.values()].find(
             (o) =>
               o !== p && !o.dead && dist(o, end) < 0.43 && clearPath(end, o),
@@ -241,20 +294,24 @@ export class Arena {
           if (!t) continue;
           if (t.shield) break;
           hit = true;
-          t.hit = 5;
-          t.hp = Math.max(0, t.hp - damage);
+          dealt = Math.min(t.hp, damage);
+          this.hurt(p, t, damage, name);
           if (p.slot === 3)
             for (let l = 0; l < 9; l++) Object.assign(t, walk(t, dx, dz, 0.24));
-          if (!t.hp) {
-            t.dead = 90;
-            p.kills++;
-            p.streak++;
-            t.streak = 0;
-            this.feed = p.name + "  ›  " + name + "  ›  " + t.name;
-          }
+
           break;
         }
-        this.traces.push({ x: p.x, z: p.z, end, life: 4, hit });
+        this.traces.push({
+          x: p.x,
+          z: p.z,
+          end,
+          life: 5,
+          hit,
+          owner: p.id,
+          slot: p.slot,
+          tick: this.time,
+          damage: dealt,
+        });
       }
     }
   }

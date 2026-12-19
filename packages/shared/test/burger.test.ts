@@ -26,3 +26,18 @@ it("kills, protects respawn and filters hidden players", () => {
   Object.assign(q, { x: -6, z: 0 });
   expect(a.view("x").players.length).toBe(1);
 });
+it("a barrel ruptures once, hurts nearby actors and resets", () => {
+  const a = new Arena(),
+    p = a.join("A", "A"),
+    q = a.join("B", "B");
+  Object.assign(p, { x: 0, z: -2, shield: 0 });
+  Object.assign(q, { x: 2, z: -1, shield: 0 });
+  for (let i = 0; i < 9; i++) a.tick(new Map([["A", { ...rest, fire: true }]]));
+  expect(a.view("A").barrels[0].hp).toBe(0);
+  expect(q.hp).toBeLessThan(100);
+  expect(p.hp).toBe(100);
+  const hp = q.hp;
+  for (let i = 0; i < 410; i++) a.tick(new Map());
+  expect(q.hp).toBe(hp);
+  expect(a.view("A").barrels[0].hp).toBe(50);
+});

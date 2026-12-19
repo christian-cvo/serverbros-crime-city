@@ -5,7 +5,7 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # Install pnpm
-RUN corepack enable && corepack prepare pnpm@9.4.0 --activate
+RUN apk add --no-cache python3 make g++ && npm install -g pnpm@9.4.0
 
 # Copy package files
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -25,7 +25,7 @@ COPY . .
 # Build both halves of the same revision in CI
 RUN pnpm --filter=@serverbros/shared --filter=@serverbros/protocol --filter=@serverbros/physics --filter=@serverbros/content-schema --filter=@serverbros/server run build
 
-RUN pnpm --filter=@serverbros/client run build
+RUN pnpm --filter=@serverbros/client run build && pnpm exec vitest run packages/shared/test/burger.test.ts
 # Stage 2: Production runtime
 FROM node:20-alpine AS runtime
 
@@ -55,8 +55,8 @@ COPY --from=builder /app/pnpm-workspace.yaml ./
 COPY --from=builder /app/pnpm-lock.yaml ./
 
 # Install production dependencies
-RUN corepack enable && corepack prepare pnpm@9.4.0 --activate && \
-    pnpm install --frozen-lockfile --prod
+RUN apk add --no-cache python3 make g++ && npm install -g pnpm@9.4.0 && \
+    pnpm install --frozen-lockfile --prod && apk del python3 make g++ && cd apps/server && node -e "require('better-sqlite3')(':memory:').close()"
 
 # Create data directory
 RUN mkdir -p /app/data && chown -R 1001:1001 /app/data
