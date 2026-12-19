@@ -1,5 +1,6 @@
+import { surfaceY } from "./pavement";
 import * as T from "three";
-import { solids, stores, type Frame } from "@serverbros/shared";
+import { solids, type Frame } from "@serverbros/shared";
 
 // Soft ambient contact layer, instanced once per scene, no full-screen postprocess.
 export function streetLight(world: T.Scene) {
@@ -27,17 +28,7 @@ export function streetLight(world: T.Scene) {
   const mark = new T.Object3D();
   let index = 0;
   function spot(x: number, z: number, w: number, d: number, yaw = 0) {
-    const roadside =
-      Math.abs(z) < 3.35 ||
-      Math.abs(Math.abs(z) - 15) < 3.38 ||
-      Math.abs(Math.abs(x) - 17) < 2.78;
-    const y = stores.some(
-      (a) => Math.abs(x - a.x) < 4.03 && Math.abs(z - a.z) < 3.15,
-    )
-      ? 0.174
-      : roadside
-        ? 0.027
-        : 0.129;
+    const y = surfaceY(x, z) + 0.024;
     mark.position.set(x, y, z);
     mark.rotation.y = -yaw;
     mark.scale.set(w, 1, d);
@@ -48,7 +39,13 @@ export function streetLight(world: T.Scene) {
     spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
   }
   const permanent = index;
-  const signs = world.getObjectsByProperty("name", "frontage");
+  const signs = world.getObjectsByProperty("name", "frontage").map((sign) => ({
+    sign,
+    size: new T.Box3()
+      .setFromObject(sign)
+      .getSize(new T.Vector3())
+      .multiplyScalar(0.5),
+  }));
   return (f: Frame, s: number, co: number, pitch: number) => {
     index = permanent;
     for (const a of f.players)
@@ -59,7 +56,7 @@ export function streetLight(world: T.Scene) {
       if (a.kind !== "glass" && !a.timer) spot(a.x, a.z, 1.09, 1.02);
     layer.count = index;
     layer.instanceMatrix.needsUpdate = true;
-    for (const sign of signs) {
+    for (const { sign, size } of signs) {
       const at = sign.position;
       sign.visible = !f.players.some((a) => {
         const x = at.x - a.x,
@@ -67,8 +64,12 @@ export function streetLight(world: T.Scene) {
           u = x * s + z * co;
         return (
           u > 0 &&
-          u * Math.tan(pitch) < at.y + 0.6 &&
-          Math.abs(x * co - z * s) < 4.3
+          (u - size.x * Math.abs(s) - size.z * Math.abs(co)) * Math.tan(pitch) <
+            at.y + size.y &&
+          Math.abs(x * co - z * s) <
+            size.x * Math.abs(co) +
+              size.z * Math.abs(s) +
+              (a.car >= 0 ? 2.1 : 0.51)
         );
       });
     }

@@ -1,3 +1,4 @@
+import { surfaceY } from "./pavement";
 import * as T from "three";
 import type { Frame, Point } from "@serverbros/shared";
 import { gearbox } from "./motors";
@@ -121,7 +122,7 @@ export function rubberMarks(world: T.Scene) {
       strips.shift();
     marks.count = strips.length;
     strips.forEach(({ x, z, yaw, len, tick }, k) => {
-      wheel.position.set(x, 0.016, z);
+      wheel.position.set(x, surfaceY(x, z) + 0.016, z);
       wheel.rotation.y = yaw;
       wheel.scale.set(
         len + 0.046,

@@ -1,3 +1,8 @@
+import { junctions } from "./cityLife";
+import { roof, sign, shopWindow, townhouse, tree } from "./architecture";
+import { counter, marquees, storeWall } from "./business";
+import { cargo, chimney, crane } from "./docks";
+import { pavement } from "./pavement";
 import * as T from "three";
 import { box, orb, part, bake } from "./shapes";
 import { parkedCar } from "./cars";
@@ -7,70 +12,15 @@ const dark = 0x202136,
   red = 0xe63825,
   glass = 0x26556a,
   gold = 0xffab0a;
-function sign(g: T.Group, t: string, y: number, z: number, width: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 768;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle =
-    t === "POLIZEI"
-      ? "#215591"
-      : t === "CITY BANK"
-        ? "#244235"
-        : t === "FRISCHMARKT"
-          ? "#18794e"
-          : "#bd3120";
-  ctx.fillRect(0, 0, 768, 128);
-  ctx.font = "900 84px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#fff3c6";
-  ctx.fillText(t, 384, 94, 716);
-  const map = new T.CanvasTexture(canvas);
-  map.colorSpace = T.SRGBColorSpace;
-  const mesh = new T.Mesh(
-    new T.PlaneGeometry(width, 0.78),
-    new T.MeshBasicMaterial({ map }),
-  );
-  mesh.position.set(0, y, z);
-  g.add(mesh);
-  return mesh;
-}
-function signAt(
-  g: T.Group,
-  text: string,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-) {
-  const m = sign(g, text, y, z, w);
-  m.position.x = x;
-  m.name = "frontage";
-}
 export function street(scene: T.Scene) {
   const floor = new T.Group();
   scene.add(floor);
   const blocks: T.Group[] = [];
-  const asphalt = box(floor, 0, -0.12, 0, 110, 0.2, 110, 0x585562);
-  const samples = new Uint8Array(256 * 256 * 4);
-  for (let n = 0; n < samples.length; n += 4) {
-    const v = 193 + Math.random() * 62;
-    samples.set([v, v, v, 255], n);
-  }
-  const grain = new T.DataTexture(samples, 256, 256);
-  grain.wrapS = grain.wrapT = T.RepeatWrapping;
-  grain.repeat.set(28, 28);
-  grain.generateMipmaps = true;
-  grain.minFilter = T.LinearMipMapLinearFilter;
-  grain.needsUpdate = true;
-  asphalt.material.map = grain;
+  pavement(scene, floor);
   let seed = 84;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let x = -28; x <= 28; x++) {
-    if (Math.abs(x) > 13) continue;
-    if (x % 2 === 0 && x !== 4) box(floor, x, 0, 0, 0.98, 0.014, 0.078, white);
-    for (const q of [-1, 1]) {
-      box(floor, x, 0, q * 3.13, 1, 0.015, 0.055, gold);
+  for (let x = -13; x <= 13; x++)
+    for (const q of [-1, 1])
       box(
         floor,
         x,
@@ -81,49 +31,6 @@ export function street(scene: T.Scene) {
         0.23,
         x % 3 === 0 ? red : white,
       );
-      for (let j = 0; j < 8; j++)
-        box(
-          floor,
-          x,
-          0.017,
-          q * (4 + j),
-          0.99,
-          0.16,
-          0.99,
-          [0xcfbfae, 0xd4c4ae, 0xcabbaa][Math.floor(rand() * 3)],
-        );
-    }
-  }
-  for (let j = 0; j < 10; j++)
-    box(floor, 4.55, 0, j * 0.63 - 2.85, 1.42, 0.02, 0.34, white);
-  for (let j = 0; j < 340; j++) {
-    const x = rand() * 29 - 14,
-      z = (j % 2 ? 1 : -1) * (2.68 + rand() * 2);
-    box(
-      floor,
-      x,
-      Math.abs(z) > 3.35 ? 0.108 : 0.001,
-      z,
-      0.07,
-      0.012,
-      0.038,
-      j % 3 ? 0xab6630 : gold,
-    ).rotation.y = rand() * 6;
-  }
-  for (const x of [-4, 1.6, 6.6]) {
-    orb(floor, x, 0, 1.9, 0.39, 0.02, 0.39, dark);
-    for (let i = -3; i <= 3; i++)
-      box(
-        floor,
-        x,
-        0.022,
-        1.9 + i * 0.082,
-        0.62 - Math.abs(i) * 0.047,
-        0.015,
-        0.032,
-        0x908679,
-      );
-  }
   for (const x of [-5.2, -4.55, 1.6, 3.3, 4]) {
     const z = x > 3 ? 3 : -3;
     box(floor, x, 0.05, z, 0.4, 0.1, 0.4, dark);
@@ -157,6 +64,11 @@ export function street(scene: T.Scene) {
         box(g, x + q * 0.87, 0.35, z, 0.084, 0.53, 0.42, dark);
       for (let j = -1; j <= 1; j++)
         box(g, x, 0.62, z + 0.18 * j, 2.05, 0.082, 0.14, 0x99512e);
+      for (const q of [-1, 1]) {
+        box(g, q * 0.813, 0.835, 0, 0.074, 0.073, 0.53, dark);
+        box(g, q * 0.813, 0.674, 0.197, 0.069, 0.365, 0.059, dark);
+        box(g, q * 0.813, 0.84, -0.228, 0.065, 0.63, 0.064, dark);
+      }
       for (const v of [0.85, 1.055])
         box(g, x, v, z - 0.27, 2.05, 0.17, 0.07, 0xbb6a3b);
     }
@@ -168,46 +80,57 @@ export function street(scene: T.Scene) {
       for (let n = -2; n <= 2; n++)
         box(g, x + 0.39 * n, 0.67, z, 0.19, 0.244, 0.145, 0xe05c1d).rotation.z =
           -0.42;
-      for (const q of [-1, 1])
+      for (const q of [-1, 1]) {
         box(g, x + 0.82 * q, 0.38, z, 0.09, 0.59, 0.22, dark);
+        box(g, x + 0.82 * q, 0.852, z, 0.137, 0.134, 0.139, dark);
+        part(
+          g,
+          new T.CylinderGeometry(0.086, 0.098, 0.141, 8),
+          x + 0.82 * q,
+          0.983,
+          z,
+          gold,
+        );
+      }
     }
 
     if (b.kind === "planter") {
       const x = 0,
         z = 0;
-      box(g, x, 0.36, z, 1.88, 0.5, 0.75, 0x9a7261, 0.062);
-      for (const q of [-1, 0, 1])
-        orb(
+      box(g, x, 0.36, z, 1.88, 0.5, 0.75, 0x9a7261, 0.062, 1);
+      box(g, x, 0.605, z, 1.93, 0.105, 0.788, 0xf2cc98);
+      for (let j = 0; j < 7; j++) {
+        const u = (j - 3) * 0.249,
+          v = (j % 2 ? 1 : -1) * 0.125;
+        part(
           g,
-          x + q * 0.55,
-          0.76,
-          z,
-          0.4,
-          0.35 + rand() * 0.16,
-          0.37,
-          [0x417747, 0x8eaa40, 0x568b44][q + 1],
+          new T.DodecahedronGeometry(0.273),
+          u,
+          0.767,
+          v,
+          [0x417747, 0x8eaa40, 0x568b44][j % 3],
         );
+        part(
+          g,
+          new T.IcosahedronGeometry(0.117),
+          u,
+          0.998,
+          v,
+          [red, white, gold][j % 3],
+        );
+      }
     }
 
     if (b.kind === "wall" || b.kind === "counter") {
       const h = b.kind === "wall" ? 2.65 : 1.04;
       box(g, 0, h / 2, 0, w, h, d, stores[i].paint);
       box(g, 0, h, 0, w + 0.07, 0.11, d + 0.07, white);
-      if (h < 2)
-        for (let k = -2; k <= 2; k++)
-          box(
-            g,
-            k * 0.3,
-            h + 0.17,
-            0,
-            0.23,
-            0.27,
-            0.25,
-            [gold, red, glass][(k + 3) % 3],
-          );
+      if (b.kind === "counter") counter(g, i);
+      else storeWall(g, i, w, d);
     }
     if (b.kind === "villa") {
       const h = i < 3 ? 2.8 : 4.7;
+      townhouse(g, i, h);
       box(g, 0, h / 2, 0, w, h, d, [0xca7556, 0xedd19a, 0x64837a][i % 3]);
       box(g, 0, h, 0, w + 0.22, 0.22, d + 0.22, white);
       for (const side of [-1, 1]) {
@@ -230,33 +153,9 @@ export function street(scene: T.Scene) {
         ).rotation.x = 0.42 * side;
       }
     }
-    if (b.kind === "container") {
-      const color = [0xb54223, 0x26767a, 0x476487][i % 3];
-      box(g, 0, 1.18, 0, w, 2.36, d, color);
-      for (let x = -2.9; x < 3; x += 0.29)
-        box(g, x, 1.17, 0, 0.09, 2.27, d + 0.1, color);
-      for (const side of [-1, 1])
-        box(g, side * 3, 1.18, 0, 0.08, 2.32, 0.08, white);
-    }
-    if (b.kind === "crane") {
-      box(g, 0, 3.7, 0, 1, 7.4, 1, gold);
-      for (let j = 0; j < 15; j++)
-        box(g, 0, 0.5 * j, 0, 1.06, 0.08, 1.06, dark);
-      box(g, 1, 7.4, 0, 12, 0.55, 0.72, gold);
-      box(g, 6, 5.9, 0, 0.045, 3, 0.045, dark);
-      box(g, -4, 7, 0, 2, 1.5, 1.6, glass);
-    }
-    if (b.kind === "stack") {
-      for (let n = 0; n < 8; n++)
-        part(
-          g,
-          new T.CylinderGeometry(0.85, 0.89, 1, 20),
-          0,
-          n + 0.5,
-          0,
-          n % 2 ? red : white,
-        );
-    }
+    if (b.kind === "container") cargo(g, i);
+    if (b.kind === "crane") crane(g);
+    if (b.kind === "stack") chimney(g);
     if (b.kind === "house") {
       const h = [4, 5.6, 4.8, 5, 4, 5.5][i];
       if (b.z > 0) g.rotation.y = Math.PI;
@@ -294,10 +193,11 @@ export function street(scene: T.Scene) {
       box(g, 0, h, 0, w + 0.18, 0.22, d + 0.2, white);
       box(g, 0, h + 0.16, 0, w - 0.12, 0.13, d - 0.12, 0x747887);
       box(g, -1, h + 0.49, 0.2, 1.6, 0.59, 1.23, 0xa2aba8);
-      for (let k = 0; k < 8; k++)
-        box(g, -1.62 + k * 0.176, h + 0.8, 0.2, 0.08, 0.04, 0.96, dark);
+      roof(g, i, w, h);
       for (const side of [-1, 1]) {
         for (let x = -w / 2 + 0.75; x < w / 2 - 0.2; x += 1.36) {
+          if (side === 1)
+            shopWindow(g, x, Math.round((x + w / 2 - 0.75) / 1.36), i);
           for (let y = 1.28; y < h - 1; y += 2.6) {
             box(g, x, y, side * 2.52, 1.23, 1.83, 0.12, white);
             box(g, x, y, side * 2.6, 1.1, 1.67, 0.07, glass);
@@ -322,13 +222,14 @@ export function street(scene: T.Scene) {
                 ? red
                 : [red, 0x216d64, 0xd3532c, 0x29627b, 0x187769, 0xe58a14][i];
         box(g, x, 2.52, 3, w / 20, 0.115, 1.18, c).rotation.x = 0.32;
-        box(g, x, 2.25, 3.54, w / 20, 0.24, 0.14, c, 0.03);
+        box(g, x, 2.25, 3.54, w / 20, 0.24, 0.14, c, 0.03, 1);
+        if (k % 2 === 0) box(g, x, 2.117, 3.54, 0.103, 0.08, 0.096, 0xffd675);
       }
       sign(
         g,
         ["BURGER BROS", "ARCADE", "PIZZA", "GARAGE", "SUNSET CLUB", "HOTEL"][i],
         3.21,
-        2.64,
+        2.75,
         w - 0.18,
       );
       if (!i) {
@@ -353,7 +254,41 @@ export function street(scene: T.Scene) {
           );
         for (const x of [-5.9, -2.8]) {
           box(floor, x, 0.5, -4.37, 0.095, 0.85, 0.095, dark);
-          orb(floor, x, 0.94, -4.37, 0.49, 0.055, 0.49, 0x94492e);
+          part(
+            floor,
+            new T.CylinderGeometry(0.49, 0.488, 0.077, 18),
+            x,
+            0.94,
+            -4.37,
+            0x94492e,
+          );
+          box(floor, x - 0.093, 1, -4.347, 0.435, 0.032, 0.262, white);
+          part(
+            floor,
+            new T.CylinderGeometry(0.095, 0.064, 0.263, 8),
+            x + 0.194,
+            1.108,
+            -4.44,
+            red,
+          );
+          part(
+            floor,
+            new T.CylinderGeometry(0.11, 0.11, 0.041, 8),
+            x + 0.194,
+            1.25,
+            -4.44,
+            white,
+          );
+          box(
+            floor,
+            x + 0.2,
+            1.326,
+            -4.44,
+            0.032,
+            0.161,
+            0.032,
+            red,
+          ).rotation.z = -0.249;
           for (const q of [-1, 1]) {
             box(floor, x + q * 0.67, 0.35, -4.37, 0.08, 0.57, 0.08, dark);
             orb(floor, x + q * 0.67, 0.63, -4.37, 0.223, 0.06, 0.223, red);
@@ -361,23 +296,7 @@ export function street(scene: T.Scene) {
         }
       }
     }
-    if (b.kind === "tree") {
-      box(g, 0, 0.24, 0, 1, 0.32, 1, white);
-      box(g, 0, 0.41, 0, 0.88, 0.07, 0.88, 0x467340);
-      box(g, 0, 1.33, 0, 0.23, 2, 0.24, 0x804832);
-      for (let k = 0; k < 11; k++)
-        orb(
-          g,
-          0.54 * Math.cos(k * 2.38),
-          2 + rand() * 0.78,
-          0.53 * Math.sin(k * 2.38),
-          0.64,
-          0.77,
-          0.63,
-          [0x658e39, 0x31704a, 0x91ac39][k % 3],
-        );
-      orb(g, 0, 3, 0, 0.78, 0.8, 0.76, 0x82a435);
-    }
+    if (b.kind === "tree") tree(g, i, b.z < -18 && Math.abs(b.x) < 14, rand);
     if (b.kind === "car") {
       parkedCar(g, i);
       continue;
@@ -403,180 +322,41 @@ export function street(scene: T.Scene) {
     box(floor, x, 1.9, -3.82, 0.06, 3.66, 0.06, dark);
     box(floor, x, 3.72, -3.42, 0.08, 0.08, 0.86, dark);
     box(floor, x, 3.72, -2.95, 0.32, 0.13, 0.67, dark);
+    box(floor, x, 3.636, -2.95, 0.25, 0.06, 0.566, 0xffdc87);
+    box(floor, x, 0.279, -3.82, 0.194, 0.389, 0.194, dark);
+    box(floor, x + 0.224, 2.522, -3.82, 0.425, 0.737, 0.055, 0x245054);
+    for (const y of [2.28, 2.78])
+      box(floor, x + 0.224, y, -3.82, 0.427, 0.054, 0.06, 0xffac20);
   }
-  for (const side of [-1, 1]) {
-    box(floor, 39 * side, 0.42, 0, 0.2, 0.9, 64, red);
-    box(floor, 0, 0.42, 32 * side, 78, 0.9, 0.2, red);
-    for (let n = -39; n <= 39; n += 2) {
-      box(floor, n, 0.88, 32 * side, 1, 0.04, 0.22, white);
-      if (Math.abs(n) < 32)
-        box(floor, 39 * side, 0.88, n, 0.22, 0.04, 1, white);
-    }
-  }
-  for (const x of [-29, 0, 29])
-    for (const z of [-25, -7.5, 7.5, 25]) {
-      if (!x && Math.abs(z) < 10) continue;
-      const w = x ? 19 : 28,
-        d = Math.abs(z) > 10 ? 13 : 8;
-      box(
+  marquees(scene, floor);
+  for (const { x, z } of junctions) {
+    box(floor, x, 1.5, z, 0.081, 3, 0.081, dark);
+    box(floor, x, 0.197, z, 0.208, 0.387, 0.219, dark);
+    box(floor, x, 2.84, z, 0.41, 1.14, 0.36, 0x282736, 0.04, 1);
+    for (let i = 0; i < 3; i++) {
+      const y = 3.16 - i * 0.31;
+      part(
         floor,
+        new T.CylinderGeometry(0.131, 0.13, 0.042, 10),
         x,
-        0.013,
-        z,
-        w,
-        0.16,
-        d,
-        z === -25 && !x
-          ? 0x72974a
-          : x === 29 && z === -25
-            ? 0xbd9161
-            : 0xc2b7a4,
-      );
-      for (const q of [-1, 1])
-        box(floor, x, 0.093, z + (q * d) / 2, w, 0.06, 0.17, white);
+        y,
+        z + 0.189,
+        [0x69232b, 0x7d5222, 0x1e5048][i],
+      ).rotation.x = Math.PI / 2;
+      box(floor, x, y + 0.135, z + 0.246, 0.31, 0.039, 0.159, dark);
     }
-  for (const q of [-1, 1])
-    for (let n = -38; n < 39; n += 2) {
-      box(floor, n, 0, 15 * q, 0.95, 0.02, 0.08, gold);
-      if (Math.abs(n) < 32)
-        box(floor, q * 17, 0.005, n, 0.08, 0.019, 0.95, white);
-    }
-  box(floor, 0, 0.11, -23, 27, 0.03, 1.35, 0xd1ae7b);
-  box(floor, 0, 0.11, -25, 1.35, 0.03, 12, 0xd1ae7b);
-  // Finish the eight outer districts with crossings, shop interiors and street furniture.
-  for (const a of stores) {
-    box(
-      floor,
-      a.x,
-      0.12,
-      a.z,
-      7.96,
-      0.07,
-      6,
-      a.x > 0 ? 0xc1ada0 : a.x < 0 ? 0x899aa5 : 0xb28964,
-    );
-    for (let i = -3; i <= 3; i++)
-      box(floor, a.x + i, 0.16, a.z, 0.035, 0.01, 6, 0x64575b);
-    for (const q of [-1, 1]) {
-      const x = a.x + q * 2.35;
-      if (a.x > 0) {
-        // teller grilles and a brass vault door
-        for (let j = 0; j < 7; j++)
-          box(
-            floor,
-            x - 0.73 + j * 0.24,
-            1.68,
-            a.z - 0.8,
-            0.03,
-            1.32,
-            0.035,
-            gold,
-          );
-        part(
-          floor,
-          new T.CylinderGeometry(0.87, 0.87, 0.135, 24),
-          x,
-          1.35,
-          a.z - 2.8,
-          0x3e4955,
-        ).rotation.x = Math.PI / 2;
-        part(
-          floor,
-          new T.TorusGeometry(0.61, 0.052, 6, 20),
-          x,
-          1.35,
-          a.z - 2.71,
-          gold,
-        );
-        for (let j = 0; j < 3; j++)
-          box(
-            floor,
-            x,
-            1.35,
-            a.z - 2.65,
-            0.084,
-            1.13,
-            0.067,
-            white,
-          ).rotation.z = (j * Math.PI) / 3;
-      } else if (a.x < 0) {
-        for (let j = 0; j < 3; j++) {
-          const u = x - 0.79 + 0.77 * j;
-          box(floor, u, 1.22, a.z - 2.8, 0.72, 2.1, 0.12, 0x203951);
-          box(floor, u, 1.66, a.z - 2.73, 0.46, 0.34, 0.033, glass);
-          box(floor, u + 0.19, 1.04, a.z - 2.7, 0.1, 0.18, 0.04, gold);
-        }
-        box(floor, x, 2.75, a.z + 3, 0.92, 0.16, 0.28, q > 0 ? 0x148aff : red);
-        box(floor, x, 1.37, a.z - 0.68, 0.51, 0.37, 0.11, dark);
-        box(floor, x, 1.38, a.z - 0.62, 0.43, 0.27, 0.03, 0x72d8ef);
-      } else {
-        for (let j = 0; j < 3; j++) {
-          box(floor, x, 0.58 + j * 0.55, a.z - 2.69, 2.67, 0.08, 0.29, white);
-          for (let k = 0; k < 8; k++)
-            box(
-              floor,
-              x - 1.11 + k * 0.31,
-              0.81 + j * 0.55,
-              a.z - 2.71,
-              0.264,
-              0.38,
-              0.19,
-              [red, 0x419459, gold, glass, white][(j + 2 * k) % 5],
-            );
-        }
-      }
-    }
-    for (let j = -1; j <= 1; j++)
-      box(floor, a.x + j * 0.54, 0.167, a.z + 2.56, 0.36, 0.015, 0.6, a.paint);
-    signAt(floor, a.title, a.x, 2.88, a.z + 3.16, 7.96);
+    box(floor, x, 3.47, z, 0.49, 0.09, 0.61, dark);
   }
-  signAt(floor, "NOVA FUEL", -26.5, 3.8, 22.35, 8);
-  for (const x of [-30, -23]) {
-    box(floor, x, 1.9, 22, 0.15, 3.8, 0.15, dark);
-    box(floor, x, 3.39, 22, 0.62, 0.12, 0.8, red);
-  }
-  box(floor, -26.5, 4.24, 22, 8.15, 0.095, 0.8, white);
-  for (const q of [-1, 1])
-    for (const x of [-17, 17])
-      for (const z of [-15, 0, 15]) {
-        if (!(z === 0 && Math.abs(x + q * 4) < 14))
-          for (let j = -4; j <= 4; j++)
-            box(
-              floor,
-              x + q * 4,
-              0.008,
-              z + j * 0.63,
-              1.17,
-              0.019,
-              0.286,
-              white,
-            );
-        if (q < 0) {
-          const u = x - 3.32,
-            v = z - 3.18;
-          box(floor, u, 1.5, v, 0.081, 3, 0.081, dark);
-          box(floor, u, 2.84, v, 0.41, 1.14, 0.36, 0x282736, 0.04);
-          for (let i = 0; i < 3; i++)
-            orb(
-              floor,
-              u,
-              3.16 - i * 0.31,
-              v + 0.18,
-              0.127,
-              0.127,
-              0.085,
-              [red, gold, 0x28b783][i],
-            );
-          box(floor, u, 3.47, v, 0.49, 0.09, 0.61, dark);
-        }
-      }
-  for (const x of [-29, 29])
-    for (let n = -8; n <= 8; n += 2)
-      box(floor, x + n, 0, 0, 0.92, 0.017, 0.096, white);
   for (let j = 0; j < 220; j++) {
     const x = rand() * 25 - 12.5,
       z = -19 - rand() * 11;
-    if (Math.abs(x) < 0.82 || Math.abs(z + 23) < 0.83) continue;
+    if (
+      Math.abs(x) < 0.92 ||
+      Math.abs(z + 23) < 0.93 ||
+      Math.hypot(x, z + 23) < 2.33 ||
+      Math.abs(Math.hypot(x / 10.1, (z + 25) / 4.55) - 1) < 0.18
+    )
+      continue;
     box(floor, x, 0.154, z, 0.038, 0.127, 0.061, 0x42803b).rotation.z = 0.34;
     if (j % 3 === 0)
       box(
@@ -590,18 +370,6 @@ export function street(scene: T.Scene) {
         [gold, white, 0xcb5a43][(j % 5) % 3],
       );
   }
-  // Construction barricades, loading-zone paint, drains and plantings.
-  for (let j = 0; j < 13; j++)
-    box(
-      floor,
-      21 + j * 0.94,
-      0.102,
-      24.78,
-      0.23,
-      0.015,
-      1.32,
-      gold,
-    ).rotation.y = 0.67;
   bake(floor);
   return blocks;
 }

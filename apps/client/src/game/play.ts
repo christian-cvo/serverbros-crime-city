@@ -1,3 +1,5 @@
+import { cityBreeze, silhouette } from "./cityLife";
+import { surfaceY } from "./pavement";
 import { weaponStrip } from "./shotArt";
 import { streetLight } from "./streetLight";
 import { feedback } from "./feedback";
@@ -49,6 +51,8 @@ export function mount(host: HTMLElement, room?: Room) {
     camera = new T.OrthographicCamera(-9, 9, 5, -5, 0.1, 95);
   world.background = new T.Color(0xffdfb8);
   const blocks = street(world),
+    outlines = blocks.map(silhouette),
+    breeze = cityBreeze(world),
     contact = streetLight(world),
     marks = rubberMarks(world);
   const sun = new T.DirectionalLight(0xffdfa7, 3.35);
@@ -415,7 +419,7 @@ export function mount(host: HTMLElement, room?: Room) {
     for (const other of frame.players) {
       if (other.id === id || other.dead || other.air || other.car >= 0)
         continue;
-      const level = Math.abs(other.z) > 3.4 ? 0.1 : 0;
+      const level = surfaceY(other.x, other.z);
       const [x, y] = xy(other.x, other.z, 1.16 + level);
       const offset = (mx - x) / px;
       if (
@@ -447,7 +451,10 @@ export function mount(host: HTMLElement, room?: Room) {
           : 1 - Math.exp(-dt * 30);
       model.visible = car.hp > 0;
       if (model.visible) {
-        model.position.lerp(new T.Vector3(car.x, 0, car.z), mix);
+        model.position.lerp(
+          new T.Vector3(car.x, surfaceY(car.x, car.z), car.z),
+          mix,
+        );
         const diff = -car.yaw - model.rotation.y;
         model.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * mix;
         update(car, dt, still);
@@ -508,7 +515,7 @@ export function mount(host: HTMLElement, room?: Room) {
         turn: cars[a.car]?.turn ?? 0,
       });
       g.position.y =
-        (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
+        surfaceY(a.x, a.z) +
         (moving && !still ? 0.055 * Math.abs(Math.sin(gait)) : 0);
       if (a.air)
         g.position.y += still ? 0.45 : 2.8 * Math.sin((a.air * Math.PI) / 31);
@@ -518,7 +525,7 @@ export function mount(host: HTMLElement, room?: Room) {
         const { position: seat, rotation } = cars[a.car].model;
         g.position.set(
           seat.x + Math.sin(rotation.y) * q,
-          0.41,
+          seat.y + 0.41,
           seat.z + Math.cos(rotation.y) * q,
         );
         if (a.driver) g.rotation.y = rotation.y;
@@ -556,7 +563,7 @@ export function mount(host: HTMLElement, room?: Room) {
         actors.delete(k);
       }
     blocks.forEach((block, i) => {
-      const b = solids[i];
+      const b = outlines[i];
       const hidden = f.players.some((p) => {
         // Include the chassis, not just the driver's head, in the occlusion fade.
         const t = (b.x - p.x) * s + (b.z - p.z) * c;
@@ -573,15 +580,7 @@ export function mount(host: HTMLElement, room?: Room) {
           t > 0 &&
           (t - reach - (b.w * Math.abs(s) + b.d * Math.abs(c)) * 0.5) *
             Math.tan(pitch) <
-            (b.kind === "house" || b.kind === "villa"
-              ? 6
-              : b.kind === "tree"
-                ? 3.8
-                : b.kind === "stack" || b.kind === "crane"
-                  ? 8
-                  : b.kind === "wall" || b.kind === "container"
-                    ? 2.75
-                    : 1.55) &&
+            b.h &&
           Math.abs((b.x - p.x) * c - (b.z - p.z) * s) <
             (b.w * Math.abs(c) + b.d * Math.abs(s)) * 0.5 + width
         );
@@ -591,7 +590,11 @@ export function mount(host: HTMLElement, room?: Room) {
           // Re-select the non-opaque shader on the state transition. Otherwise
           // baked wheels and windows can stay solid even at low opacity.
           o.material.transparent = hidden;
-          o.material.opacity = hidden ? (b.kind === "car" ? 0.08 : 0.12) : 1;
+          o.material.opacity = hidden
+            ? solids[i].kind === "car"
+              ? 0.08
+              : 0.12
+            : 1;
           o.material.depthWrite = true;
           o.material.needsUpdate = true;
         }
@@ -646,6 +649,7 @@ export function mount(host: HTMLElement, room?: Room) {
         ctx.restore();
       }
     });
+    breeze(dt, still);
     contact(f, s, c, pitch);
     if (!still) marks(f);
     renderer.render(world, camera);
