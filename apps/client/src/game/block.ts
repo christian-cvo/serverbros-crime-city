@@ -1,3 +1,4 @@
+import { bankomat, vending, supplyCrate, fruitBarrow } from "./equipment";
 import { junctions } from "./cityLife";
 import { roof, sign, shopWindow, townhouse, tree } from "./architecture";
 import { counter, marquees, storeWall } from "./business";
@@ -301,21 +302,10 @@ export function street(scene: T.Scene) {
       parkedCar(g, i);
       continue;
     }
-    if (b.kind === "soda") {
-      box(g, 0, 1, 0, 1, 1.85, d, red, 0.08);
-      box(g, 0, 1, 0.44, 0.84, 1.32, 0.08, dark);
-      for (let j = 0; j < 12; j++)
-        box(
-          g,
-          -0.29 + (j % 4) * 0.19,
-          0.68 + Math.floor(j / 4) * 0.33,
-          0.5,
-          0.13,
-          0.23,
-          0.09,
-          [gold, red, 0x00bcec, 0x459043][j % 4],
-        );
-    }
+    if (b.kind === "soda") vending(g, i);
+    if (b.kind === "atm") bankomat(g);
+    if (b.kind === "ammo") supplyCrate(g, i);
+    if (b.kind === "fruit") fruitBarrow(g, i);
     bake(g);
   }
   for (const x of [-9.6, 1.45, 7.36]) {

@@ -76,8 +76,15 @@ export type Trace = Point & {
   precise: boolean;
   group: number;
 };
-type Obstacle = Point & { w: number; d: number; kind: string };
+type Obstacle = Point & {
+  w: number;
+  d: number;
+  kind: string;
+  slot: number;
+  fixture?: { material: Impact };
+};
 type Body =
+  | { kind: "fixture"; slot: number }
   | { kind: "actor"; actor: Actor }
   | { kind: "car"; car: Arena["cars"][number] }
   | { kind: "prop"; prop: Arena["objects"][number] }
@@ -207,6 +214,7 @@ export function volley(
     if (dx) consider(((dx > 0 ? 39 : -39) - origin.x) / dx, "wall");
     if (dz) consider(((dz > 0 ? 32 : -32) - origin.z) / dz, "wall");
     for (const s of solids) {
+      if (arena.damage[s.slot]?.hp === 0) continue;
       const x = s.x - origin.x,
         z = s.z - origin.z;
       if (Math.abs(x) > nearest + s.w / 2 || Math.abs(z) > nearest + s.d / 2)
@@ -215,11 +223,13 @@ export function volley(
       if (d <= nearest)
         consider(
           d,
-          ["car", "container", "crane", "soda", "stack"].includes(s.kind)
-            ? "metal"
-            : ["tree", "bench", "barricade"].includes(s.kind)
-              ? "wood"
-              : "wall",
+          s.fixture?.material ??
+            (["car", "container", "crane", "stack"].includes(s.kind)
+              ? "metal"
+              : s.kind === "tree"
+                ? "wood"
+                : "wall"),
+          s.fixture ? { kind: "fixture", slot: s.slot } : undefined,
         );
     }
     for (const car of arena.cars) {

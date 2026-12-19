@@ -1,3 +1,15 @@
+import {
+  equipment,
+  fixture,
+  empty,
+  isBroken,
+  repairTicks,
+  restock,
+  takeSupply,
+  type Damage,
+  type SceneState,
+} from "./scenery.js";
+export * from "./scenery.js";
 import { driveCar, carContact, contact, insideCar } from "./handling.js";
 import {
   guns,
@@ -81,21 +93,26 @@ export const solids = [
     [-3, 4.4],
     [-11, 4.4],
   ].map(([x, z], i) => ({ x, z, w: 1, d: 1, kind: "tree", i })),
-  { x: 0.6, z: -5, w: 1, d: 0.85, kind: "soda", i: 0 },
-];
+  ...equipment,
+].map((o, slot) => ({ ...o, slot, fixture: fixture(o.kind) }));
+export const fixtures = solids.filter((o) => o.fixture);
+const supplies = fixtures.filter((o) =>
+  ["soda", "fruit", "ammo", "atm"].includes(o.kind),
+);
+function overlaps(p: Point, b: (typeof solids)[number], r = 0.34) {
+  return Math.abs(p.x - b.x) < b.w / 2 + r && Math.abs(p.z - b.z) < b.d / 2 + r;
+}
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-export function free(p: Point, r = 0.34) {
+export function free(p: Point, r = 0.34, street?: Street) {
   return (
     Math.abs(p.x) < 39 - r &&
     Math.abs(p.z) < 32 - r &&
-    !solids.some(
-      (b) =>
-        Math.abs(p.x - b.x) < b.w / 2 + r && Math.abs(p.z - b.z) < b.d / 2 + r,
-    )
+    !solids.some((b) => overlaps(p, b, r) && !isBroken(street, b.slot))
   );
 }
 type CarBody = Point & { hp: number; yaw: number };
 type Street = {
+  damage?: Damage;
   cars: CarBody[];
   objects: (Point & { kind: string; timer: number })[];
 };
@@ -104,7 +121,7 @@ function onPane(p: Point, o: Point, r = 0.34) {
 }
 export function stand(p: Point, street?: Street) {
   return (
-    free(p) &&
+    free(p, 0.34, street) &&
     (!street ||
       (!street.cars.some((c) => insideCar(p, c, 0.34)) &&
         !street.objects.some(
@@ -125,23 +142,49 @@ export function walk(
   if (stand({ x: a.x, z: a.z + z * f }, street)) a.z += z * f;
   return a;
 }
-export function clearPath(a: Point, b: Point) {
-  return !solids.some((o) => {
-    let lo = 0,
-      hi = 1;
-    for (const k of ["x", "z"] as const) {
-      const d = b[k] - a[k],
-        v = o[k] - a[k],
-        w = (k === "x" ? o.w : o.d) / 2;
-      if (Math.abs(d) < 1e-8) {
-        if (Math.abs(v) > w) return false;
-        continue;
-      }
-      lo = Math.max(lo, v / d - w / Math.abs(d));
-      hi = Math.min(hi, v / d + w / Math.abs(d));
+function crosses(a: Point, b: Point, o: Point & { w: number; d: number }) {
+  let lo = 0,
+    hi = 1;
+  for (const k of ["x", "z"] as const) {
+    const d = b[k] - a[k],
+      v = o[k] - a[k],
+      w = (k === "x" ? o.w : o.d) / 2;
+    if (Math.abs(d) < 1e-8) {
+      if (Math.abs(v) > w) return false;
+      continue;
     }
-    return hi >= lo;
-  });
+    lo = Math.max(lo, v / d - w / Math.abs(d));
+    hi = Math.min(hi, v / d + w / Math.abs(d));
+  }
+  return hi >= lo;
+}
+export function clearPath(a: Point, b: Point, street?: Street, except = -1) {
+  return !solids.some(
+    (o) => o.slot !== except && !isBroken(street, o.slot) && crosses(a, b, o),
+  );
+}
+// Same target for the E hint and the server. No supplied object ID, distance or reward.
+export function supplyNear(p: Actor, scene: Street & SceneState) {
+  if (p.dead || p.air || p.car >= 0) return;
+  let nearest: (typeof solids)[number] | undefined,
+    best = 1.7;
+  for (const o of supplies) {
+    const d = dist(o, p);
+    if (d >= best || (o.kind !== "atm" && isBroken(scene, o.slot))) continue;
+    if (
+      !clearPath(p, o, scene, o.slot) ||
+      scene.objects.some(
+        (g) =>
+          g.kind === "glass" &&
+          !g.timer &&
+          crosses(p, o, { ...g, w: 1.92, d: 0.2 }),
+      )
+    )
+      continue;
+    best = d;
+    nearest = o;
+  }
+  return nearest;
 }
 function make(id: string, name: string) {
   return {
@@ -156,6 +199,7 @@ function make(id: string, name: string) {
     driver: false,
     using: false,
     air: 0,
+    boost: 0,
     launchX: 0,
     launchZ: 0,
     pick: 0,
@@ -200,6 +244,7 @@ const starts = [
 ].map(([x, z]) => ({ x, z }));
 export function step(p: Actor, k: Keys, street?: Street) {
   p.pace = 0;
+  if (p.boost) p.boost--;
   p.focus = !!k.focus && !p.driver && k.slot !== 3;
   p.angle = aimAngle(firingOrigin(p, street?.cars ?? []), k.aimPoint, k.angle);
   if (p.car >= 0) return;
@@ -223,7 +268,11 @@ export function step(p: Actor, k: Keys, street?: Street) {
     p,
     dash ? p.dx : p.vx,
     dash ? p.dz : p.vz,
-    dash ? 0.32 : p.focus ? 0.094 : k.run ? 0.205 : walkSpeed,
+    dash
+      ? 0.32
+      : p.focus
+        ? 0.094
+        : (k.run ? 0.205 : walkSpeed) * (p.boost ? 1.18 : 1),
     street,
   );
   // Count actual ground covered: pressing into a wall is not a step.
@@ -240,6 +289,61 @@ export class Arena {
 
   cars = fleet();
   objects = streetObjects();
+  damage: Damage = {};
+  private receipts = new WeakMap<Actor, { at: number; text: string }>();
+  private supply(p: Actor) {
+    const site = supplyNear(p, this);
+    if (!site) return;
+    const { slot, kind } = site,
+      entry = this.damage[slot];
+    if (kind === "atm" ? entry?.hp !== 0 || entry.used : empty(this, slot))
+      return;
+    const text = takeSupply(p, kind);
+    if (!text) return;
+    this.damage[slot] = {
+      hp: entry?.hp ?? site.fixture!.hp,
+      at: entry?.at ?? 0,
+      used: this.time,
+    };
+    this.receipts.set(p, { at: this.time, text });
+  }
+  private breakCover(slot: number, power: number) {
+    const spec = solids[slot].fixture,
+      previous = this.damage[slot];
+    if (!spec || previous?.hp === 0) return;
+    this.damage[slot] = {
+      hp: Math.max(0, (previous?.hp ?? spec.hp) - power),
+      at: this.time,
+      used: previous?.used ?? 0,
+    };
+  }
+  private restoreCover() {
+    for (const key in this.damage) {
+      const slot = +key,
+        entry = this.damage[slot]!,
+        o = solids[slot];
+      const repair = entry.at && this.time - entry.at >= repairTicks(o.kind);
+      if (
+        repair &&
+        !entry.hp &&
+        ([...this.people.values()].some((p) => !p.dead && overlaps(p, o)) ||
+          this.cars.some((c) => c.hp && contact(c, o, o.w / 2, o.d / 2)))
+      )
+        continue;
+      const spent =
+        entry.used &&
+        (o.kind === "atm" ? !repair : this.time - entry.used < restock);
+      if (repair || (entry.used && !spent)) {
+        if ((!entry.at || repair) && !spent) delete this.damage[slot];
+        else
+          this.damage[slot] = {
+            hp: repair ? o.fixture!.hp : entry.hp,
+            at: repair ? 0 : entry.at,
+            used: spent ? entry.used : 0,
+          };
+      }
+    }
+  }
   leave(p: Actor) {
     const c = this.cars[p.car];
     if (!c) return;
@@ -248,7 +352,7 @@ export class Arena {
       const angle = c.yaw + (a * Math.PI) / 2;
       const r = a === 1 || a === -1 ? 1.55 : 2.55;
       const v = { x: c.x + Math.cos(angle) * r, z: c.z + Math.sin(angle) * r };
-      if (stand(v, this) && clearPath(c, v)) {
+      if (stand(v, this) && clearPath(c, v, this)) {
         exit = v;
         break;
       }
@@ -267,9 +371,12 @@ export class Arena {
     }
     const index = this.cars.findIndex(
       (c) =>
-        c.hp && (!c.driver || !c.rider) && dist(p, c) < 2.7 && clearPath(c, p),
+        c.hp &&
+        (!c.driver || !c.rider) &&
+        dist(p, c) < 2.7 &&
+        clearPath(c, p, this),
     );
-    if (index === -1) return;
+    if (index === -1) return this.supply(p);
     const c = this.cars[index];
     p.driver = !c.driver;
     if (p.driver) c.startAt = this.time;
@@ -307,9 +414,16 @@ export class Arena {
       }
       const driver = this.people.get(c.driver),
         k = driver ? inputs.get(driver.id) : undefined;
-      driveCar(c, k, this, solids, (p) => {
-        if (driver) this.hurt(driver, p, 110, "Stoßstange");
-      });
+      driveCar(
+        c,
+        k,
+        this,
+        solids,
+        (p) => {
+          if (driver) this.hurt(driver, p, 110, "Stoßstange");
+        },
+        (slot, power) => this.breakCover(slot, power),
+      );
       for (const who of [c.driver, c.rider]) {
         const p = this.people.get(who);
         if (p) {
@@ -322,7 +436,7 @@ export class Arena {
   blast(p: Actor, origin: Point, r: number) {
     for (const victim of this.people.values()) {
       const d = dist(origin, victim);
-      if (d < r && clearPath(origin, victim))
+      if (d < r && clearPath(origin, victim, this))
         this.hurt(
           p,
           victim,
@@ -330,14 +444,24 @@ export class Arena {
           r > 2 ? "Explosion" : "Fass",
         );
     }
+    // Resolve against the same cover for every target in this blast.
+    const struck = fixtures.filter(
+      (o) =>
+        !isBroken(this, o.slot) &&
+        dist(o, origin) < r + 0.32 &&
+        clearPath(origin, o, this, o.slot),
+    );
+    for (const o of struck)
+      this.breakCover(o.slot, Math.round(115 - (48 * dist(o, origin)) / r));
     for (const o of this.barrels)
-      if (o.hp && dist(o, origin) < 3.15 && clearPath(origin, o)) {
+      if (o.hp && dist(o, origin) < 3.15 && clearPath(origin, o, this)) {
         o.hp = 0;
         o.reset = 390;
         this.blast(p, o, 3);
       }
   }
   updateObjects() {
+    this.restoreCover();
     for (const o of this.objects) {
       if (
         o.timer &&
@@ -348,7 +472,7 @@ export class Arena {
       )
         o.timer = 10;
       if (o.kind === "bin" && Math.hypot(o.vx, o.vz) > 0.003) {
-        Object.assign(o, walk(o, o.vx, o.vz, 1));
+        Object.assign(o, walk(o, o.vx, o.vz, 1, this));
         o.vx *= 0.91;
         o.vz *= 0.91;
       }
@@ -356,7 +480,7 @@ export class Arena {
   }
   interact(p: Actor) {
     for (const o of this.objects) {
-      if (dist(p, o) > 0.88 || !clearPath(p, o)) continue;
+      if (dist(p, o) > 0.88 || !clearPath(p, o, this)) continue;
       if (o.kind === "hydrant" && o.timer && !p.air) {
         p.air = 26;
         p.launchZ = p.z >= o.z ? 1 : -1;
@@ -386,7 +510,8 @@ export class Arena {
   private impact(p: Actor, { trace, body, power, dx, dz }: Contact) {
     this.traces.push(trace);
     if (!body) return;
-    if (body.kind === "car") {
+    if (body.kind === "fixture") this.breakCover(body.slot, power);
+    else if (body.kind === "car") {
       const c = body.car;
       if (!c.hp) return;
       c.hp = Math.max(0, c.hp - power);
@@ -467,7 +592,7 @@ export class Arena {
     const score = (a: Point) =>
       Math.min(
         50,
-        ...others.map((o) => dist(a, o) + (clearPath(a, o) ? 0 : 3)),
+        ...others.map((o) => dist(a, o) + (clearPath(a, o, this) ? 0 : 3)),
       );
     const available = starts.filter((a) => stand(a, this));
     const pos =
@@ -494,9 +619,14 @@ export class Arena {
     return {
       time: this.time,
       objects: this.objects,
+      damage: { ...this.damage },
+      receipt: this.receipts.get(me),
       cars: this.cars.map((c) => {
         // A hidden occupied vehicle must not carry a player's exact location or momentum in the frame.
-        if ((c.driver || c.rider) && (dist(me, c) >= 24 || !clearPath(me, c)))
+        if (
+          (c.driver || c.rider) &&
+          (dist(me, c) >= 24 || !clearPath(me, c, this))
+        )
           return {
             x: 0,
             z: 0,
@@ -531,13 +661,15 @@ export class Arena {
       players: [...this.people.values()].filter(
         (p) =>
           p === me ||
-          ((!p.dead || p.dead >= 62) && dist(me, p) < 24 && clearPath(me, p)),
+          ((!p.dead || p.dead >= 62) &&
+            dist(me, p) < 24 &&
+            clearPath(me, p, this)),
       ),
       shots: this.traces.filter(
         (t) =>
           dist(me, t) < 24 &&
-          clearPath(me, t) &&
-          (t.owner === id || clearPath(me, t.end)),
+          clearPath(me, t, this) &&
+          (t.owner === id || clearPath(me, t.end, this)),
       ),
       board: [...this.people.values()]
         .map(({ name, kills, streak, bonus }) => ({
@@ -626,7 +758,9 @@ export class Arena {
       p.cd = delay;
       p.firedAt = this.time;
       p.firedSlot = p.slot;
-      const contacts = volley(this, solids, p, origin, clearPath);
+      const contacts = volley(this, solids, p, origin, (a, b) =>
+        clearPath(a, b, this),
+      );
       if (p.slot !== 3) p.mag[p.slot]--;
       if (p.slot === 1) p.bloom = Math.min(8, p.bloom + 2);
       for (const contact of contacts) this.impact(p, contact);

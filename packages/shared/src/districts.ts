@@ -41,7 +41,7 @@ export const extension = [
   ...[-35, -22, 23, 35].flatMap((x) =>
     [-11, 11].map((z) => rect(x, z, 1.88, 0.75, "planter")),
   ),
-  ...[22, 30, 35].map((x) => rect(x, -18.95, 2.18, 0.22, "barricade")),
+  ...[22, 30, 35].map((x) => rect(x, -18.55, 2.18, 0.22, "barricade")),
   ...[
     [-33, -26],
     [-25, -26],

@@ -1,6 +1,6 @@
 import { surfaceY } from "./pavement";
 import * as T from "three";
-import { solids, type Frame } from "@serverbros/shared";
+import { solids, fixtures, isBroken, type Frame } from "@serverbros/shared";
 
 // Soft ambient contact layer, instanced once per scene, no full-screen postprocess.
 export function streetLight(world: T.Scene) {
@@ -36,6 +36,7 @@ export function streetLight(world: T.Scene) {
     layer.setMatrixAt(index++, mark.matrix);
   }
   for (const a of solids) {
+    if (a.fixture) continue;
     spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
   }
   const permanent = index;
@@ -48,6 +49,9 @@ export function streetLight(world: T.Scene) {
   }));
   return (f: Frame, s: number, co: number, pitch: number) => {
     index = permanent;
+    for (const a of fixtures)
+      if (!isBroken(f, a.slot))
+        spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
     for (const a of f.players)
       if (a.car < 0 && a.dead < 1) spot(a.x, a.z, 1.35, 1.07);
     for (const a of f.cars) if (a.hp) spot(a.x, a.z, 5.25, 2.77, a.yaw);

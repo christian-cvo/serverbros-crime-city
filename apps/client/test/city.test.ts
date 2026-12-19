@@ -3,6 +3,7 @@ import * as T from "three";
 import { Arena, solids, stores, stand } from "@serverbros/shared";
 import { street } from "../src/game/block";
 import { cityBreeze, silhouette } from "../src/game/cityLife";
+import { streetDamage } from "../src/game/streetDamage";
 import { streetLight } from "../src/game/streetLight";
 import { surfaceY } from "../src/game/pavement";
 
@@ -107,6 +108,35 @@ it("bakes the city by collider, preserving shop shortcuts and camera fades", () 
       update(game.view(player.id), 0, -1, 0.68);
       expect(front.visible).toBe(true);
     }
+    const damage = streetDamage(scene, blocks, game.barrels.length);
+    const debris = scene.getObjectByName(
+      "Schutt und Fundstücke",
+    ) as T.InstancedMesh;
+    const smoke = scene.getObjectByName("Druckwelle") as T.InstancedMesh;
+    const atm = solids.find((o) => o.kind === "atm")!;
+    const current = game.view(player.id);
+    current.time = 75;
+    current.damage[atm.slot] = { hp: 26, used: 0, at: 73 };
+    damage(current, atm, 0, false);
+    expect(blocks[atm.slot].visible).toBe(true);
+    expect(debris.count).toBeGreaterThan(0);
+    current.damage[atm.slot] = { hp: 0, used: 0, at: 74 };
+    current.barrels[0].reset = 388;
+    damage(current, atm, 0.2, false);
+    expect(blocks[atm.slot].visible).toBe(false);
+    expect(smoke.count).toBeGreaterThan(0);
+    damage(current, atm, 0.2, true);
+    expect(smoke.count).toBe(0);
+    const till = debris.count;
+    const staticMatrix = debris.instanceMatrix.array.slice();
+    damage(current, atm, 0.9, true);
+    expect(debris.instanceMatrix.array).toEqual(staticMatrix);
+    current.damage[atm.slot] = { hp: 0, used: 75, at: 74 };
+    damage(current, atm, 0.9, true);
+    expect(debris.count).toBeLessThan(till);
+    damage(game.view(player.id), atm, 0, false);
+    expect(blocks[atm.slot].visible).toBe(true);
+    expect(debris.count).toBe(0);
     const leaves = scene.getObjectByName("Blätter im Wind") as T.InstancedMesh;
     breeze(0.1, false);
     const before = leaves.instanceMatrix.version;

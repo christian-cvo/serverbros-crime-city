@@ -25,6 +25,11 @@ const lengths = {
   horn: 0.327,
   crash: 0.438,
   ignition: 0.519,
+  splinter: 0.384,
+  crumble: 0.473,
+  shortCircuit: 0.542,
+  payout: 0.461,
+  fizz: 0.409,
 };
 export type Cue = keyof typeof lengths;
 export const reports: Cue[] = ["pistol", "smg", "shotgun", "slap"];
@@ -110,6 +115,53 @@ function make(ctx: AudioContext, kind: Cue) {
         crank +
         catchFire *
           (0.5 * Math.sin(phase) + 0.23 * Math.sin(phase * 2) + 0.86 * dark);
+    } else if (kind === "payout") {
+      value = 0;
+      for (const [start, hz] of [
+        [0, 987],
+        [0.072, 1319],
+        [0.141, 1976],
+      ]) {
+        const d = t - start;
+        if (d > 0)
+          value +=
+            (0.45 * tone(hz) +
+              0.17 * tone(hz * 2.013) +
+              0.46 * n * Math.exp(-d * 170)) *
+            Math.exp(-d * 16);
+      }
+    } else if (kind === "fizz") {
+      value =
+        0.55 * bright * Math.exp(-t * 7) +
+        (0.73 * mid + 0.32 * tone(980)) * Math.exp(-Math.abs(t - 0.034) * 171) +
+        0.32 * mid * Math.exp(-Math.abs(t - 0.13) * 32);
+    } else if (
+      kind === "splinter" ||
+      kind === "crumble" ||
+      kind === "shortCircuit"
+    ) {
+      // Initial body, followed by staggered slats, gravel or arcing contacts.
+      const wood = kind === "splinter",
+        electric = kind === "shortCircuit";
+      value =
+        (dark * 2.1 + 0.6 * mid + 0.53 * tone(wood ? 158 : 87)) *
+        Math.exp(-u * 12);
+      for (const [j, delay] of [0.018, 0.062, 0.105, 0.197, 0.306].entries()) {
+        const d = t - delay;
+        if (d < 0) continue;
+        const tail = electric
+          ? 0.54 * bright + 0.32 * tone(760 + j * 139)
+          : wood
+            ? 0.61 * mid + 0.37 * tone(486 - j * 57)
+            : dark * 1.33 + 0.63 * mid;
+        value +=
+          tail *
+          Math.exp(-d * (wood ? 81 : electric ? 43 : 32)) *
+          (1 - j * 0.132);
+      }
+      if (electric)
+        value +=
+          0.29 * Math.sin(tau * (1170 * t - 795 * t * t)) * Math.exp(-u * 3);
     } else if (kind === "slap") {
       value =
         mid * 0.44 * Math.sin(Math.PI * u) +

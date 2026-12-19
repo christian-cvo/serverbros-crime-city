@@ -1,3 +1,4 @@
+import { streetDamage } from "./streetDamage";
 import { cityBreeze, silhouette } from "./cityLife";
 import { surfaceY } from "./pavement";
 import { weaponStrip } from "./shotArt";
@@ -19,6 +20,9 @@ import {
   rest,
   step,
   clearPath,
+  fixtures,
+  supplyNear,
+  supplyHint,
   dist,
   aimAngle,
   strideAt,
@@ -207,7 +211,8 @@ export function mount(host: HTMLElement, room?: Room) {
     pending: Keys[] = [];
   let frame: Frame | undefined;
   const actors = new Map<string, ReturnType<typeof avatar>>();
-  const effects = feedback(signal, id),
+  const damage = streetDamage(world, blocks, sim.barrels.length),
+    effects = feedback(signal, id),
     props = sim.barrels.map((o) => {
       const mesh = barrel(o.z === 22);
       mesh.position.set(o.x, 0, o.z);
@@ -336,7 +341,7 @@ export function mount(host: HTMLElement, room?: Room) {
     if (!started) return;
     const bot = sim.people.get("bot")!,
       t = sim.time,
-      vis = clearPath(bot, me),
+      vis = clearPath(bot, me, sim),
       dir = Math.atan2(me.z - bot.z, me.x - bot.x),
       chase = dist(me, bot) > 5 || !vis;
     const angle = chase
@@ -608,7 +613,9 @@ export function mount(host: HTMLElement, room?: Room) {
         dispose(v.g);
         actors.delete(k);
       }
+    damage(f, me, phase, still);
     blocks.forEach((block, i) => {
+      if (!block.visible) return;
       const b = outlines[i];
       const hidden = f.players.some((p) => {
         // Include the chassis, not just the driver's head, in the occlusion fade.
@@ -684,16 +691,6 @@ export function mount(host: HTMLElement, room?: Room) {
     f.barrels.forEach((o, j) => {
       props[j].visible = o.hp > 0;
       props[j].rotation.z = o.hp < 50 ? 0.14 : 0;
-      if (o.reset > 378) {
-        const [x, y] = xy(o.x, o.z, 0.7);
-        ctx.save();
-        ctx.globalAlpha = (o.reset - 378) / 12;
-        ctx.fillStyle = "#ff8423";
-        ctx.beginPath();
-        ctx.arc(x, y, 18 + (390 - o.reset) * 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
     });
     breeze(dt, still);
     contact(f, s, c, pitch);
@@ -702,6 +699,28 @@ export function mount(host: HTMLElement, room?: Room) {
     effects.draw(ctx, xy, actors, dt, still, px);
     const cyan = "#50e2fb",
       yellow = "#ffd159";
+    // Only the nearby, visible object under fire gets a temporary status bar.
+    for (const o of fixtures) {
+      const state = f.damage[o.slot];
+      if (
+        !state ||
+        !state.at ||
+        dist(o, me) > 11 ||
+        !clearPath(me, o, f, o.slot)
+      )
+        continue;
+      const cash = o.kind === "atm" && !state.hp && !state.used;
+      if (!cash && (!state.hp || f.time - state.at > 48)) continue;
+      const [x, y] = xy(o.x, o.z, cash ? 1.14 : outlines[o.slot].h + 0.56);
+      if (cash) {
+        tag(x, y, "+100", "#95ffb0", 13);
+        continue;
+      }
+      tag(x, y - 10, o.fixture!.label, "#fff1c8", 12);
+      panel(x - 31, y, 62, 7);
+      ctx.fillStyle = state.hp > o.fixture!.hp * 0.48 ? yellow : "#ff7953";
+      ctx.fillRect(x - 29, y + 2, (58 * state.hp) / o.fixture!.hp, 3);
+    }
     panel(16, 16, 207, 43);
     tag(
       119,
@@ -769,10 +788,33 @@ export function mount(host: HTMLElement, room?: Room) {
           c.hp &&
           (!c.rider || !c.driver) &&
           dist(c, me) < 2.7 &&
-          clearPath(c, me),
+          clearPath(c, me, f),
       )
     )
       tag(W / 2, 80, "E · Einsteigen", yellow);
+    else if (!me.dead) {
+      const o = supplyNear(me, f);
+      const receipt =
+        f.receipt && f.time - f.receipt.at < 44 ? f.receipt.text : undefined;
+      const hint =
+        receipt ?? (o ? supplyHint(o.kind, f, o.slot, me) : undefined);
+      if (hint) {
+        ctx.font = "900 15px system-ui";
+        const width = ctx.measureText(hint).width + 36;
+        panel((W - width) / 2, 64, width, 33);
+        tag(W / 2, 80, hint, receipt ? "#9affaf" : yellow, 15);
+      }
+    }
+    if (me.boost && !me.dead) {
+      panel(16, H - 101, 174, 28);
+      tag(
+        103,
+        H - 87,
+        `BRAUSE · TEMPO  ${Math.ceil(me.boost / 30)} s`,
+        "#9affaf",
+        13,
+      );
+    }
     if (me.bonus) tag(105, 78, `Prämie ${me.bonus}`, yellow);
     if (f.feed) tag(W / 2, 36, f.feed);
     if (me.dead)
@@ -798,7 +840,7 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(
         W / 2,
         H - 95,
-        "Mausrad: Kamera & Zoom · E Auto · V Pöbeln · B Karte · M Ton · H Hilfe",
+        "Mausrad: Kamera · E Auto / Vorräte / Beute · V Pöbeln · B Karte · M Ton · H Hilfe",
         cyan,
         13,
       );

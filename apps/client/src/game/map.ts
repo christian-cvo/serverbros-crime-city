@@ -1,5 +1,8 @@
 import {
   solids,
+  fixtures,
+  isBroken,
+  empty,
   district,
   districts,
   type Actor,
@@ -30,6 +33,7 @@ export function radar(
   c.fillStyle = "#35685b";
   c.fillRect(-13, -31, 26, 12);
   for (const a of solids) {
+    if (isBroken(f, a.slot)) continue;
     c.fillStyle = a.kind === "tree" ? "#86bf68" : "#827f86";
     c.fillRect(a.x - a.w / 2, a.z - a.d / 2, a.w, a.d);
   }
@@ -124,6 +128,7 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
   }
   for (let n = -37; n < 39; n += 2.1) rect(n, 0, 0.92, 0.09, "#76909b");
   for (const b of solids) {
+    if (isBroken(f, b.slot)) continue;
     const color =
       b.kind === "tree"
         ? "#81b968"
@@ -136,6 +141,25 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
               : "#788397";
     rect(b.x + 0.26, b.z + 0.31, b.w, b.d, "#09162a", 0.11);
     rect(b.x, b.z, b.w, b.d, color, Math.min(0.24, b.d / 3, b.w / 3));
+  }
+  for (const b of fixtures) {
+    const { x, z, kind, slot } = b;
+    if (kind === "atm") {
+      if (f.damage[slot]?.used) continue;
+      rect(x, z, 1.58, 1.87, isBroken(f, slot) ? "#a4ff87" : "#51d9c0", 0.36);
+      text(x, z, "$", "#132538", 1.38);
+    } else if (!isBroken(f, slot) && !empty(f, slot)) {
+      if (kind === "ammo") {
+        rect(x, z, 1.6, 1.75, "#f3924b", 0.22);
+        for (const q of [-1, 0, 1])
+          rect(x + q * 0.37, z, 0.196, 1.02, "#432328");
+      }
+      if (kind === "fruit" || kind === "soda") {
+        rect(x, z, 1.45, 1.64, "#47ce94", 0.32);
+        rect(x, z, 0.98, 0.28, "#fff");
+        rect(x, z, 0.24, 1.07, "#fff");
+      }
+    }
   }
   for (const p of f.cars)
     if (p.hp && !p.driver && !p.rider) {
@@ -186,9 +210,11 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
     [amber, "Freies Auto"],
     ["#47ce94", "Heilung"],
     ["#b484ff", "Sprungbrett"],
+    ["#f3924b", "Munition"],
+    ["#51d9c0", "Automat $"],
   ].entries()) {
-    rect(-378 + i * 160, 313, 12, 12, col, 4);
-    text(-309 + i * 160, 313, label, cream, 15);
+    rect(-413 + i * 120, 313, 12, 12, col, 4);
+    text(-355 + i * 120, 313, label, cream, 13);
   }
   c.restore();
 }

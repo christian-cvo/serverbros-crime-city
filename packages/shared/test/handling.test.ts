@@ -4,6 +4,7 @@ import {
   controls,
   rest,
   solids,
+  isBroken,
   parked,
   type Keys,
 } from "../src/burger";
@@ -18,7 +19,9 @@ function route(x: number, z: number, yaw = 0) {
   const tick = (k: Partial<Keys>) => {
     a.tick(new Map([[p.id, { ...rest, seq: a.time + 1, ...k }]]));
     if (
-      solids.some((o) => contact(c, o, o.w / 2, o.d / 2)) ||
+      solids.some(
+        (o) => !isBroken(a, o.slot) && contact(c, o, o.w / 2, o.d / 2),
+      ) ||
       a.cars.some((o) => o !== c && carContact(c, o)) ||
       a.objects.some(
         (o) => o.kind === "glass" && !o.timer && contact(c, o, 0.96, 0.1),

@@ -1,6 +1,7 @@
 import * as T from "three";
 import {
   dist,
+  fixtures,
   firingOrigin,
   weaponSway,
   shells,
@@ -116,6 +117,45 @@ export function feedback(signal: AbortSignal, id: string) {
         (c) => (xy(c.x, c.z, 0.9)[0] * 2) / width - 1,
         observed,
       );
+    // Consume on packet receipt, not paint: a low-FPS frame can span the
+    // entire can pop. Joining a district must not replay old purchases.
+    if (width && observed >= 0) {
+      for (const o of fixtures) {
+        const state = f.damage[o.slot];
+        if (!state) continue;
+        const distance = dist(o, me);
+        if (distance > 17) continue;
+        const balance = (xy(o.x, o.z, 1)[0] * 2) / width - 1,
+          level = 1 / (1 + distance * 0.135);
+        const recent = (at: number) =>
+          at > 0 && at > observed && f.time - at < 9;
+        if (!state.hp && recent(state.at)) {
+          const material = o.fixture!.material;
+          sound.play(
+            material === "metal"
+              ? "shortCircuit"
+              : material === "wood"
+                ? "splinter"
+                : "crumble",
+            balance,
+            0.61 * level,
+          );
+          if (o.kind === "soda") sound.play("hiss", balance, 0.41 * level);
+        }
+        if (recent(state.used))
+          sound.play(
+            o.kind === "atm"
+              ? "payout"
+              : o.kind === "ammo"
+                ? "rack"
+                : o.kind === "soda"
+                  ? "fizz"
+                  : "ding",
+            balance,
+            0.62 * level,
+          );
+      }
+    }
     const groups = new Map<string, Trace[]>();
     for (const t of f.shots) {
       if (t.tick <= observed) continue;
@@ -395,16 +435,31 @@ export function feedback(signal: AbortSignal, id: string) {
           cue(Math.round(p.loading * 0.8), "rack");
         }
       }
+      if (!still && last >= 0)
+        for (const o of fixtures) {
+          const state = f.damage[o.slot];
+          if (
+            state?.hp === 0 &&
+            state.at > last &&
+            f.time - state.at < 10 &&
+            dist(o, me) < 17
+          )
+            spray(o, 0.96, o.fixture!.material, 24, 4.7);
+        }
+      // Pump chains share a tick. Summing three copies of the same low
+      // waveform clips the bus, so spatialise the nearest boom only.
+      let loudest: Point | undefined;
       for (const [things, reset, y, count] of [
         [f.cars, 420, 0.82, 48],
         [f.barrels, 390, 0.77, 42],
       ] as const) {
         for (const o of things)
           if (o.reset > reset - 8 && f.time - reset + o.reset > last) {
-            sound.play("boom", pan(o), 0.81 * gain(o));
+            if (!loudest || dist(me, o) < dist(me, loudest)) loudest = o;
             if (!still) spray(o, y, "barrel", count, 5);
           }
       }
+      if (loudest) sound.play("boom", pan(loudest), 0.78 * gain(loudest));
       last = f.time;
     }
   }

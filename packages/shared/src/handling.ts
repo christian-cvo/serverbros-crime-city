@@ -3,8 +3,8 @@ import type { fleet } from "./districts.js";
 
 type Car = ReturnType<typeof fleet>[number];
 type Body = Point & { yaw: number; hp: number };
-type Rect = Point & { w: number; d: number };
-type Hit = Point & { depth: number };
+type Rect = Point & { w: number; d: number; slot: number; fixture?: unknown };
+type Hit = Point & { depth: number; slot?: number };
 // Full extents are unchanged. Only the four tips of the bumpers are rounded.
 export const chassis = { half: 1.925, side: 0.875, radius: 0.38 } as const;
 const { half, side, radius } = chassis;
@@ -121,6 +121,7 @@ type Traffic = {
   objects: (Point & { timer: number; kind: string })[];
   people: Map<string, Actor>;
   time: number;
+  damage: import("./scenery.js").Damage;
 };
 export function driveCar(
   c: Car,
@@ -128,6 +129,7 @@ export function driveCar(
   street: Traffic,
   solids: Rect[],
   hit: (p: Actor) => void,
+  ram: (slot: number, power: number) => void,
 ) {
   const gas = k?.gas ?? 0,
     steer = k?.steer ?? 0,
@@ -163,7 +165,9 @@ export function driveCar(
     startZ = c.z;
   const near = solids.filter(
     (o) =>
-      Math.abs(o.x - c.x) < 3 + o.w / 2 && Math.abs(o.z - c.z) < 3 + o.d / 2,
+      Math.abs(o.x - c.x) < 3 + o.w / 2 &&
+      Math.abs(o.z - c.z) < 3 + o.d / 2 &&
+      street.damage[o.slot]?.hp !== 0,
   );
   const people = [...street.people.values()].filter(
     (p) =>
@@ -185,7 +189,11 @@ export function driveCar(
       ez = Math.abs(at.z) + coreX * v + coreZ * u + radius - 32;
     if (ex > 0) add({ x: -Math.sign(at.x), z: 0, depth: ex });
     if (ez > 0) add({ x: 0, z: -Math.sign(at.z), depth: ez });
-    for (const o of near) add(contact(at, o, o.w / 2, o.d / 2));
+    for (const o of near) {
+      const n = contact(at, o, o.w / 2, o.d / 2);
+      if (n && o.fixture) n.slot = o.slot;
+      add(n);
+    }
     for (const o of street.objects)
       if (o.kind === "glass" && !o.timer) add(contact(at, o, 0.96, 0.1));
     for (const o of street.cars) if (o !== c && o.hp) add(carContact(at, o));
@@ -193,7 +201,8 @@ export function driveCar(
       if (!p.dead && !canHit(p)) add(contact(at, p, 0, 0, 0, 0.34));
     return wall;
   }
-  let impulse = 0;
+  let impulse = 0,
+    struck: number | undefined;
   // A rejected pivot must never cancel an otherwise valid straight move.
   function resolve(dx: number, dz: number, dyaw: number) {
     const at = { x: c.x + dx, z: c.z + dz, yaw: c.yaw + dyaw };
@@ -208,7 +217,10 @@ export function driveCar(
       }
       if (!dyaw) {
         const inward = Math.min(0, c.vx * n.x + c.vz * n.z);
-        impulse = Math.max(impulse, -inward);
+        if (-inward > impulse) {
+          impulse = -inward;
+          struck = n.slot;
+        }
         c.vx -= n.x * inward;
         c.vz -= n.z * inward;
       }
@@ -234,6 +246,10 @@ export function driveCar(
   const speed = Math.hypot(c.vx, c.vz);
   if (impulse > 0)
     c.speed = Math.sign(c.speed) * Math.min(Math.abs(c.speed), speed);
+  // Only the strongest actual translation impact counts. Probing a turn or
+  // holding the throttle against a wall may never farm repeated impulses.
+  if (struck !== undefined && c.driver && impulse > 0.22)
+    ram(struck, Math.round(impulse * 225));
   if (impulse > 0.078 && street.time - c.bumpAt >= 10) {
     c.bumpAt = street.time;
     c.bump = Math.min(1, impulse / 0.46);
