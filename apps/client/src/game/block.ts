@@ -866,6 +866,7 @@ export function avatar(local: boolean, skin: string) {
   fish.position.set(0.5, 1.16, 0);
   bake(fish);
   return {
+    carry: 0,
     arms,
     clip,
     spare,

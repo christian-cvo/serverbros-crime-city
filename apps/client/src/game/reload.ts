@@ -61,11 +61,23 @@ export function choreography(p: Actor, phase: number) {
 export function pose(
   rig: Rig,
   p: Actor,
-  phase: number,
-  still: boolean,
-  age: number,
-  sway: number,
-  turn: number,
+  {
+    phase,
+    still,
+    age,
+    aimSway,
+    gait,
+    dt,
+    turn,
+  }: {
+    phase: number;
+    still: boolean;
+    age: number;
+    aimSway: number;
+    gait: number;
+    dt: number;
+    turn: number;
+  },
 ) {
   const { gun, arms, clip, spare, pump, bodies, slide, casing, muzzle, port } =
     rig;
@@ -93,16 +105,35 @@ export function pose(
       ? 0
       : Math.exp(-after * (shotgun ? 10 : 17)) *
         Math.cos(after * (shotgun ? 12 : 19));
+  // Only the rig carries this weight. Follow the feet (including remote
+  // interpolation), not a second oscillator or a held movement key.
+  const grounded =
+    !still && !fish && !p.reload && p.car < 0 && !p.air && p.roll <= 46;
+  const pace = p.pace > 0.05 ? p.pace * (p.focus ? 0.46 : 1) : 0;
+  rig.carry = grounded ? T.MathUtils.damp(rig.carry, pace, 24, dt) : 0;
+  if (rig.carry < 0.003) rig.carry = 0;
+  // Crossfade to the real shot axis rather than adding a second deflection.
+  // On the muzzle-flash frame even a just-stopped weapon must line up.
+  const carry = age === 0 ? 0 : rig.carry * (1 - p.sway);
+  const swing =
+    carry * Math.sin(gait) * (shotgun ? 0.063 : smg ? 0.076 : 0.087);
+  const bob = carry * Math.sin(gait * 2 - 0.6);
+  const sway = aimSway + swing;
   const brace = p.focus && !changing && !fish ? 0.063 : 0;
   gun.position.set(
     0.51 + brace - 0.09 * lift - kick * 0.64 * recoil,
-    1.095 + 0.16 * lift + 0.052 * recoil + brace - 6 * sway * sway,
+    1.095 +
+      0.16 * lift +
+      0.052 * recoil +
+      brace -
+      6 * aimSway * aimSway +
+      0.032 * bob,
     -0.032 + 0.15 * lift + 0.8 * sway,
   );
   gun.rotation.set(
     -(shotgun ? 1.13 : 0.68) * lift + 2 * sway,
     -0.31 * lift - sway,
-    (shotgun ? 0.24 : smg ? 0.38 : 0.56) * lift + kick * recoil,
+    (shotgun ? 0.24 : smg ? 0.38 : 0.56) * lift + kick * recoil + 0.045 * bob,
     "YZX",
   );
   gun.updateMatrix();
@@ -233,6 +264,7 @@ export function collapse(rig: Rig, p: Actor, phase: number, still: boolean) {
     0.44 * s + height,
     p.z + drift * Math.sin(p.fallAngle),
   );
+  rig.carry = 0;
   gun.visible = fish.visible = false;
   hips.visible = true;
   hips.rotation.y = 0.21 * s;

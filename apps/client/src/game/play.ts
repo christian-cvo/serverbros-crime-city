@@ -498,8 +498,15 @@ export function mount(host: HTMLElement, room?: Room) {
         v.position.y =
           0.61 + (moving && !still ? 0.081 * Math.max(0, Math.cos(stride)) : 0);
       });
-      const sway = a.id === id ? localSway : still ? 0 : weaponSway(a, phase);
-      pose(rig, a, phase, still, effects.age(a), sway, cars[a.car]?.turn ?? 0);
+      pose(rig, a, {
+        phase,
+        still,
+        gait,
+        dt,
+        age: effects.age(a),
+        aimSway: a.id === id ? localSway : still ? 0 : weaponSway(a, phase),
+        turn: cars[a.car]?.turn ?? 0,
+      });
       g.position.y =
         (Math.abs(a.z) > 3.4 ? 0.1 : 0) +
         (moving && !still ? 0.055 * Math.abs(Math.sin(gait)) : 0);
