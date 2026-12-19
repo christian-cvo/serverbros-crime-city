@@ -211,6 +211,9 @@ export function foley(signal: AbortSignal) {
       stereo = ctx.createStereoPanner(),
       gain = ctx.createGain();
     src.buffer = buf;
+    // One semitone below the original report, preserving per-shot variation.
+    if (kind === "pistol" || kind === "smg" || kind === "shotgun")
+      src.detune.value = -100;
     if (kind !== "hit" && kind !== "down")
       src.playbackRate.value = 0.965 + Math.random() * 0.07;
     stereo.pan.value = Math.min(0.94, Math.max(-0.94, pan));
