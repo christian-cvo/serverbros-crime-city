@@ -192,7 +192,7 @@ export const NpcConfigSchema = z.object({
   spriteSheet: z.string(),
   spriteFrameWidth: z.number().int().positive(),
   spriteFrameHeight: z.number().int().positive(),
-  animations: z.record(z.object({
+  animations: z.record(z.string(), z.object({
     frames: z.array(z.number().int().nonnegative()),
     frameRate: z.number().positive(),
     loop: z.boolean().default(true),
@@ -208,7 +208,7 @@ export const NpcConfigSchema = z.object({
   // Behavior
   behavior: z.object({
     type: z.enum(['wander', 'patrol', 'guard', 'follow', 'flee', 'attack', 'drive', 'trade', 'mission_giver']),
-    params: z.record(z.unknown()).default({}),
+    params: z.record(z.string(), z.unknown()).default({}),
     aggressionRadius: z.number().nonnegative().default(0),
     fleeHealthThreshold: z.number().min(0).max(1).default(0.2),
     patrolPoints: z.array(Vec2Schema).optional(),
@@ -235,7 +235,7 @@ export const NpcConfigSchema = z.object({
 
   // Audio
   footstepSounds: z.array(z.string()).default([]),
-  voiceLines: z.record(z.array(z.string())).default({}),
+  voiceLines: z.record(z.string(), z.array(z.string())).default({}),
 
   // Spawning
   spawnWeight: z.number().positive().default(1.0),
@@ -365,7 +365,7 @@ export const MissionConfigSchema = z.object({
   objectives: z.array(MissionObjectiveSchema).min(1),
   failConditions: z.array(z.object({
     type: z.enum(['player_death', 'target_death', 'target_lost', 'time_expired', 'vehicle_destroyed', 'wanted_level', 'area_left']),
-    params: z.record(z.unknown()).default({}),
+    params: z.record(z.string(), z.unknown()).default({}),
   })).default([]),
 
   // Rewards

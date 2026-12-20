@@ -5,7 +5,7 @@ import { config } from '../configuration/index.js';
 import { verifySessionToken } from '../authentication/session.js';
 import { getDatabase, schema } from '../database/index.js';
 import { createLogger } from '../monitoring/logger.js';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 
 const logger = createLogger('admin-routes');
@@ -116,7 +116,7 @@ router.post('/players/:id/ban', async (req: Request, res: Response) => {
 
     // Log admin action
     db.insert(schema.adminLogs).values({
-      id: uuidv4(),
+      id: randomUUID(),
       adminId: res.locals.adminId,
       action: 'ban',
       targetId: user.id,

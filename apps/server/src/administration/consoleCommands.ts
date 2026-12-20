@@ -1,10 +1,10 @@
 // Admin Console Commands - Pelican Console Integration
 
-import { Room } from 'colyseus';
+import { Room } from '@colyseus/core';
 import { getDatabase, schema } from '../database/index.js';
 import { backupDatabase } from '../database/index.js';
 import { createLogger } from '../monitoring/logger.js';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 
 const logger = createLogger('admin-commands');
@@ -99,7 +99,7 @@ const commands: ConsoleCommand[] = [
       }).where(sql`${schema.users.id} = ${user.id}`).run();
 
       db.insert(schema.adminLogs).values({
-        id: uuidv4(),
+        id: randomUUID(),
         adminId: 'console',
         action: 'ban',
         targetId: user.id,

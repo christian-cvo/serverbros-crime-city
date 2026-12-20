@@ -1,6 +1,6 @@
 // Game Room - Main gameplay simulation room (Colyseus state-based)
 
-import { Room, Client, ServerError } from "colyseus";
+import { Room, Client, ServerError } from "@colyseus/core";
 import {
   Arena,
   arenaSkin,

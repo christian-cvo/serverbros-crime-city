@@ -9,6 +9,7 @@ RUN apk add --no-cache python3 make g++ && npm install -g pnpm@9.4.0
 
 # Copy package files
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY patches ./patches
 COPY apps/server/package.json ./apps/server/
 COPY apps/client/package.json ./apps/client/
 COPY packages/shared/package.json ./packages/shared/
@@ -23,9 +24,8 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 
 # Build both halves of the same revision in CI
-RUN pnpm --filter=@serverbros/shared --filter=@serverbros/protocol --filter=@serverbros/physics --filter=@serverbros/content-schema --filter=@serverbros/server run build
+RUN pnpm build && pnpm test
 
-RUN pnpm --filter=@serverbros/client run build && pnpm exec vitest run packages/shared/test apps/client/test
 # Stage 2: Production runtime
 FROM node:20-alpine AS runtime
 
@@ -53,6 +53,7 @@ COPY --from=builder /app/packages/content-schema/package.json ./packages/content
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/pnpm-workspace.yaml ./
 COPY --from=builder /app/pnpm-lock.yaml ./
+COPY --from=builder /app/patches ./patches
 
 # Install production dependencies
 RUN apk add --no-cache python3 make g++ && npm install -g pnpm@9.4.0 && \

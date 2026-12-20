@@ -6,34 +6,48 @@
   "author": "christian-cvo",
   "license": "UNLICENSED",
   "scripts": {
-    "dev": "pnpm --filter=client dev --filter=server dev",
+    "dev": "pnpm --parallel --filter=@serverbros/client --filter=@serverbros/server run dev",
     "dev:client": "pnpm --filter=client dev",
     "dev:server": "pnpm --filter=server dev",
-    "build": "pnpm --filter=client build && pnpm --filter=server build",
-    "build:client": "pnpm --filter=client build",
-    "build:server": "pnpm --filter=server build",
-    "lint": "pnpm --filter=client lint && pnpm --filter=server lint && pnpm --filter=shared lint && pnpm --filter=protocol lint",
-    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
-    "test": "pnpm --filter=client test && pnpm --filter=server test && pnpm --filter=shared test && pnpm --filter=protocol test",
+    "build": "pnpm -r run build",
+    "build:client": "pnpm --filter=@serverbros/client... run build",
+    "build:server": "pnpm --filter=@serverbros/server... run build",
+    "lint": "eslint --max-warnings=0 \"{apps,packages}/*/{src,test}/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"{apps,packages}/*/{src,test}/**/*.{ts,tsx}\" \"{apps,packages}/*/*.{ts,json}\" \"tools/*.cjs\" \"*.json\" \"{README,CHANGELOG,ARCHITECTURE}.md\" \".eslintrc.cjs\"",
+    "test": "pnpm run test:unit",
     "test:unit": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "node tools/arena-smoke.cjs",
     "db:generate": "pnpm --filter=server db:generate",
     "db:migrate": "pnpm --filter=server db:migrate",
     "db:studio": "pnpm --filter=server db:studio",
     "docker:build": "docker build -t ghcr.io/christian-cvo/serverbros-crime-city:latest .",
     "docker:push": "docker push ghcr.io/christian-cvo/serverbros-crime-city:latest",
-    "pelican:validate": "node scripts/validate-egg.js"
+    "pelican:validate": "node tools/validate-egg.cjs",
+    "format:check": "prettier --check \"{apps,packages}/*/{src,test}/**/*.{ts,tsx}\" \"{apps,packages}/*/*.{ts,json}\" \"tools/*.cjs\" \"*.json\" \"{README,CHANGELOG,ARCHITECTURE}.md\" \".eslintrc.cjs\"",
+    "typecheck": "pnpm -r exec tsc --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "^1.45.0",
     "@types/node": "^20.14.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "eslint": "^8.57.0",
     "prettier": "^3.3.0",
     "typescript": "^5.5.0",
-    "vitest": "^2.0.0",
-    "@playwright/test": "^1.45.0"
+    "vitest": "4.1.12",
+    "vite": "6.4.6"
   },
   "engines": {
     "node": ">=20.0.0",
     "pnpm": ">=9.0.0"
   },
-  "packageManager": "pnpm@9.4.0"
+  "packageManager": "pnpm@9.4.0",
+  "pnpm": {
+    "overrides": {
+      "@colyseus/core@0.15.57>nanoid": "3.3.20"
+    },
+    "patchedDependencies": {
+      "@colyseus/core@0.15.57": "patches/colyseus-core-0.15.57.patch"
+    }
+  }
 }

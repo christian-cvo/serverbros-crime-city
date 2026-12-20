@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const fromServer = createRequire(
   require.resolve("../apps/server/package.json"),
 );
-const { Server } = fromServer("colyseus");
+const { Server } = fromServer("@colyseus/core");
 const { WebSocketTransport } = fromServer("@colyseus/ws-transport");
 const { Arena } = fromServer("@serverbros/shared");
 const express = fromServer("express");

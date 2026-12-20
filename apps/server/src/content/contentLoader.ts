@@ -54,7 +54,7 @@ export async function loadContentRegistry(): Promise<ContentRegistry> {
   // Validate registry
   const validation = validateContentRegistry(registry);
   if (!validation.success) {
-    logger.error('Content registry validation failed', { errors: validation.error.errors });
+    logger.error('Content registry validation failed', { errors: validation.error.issues });
     throw new Error('Invalid content registry');
   }
 
@@ -94,7 +94,7 @@ async function loadFromDirectory(contentDir: string): Promise<ContentRegistry | 
           const data = JSON.parse(readFileSync(join(vehiclesDir, file), 'utf-8'));
           const result = validateVehicleConfig(data);
           if (result.success) registry.vehicles!.push(result.data);
-          else logger.error(`Invalid vehicle ${file}`, { errors: result.error.errors });
+          else logger.error(`Invalid vehicle ${file}`, { errors: result.error.issues });
         }
       }
     }

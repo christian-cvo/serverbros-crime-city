@@ -10,7 +10,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { Server as ColyseusServer } from 'colyseus';
+import { Server as ColyseusServer } from '@colyseus/core';
 import { monitor } from '@colyseus/monitor';
 
 import { config } from './configuration/index.js';
@@ -110,6 +110,8 @@ app.get('/test', (_req, res) => {
 // ============================================
 
 const gameServer = new ColyseusServer({
+  // Own SIGINT/SIGTERM here so the database closes before process exit.
+  gracefullyShutdown: false,
   transport: new WebSocketTransport({
     server: httpServer,
     pingInterval: 5000,
@@ -191,8 +193,8 @@ async function start() {
     logger.info(`Patch rate: ${config.PATCH_RATE} Hz`);
 
     // Graceful shutdown
-    process.on('SIGTERM', () => shutdown(gameServer, httpServer, 'SIGTERM'));
-    process.on('SIGINT', () => shutdown(gameServer, httpServer, 'SIGINT'));
+    process.on('SIGTERM', () => shutdown(gameServer, 'SIGTERM'));
+    process.on('SIGINT', () => shutdown(gameServer, 'SIGINT'));
 
   } catch (error) {
     logger.error('Failed to start server', { error });

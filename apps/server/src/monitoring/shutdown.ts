@@ -1,7 +1,6 @@
 // Graceful Shutdown Handler
 
-import { Server as ColyseusServer } from 'colyseus';
-import { Server as HttpServer } from 'http';
+import { Server as ColyseusServer } from '@colyseus/core';
 import { createLogger } from './logger.js';
 import { closeDatabase } from '../database/index.js';
 
@@ -9,7 +8,7 @@ const logger = createLogger('shutdown');
 
 let isShuttingDown = false;
 
-export function shutdown(gameServer: ColyseusServer, httpServer: HttpServer, signal: string): void {
+export function shutdown(gameServer: ColyseusServer, signal: string): void {
   if (isShuttingDown) {
     logger.warn('Shutdown already in progress');
     return;
@@ -25,19 +24,9 @@ export function shutdown(gameServer: ColyseusServer, httpServer: HttpServer, sig
 
   (async () => {
     try {
-      // Stop accepting new connections
-      logger.info('Closing HTTP server...');
-      await new Promise<void>((resolve) => {
-        httpServer.close(() => resolve());
-      });
-
-      // Stop Colyseus game server
-      logger.info('Shutting down game server...');
-      await gameServer.gracefullyShutdown();
-
-      // Save all player data
-      logger.info('Saving player data...');
-      // In real implementation, trigger save in all game rooms
+      // Colyseus closes both the WebSocket and HTTP transports. Waiting for
+      // HTTP first would block on upgraded connections. Retain control of exit.
+      await gameServer.gracefullyShutdown(false);
 
       // Close database
       logger.info('Closing database...');

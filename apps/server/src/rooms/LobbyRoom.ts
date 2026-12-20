@@ -1,8 +1,8 @@
 // Lobby Room - Handles authentication, character selection, and matchmaking (Colyseus state-based)
 
-import { Room, Client } from 'colyseus';
+import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, type } from '@colyseus/schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { createLogger } from '../monitoring/logger.js';
 import { getDatabase, schema } from '../database/index.js';
 import { config } from '../configuration/index.js';
@@ -187,7 +187,7 @@ export class LobbyRoom extends Room<LobbyState> {
         }
       }
 
-      const userId = uuidv4();
+      const userId = randomUUID();
       const passwordHash = await hashPassword(password);
 
       this.db.insert(schema.users).values({
@@ -294,7 +294,7 @@ export class LobbyRoom extends Room<LobbyState> {
       return;
     }
 
-    const characterId = uuidv4();
+    const characterId = randomUUID();
     const now = Date.now();
 
     this.db.insert(schema.characters).values({
@@ -312,7 +312,7 @@ export class LobbyRoom extends Room<LobbyState> {
       updatedAt: new Date(now),
     }).run();
 
-    const inventoryId = uuidv4();
+    const inventoryId = randomUUID();
     this.db.insert(schema.inventories).values({
       id: inventoryId,
       characterId,
@@ -325,8 +325,8 @@ export class LobbyRoom extends Room<LobbyState> {
     }).run();
 
     this.db.insert(schema.inventoryItems).values([
-      { id: uuidv4(), inventoryId, itemTypeId: 'health_pack_small', quantity: 3, slot: 0 },
-      { id: uuidv4(), inventoryId, itemTypeId: 'ammo_9mm', quantity: 1, slot: 1 },
+      { id: randomUUID(), inventoryId, itemTypeId: 'health_pack_small', quantity: 3, slot: 0 },
+      { id: randomUUID(), inventoryId, itemTypeId: 'ammo_9mm', quantity: 1, slot: 1 },
     ]).run();
 
     logger.info('Character created', { characterId, name, userId: auth.userId });

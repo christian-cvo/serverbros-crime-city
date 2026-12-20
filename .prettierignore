@@ -1,0 +1,4 @@
+# The mask is emitted by the city generator, not hand formatted.
+**/*.generated.ts
+**/dist/
+.hermes/

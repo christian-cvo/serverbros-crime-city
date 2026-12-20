@@ -4,7 +4,7 @@ import { Request, Response, Router, Application } from 'express';
 import { getDatabase, schema } from '../database/index.js';
 import { hashPassword, verifyPassword, needsRehash } from './password.js';
 import { generateSessionToken, verifySessionToken } from './session.js';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { createLogger } from '../monitoring/logger.js';
 import { sql } from 'drizzle-orm';
 
@@ -48,7 +48,7 @@ router.post('/register', async (req: Request, res: Response) => {
     }
 
     // Create user
-    const userId = uuidv4();
+    const userId = randomUUID();
     const passwordHash = await hashPassword(password);
 
     db.insert(schema.users).values({
