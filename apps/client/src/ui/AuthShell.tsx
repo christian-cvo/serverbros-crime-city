@@ -1,8 +1,8 @@
 // Serverbro's: Crime City — shared atmospheric shell for all menu/auth screens.
 // Everything here is CSS + inline SVG, so the screen needs no external assets.
 
-import { arenaSkin, cast, selectable } from '@serverbros/shared';
-import { ReactNode, useEffect, useState } from 'react';
+import { arenaSkin, cast, selectable } from "@serverbros/shared";
+import { ReactNode, useEffect, useState } from "react";
 
 // ---------------------------------------------------------------- utilities
 
@@ -22,7 +22,12 @@ interface Building {
   h: number;
 }
 
-function buildSkyline(seed: number, count: number, minH: number, maxH: number): Building[] {
+function buildSkyline(
+  seed: number,
+  count: number,
+  minH: number,
+  maxH: number,
+): Building[] {
   const rand = seeded(seed);
   const buildings: Building[] = [];
   let x = -50;
@@ -38,7 +43,11 @@ function buildSkyline(seed: number, count: number, minH: number, maxH: number): 
 const FAR_SKYLINE = buildSkyline(9137, 26, 110, 290);
 const NEAR_SKYLINE = buildSkyline(4207, 20, 150, 380);
 
-function windowsFor(building: Building, index: number, baseline: number): { x: number; y: number; o: number }[] {
+function windowsFor(
+  building: Building,
+  index: number,
+  baseline: number,
+): { x: number; y: number; o: number }[] {
   const rand = seeded(index * 977 + 41);
   const rows = Math.floor(building.h / 30);
   const cols = Math.max(1, Math.floor(building.w / 20));
@@ -74,12 +83,33 @@ function Skyline({
     <g>
       {buildings.map((b, i) => (
         <g key={i}>
-          <rect x={b.x} y={baseline - b.h} width={b.w} height={b.h} fill={fill} />
+          <rect
+            x={b.x}
+            y={baseline - b.h}
+            width={b.w}
+            height={b.h}
+            fill={fill}
+          />
           {/* subtle roof lip */}
-          <rect x={b.x} y={baseline - b.h} width={b.w} height={2} fill="#2b3a4a" opacity={0.8} />
+          <rect
+            x={b.x}
+            y={baseline - b.h}
+            width={b.w}
+            height={2}
+            fill="#2b3a4a"
+            opacity={0.8}
+          />
           {windows &&
             windowsFor(b, i, baseline).map((w, j) => (
-              <rect key={j} x={w.x} y={w.y} width={4} height={7} fill={windowColor ?? '#c9a15a'} opacity={w.o * 0.95} />
+              <rect
+                key={j}
+                x={w.x}
+                y={w.y}
+                width={4}
+                height={7}
+                fill={windowColor ?? "#c9a15a"}
+                opacity={w.o * 0.95}
+              />
             ))}
         </g>
       ))}
@@ -99,10 +129,25 @@ function Backdrop() {
       <div className="cc-redglow" />
       <div className="cc-bluered" />
 
-
-      <svg className="cc-skyline-layer" viewBox="0 0 1920 560" preserveAspectRatio="xMidYMax slice">
-        <Skyline buildings={FAR_SKYLINE} fill="#0e151d" baseline={560} windows windowColor="#9fb0c4" />
-        <Skyline buildings={NEAR_SKYLINE} fill="#070b10" baseline={560} windows windowColor="#d8b070" />
+      <svg
+        className="cc-skyline-layer"
+        viewBox="0 0 1920 560"
+        preserveAspectRatio="xMidYMax slice"
+      >
+        <Skyline
+          buildings={FAR_SKYLINE}
+          fill="#0e151d"
+          baseline={560}
+          windows
+          windowColor="#9fb0c4"
+        />
+        <Skyline
+          buildings={NEAR_SKYLINE}
+          fill="#070b10"
+          baseline={560}
+          windows
+          windowColor="#d8b070"
+        />
       </svg>
 
       <div className="cc-copcar-wrap">
@@ -139,37 +184,114 @@ function Backdrop() {
         <div className="cc-reflection" />
       </div>
 
-      <svg className="cc-fence" viewBox="0 0 700 900" preserveAspectRatio="xMaxYMid slice">
+      <svg
+        className="cc-fence"
+        viewBox="0 0 700 900"
+        preserveAspectRatio="xMaxYMid slice"
+      >
         <defs>
-          <pattern id="chainlink" width="24" height="24" patternUnits="userSpaceOnUse">
-            <path d="M0 0 L24 24 M24 0 L0 24" stroke="#8e979f" strokeWidth="1.9" fill="none" opacity="0.5" />
+          <pattern
+            id="chainlink"
+            width="24"
+            height="24"
+            patternUnits="userSpaceOnUse"
+          >
+            <path
+              d="M0 0 L24 24 M24 0 L0 24"
+              stroke="#8e979f"
+              strokeWidth="1.9"
+              fill="none"
+              opacity="0.5"
+            />
           </pattern>
         </defs>
-        <rect x="150" y="-40" width="560" height="1000" fill="url(#chainlink)" />
-        <rect x="146" y="-40" width="7" height="1000" fill="#2a3138" opacity="0.8" />
-        <rect x="700" y="-40" width="7" height="1000" fill="#2a3138" opacity="0.8" />
+        <rect
+          x="150"
+          y="-40"
+          width="560"
+          height="1000"
+          fill="url(#chainlink)"
+        />
+        <rect
+          x="146"
+          y="-40"
+          width="7"
+          height="1000"
+          fill="#2a3138"
+          opacity="0.8"
+        />
+        <rect
+          x="700"
+          y="-40"
+          width="7"
+          height="1000"
+          fill="#2a3138"
+          opacity="0.8"
+        />
         <g transform="translate(470 320) rotate(-6)">
-          <rect x="-72" y="-72" width="144" height="144" rx="5" fill="#6b6136" opacity="0.8" />
-          <rect x="-72" y="-72" width="144" height="144" rx="5" fill="none" stroke="#2b2716" strokeWidth="3.5" />
+          <rect
+            x="-72"
+            y="-72"
+            width="144"
+            height="144"
+            rx="5"
+            fill="#6b6136"
+            opacity="0.8"
+          />
+          <rect
+            x="-72"
+            y="-72"
+            width="144"
+            height="144"
+            rx="5"
+            fill="none"
+            stroke="#2b2716"
+            strokeWidth="3.5"
+          />
           <g fill="#171510" opacity="0.85">
             <circle cx="0" cy="0" r="12" />
             <circle cx="0" cy="-28" r="16" />
             <circle cx="-24" cy="14" r="16" />
             <circle cx="24" cy="14" r="16" />
-            <circle cx="0" cy="0" r="38" fill="none" stroke="#171510" strokeWidth="6" />
+            <circle
+              cx="0"
+              cy="0"
+              r="38"
+              fill="none"
+              stroke="#171510"
+              strokeWidth="6"
+            />
           </g>
         </g>
       </svg>
 
-      <svg className="cc-barrier" viewBox="0 0 420 220" preserveAspectRatio="xMaxYMax meet">
+      <svg
+        className="cc-barrier"
+        viewBox="0 0 420 220"
+        preserveAspectRatio="xMaxYMax meet"
+      >
         <defs>
-          <pattern id="hazard" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern
+            id="hazard"
+            width="56"
+            height="56"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
             <rect width="56" height="56" fill="#3f3f3d" />
             <rect width="28" height="56" fill="#8a7a2e" />
           </pattern>
         </defs>
-        <path d="M40 220 L74 118 L352 118 L386 220 Z" fill="url(#hazard)" opacity="0.7" />
-        <path d="M74 118 L352 118 L352 130 L74 130 Z" fill="#222220" opacity="0.75" />
+        <path
+          d="M40 220 L74 118 L352 118 L386 220 Z"
+          fill="url(#hazard)"
+          opacity="0.7"
+        />
+        <path
+          d="M74 118 L352 118 L352 130 L74 130 Z"
+          fill="#222220"
+          opacity="0.75"
+        />
       </svg>
 
       <div className="cc-vignette" />
@@ -182,15 +304,34 @@ function Backdrop() {
 
 function Splatter() {
   return (
-    <svg className="cc-splatter" viewBox="0 0 900 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg
+      className="cc-splatter"
+      viewBox="0 0 900 320"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
       <defs>
         <filter id="splatblur" x="-20%" y="-40%" width="140%" height="180%">
           <feGaussianBlur stdDeviation="9" />
         </filter>
       </defs>
       <g fill="#8d0f14" filter="url(#splatblur)">
-        <ellipse cx="300" cy="150" rx="122" ry="44" opacity="0.42" transform="rotate(-8 300 150)" />
-        <ellipse cx="628" cy="174" rx="136" ry="34" opacity="0.36" transform="rotate(6 628 174)" />
+        <ellipse
+          cx="300"
+          cy="150"
+          rx="122"
+          ry="44"
+          opacity="0.42"
+          transform="rotate(-8 300 150)"
+        />
+        <ellipse
+          cx="628"
+          cy="174"
+          rx="136"
+          ry="34"
+          opacity="0.36"
+          transform="rotate(6 628 174)"
+        />
         <circle cx="176" cy="118" r="24" opacity="0.34" />
         <circle cx="748" cy="132" r="18" opacity="0.3" />
         <circle cx="120" cy="198" r="10" opacity="0.32" />
@@ -207,7 +348,12 @@ function Splatter() {
 
 function LogoSkyline() {
   return (
-    <svg className="cc-logo-skyline" viewBox="0 0 900 120" preserveAspectRatio="none" aria-hidden="true">
+    <svg
+      className="cc-logo-skyline"
+      viewBox="0 0 900 120"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <g fill="#080b0f">
         <rect x="60" y="52" width="34" height="68" />
         <rect x="100" y="34" width="22" height="86" />
@@ -242,7 +388,7 @@ function LogoSkyline() {
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <div className={`cc-logo ${compact ? 'compact' : ''}`}>
+    <div className={`cc-logo ${compact ? "compact" : ""}`}>
       <LogoSkyline />
       <Splatter />
       <div className="cc-logo-text">
@@ -266,7 +412,7 @@ export interface CharacterModel {
   id: string;
   label: string;
   /** Legacy voice/sheet bank; different outfits may share it. */
-  charId: 'rocco' | 'vera' | 'milo' | 'nova';
+  charId: "rocco" | "vera" | "milo" | "nova";
   /** column of the standing frame used as the portrait */
   col: number;
   filter: string;
@@ -274,16 +420,21 @@ export interface CharacterModel {
   tint: number;
 }
 
-const savedModels: CharacterModel[] = cast.map(model => ({
-  ...model, col: 0, filter: 'none', tint: 0xffffff,
+const savedModels: CharacterModel[] = cast.map((model) => ({
+  ...model,
+  col: 0,
+  filter: "none",
+  tint: 0xffffff,
 }));
 
-export const CHARACTER_MODELS = selectable.map(({ id }) => savedModels.find(model => model.id === id)!);
+export const CHARACTER_MODELS = selectable.map(({ id }) =>
+  savedModels.find((model) => model.id === id)!,
+);
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];
 
 export function modelFor(skinId?: string): CharacterModel {
   const id = arenaSkin(skinId);
-  return savedModels.find(model => model.id === id) ?? DEFAULT_MODEL;
+  return savedModels.find((model) => model.id === id) ?? DEFAULT_MODEL;
 }
 
 export function modelFrame(skinId?: string): number {
@@ -291,7 +442,13 @@ export function modelFrame(skinId?: string): number {
 }
 
 /** Use the actual model ID, not its shared voice bank, for the portrait. */
-export function CharacterPortrait({ seed, appearance }: { seed: number; appearance?: CharacterAppearance }) {
+export function CharacterPortrait({
+  seed,
+  appearance,
+}: {
+  seed: number;
+  appearance?: CharacterAppearance;
+}) {
   const model = modelFor(appearance?.skinId);
   return (
     <img
@@ -299,7 +456,7 @@ export function CharacterPortrait({ seed, appearance }: { seed: number; appearan
       data-seed={seed}
       alt={model.label}
       src={`/assets/crew/${model.id.slice(4)}.webp`}
-      style={{ filter: model.filter === 'none' ? undefined : model.filter }}
+      style={{ filter: model.filter === "none" ? undefined : model.filter }}
     />
   );
 }
@@ -319,7 +476,7 @@ export function StatusBar() {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch('/api/v1/stats');
+        const res = await fetch("/api/v1/stats");
         if (!res.ok) return;
         const data = (await res.json()) as ServerStats;
         if (alive) setStats(data);
@@ -341,20 +498,33 @@ export function StatusBar() {
         <span className="cc-dot" /> Server online
       </span>
       <span className="cc-status-sep" />
-      <span className="cc-status-item">{stats ? `${stats.online} Spieler online` : '– Spieler online'}</span>
+      <span className="cc-status-item">
+        {stats ? `${stats.online} Spieler online` : "– Spieler online"}
+      </span>
       <span className="cc-status-sep" />
-      <span className="cc-status-item cc-status-mode">{stats?.mode ?? 'Free-for-all'}</span>
+      <span className="cc-status-item cc-status-mode">
+        {stats?.mode ?? "Free-for-all"}
+      </span>
     </div>
   );
 }
 
 // ---------------------------------------------------------------- shell
 
-export function AuthScreen({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+export function AuthScreen({
+  children,
+  wide = false,
+}: {
+  children: ReactNode;
+  wide?: boolean;
+}) {
   return (
     <div className="cc-screen">
       <Backdrop />
-      <div className="cc-content" style={wide ? { width: 'min(96vw, 960px)' } : undefined}>
+      <div
+        className="cc-content"
+        style={wide ? { width: "min(96vw, 960px)" } : undefined}
+      >
         <Logo compact={wide} />
         {children}
       </div>
@@ -365,9 +535,18 @@ export function AuthScreen({ children, wide = false }: { children: ReactNode; wi
   );
 }
 
-export function FieldIcon({ name }: { name: 'user' | 'lock' | 'mail' }) {
-  const common = { width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  if (name === 'user') {
+export function FieldIcon({ name }: { name: "user" | "lock" | "mail" }) {
+  const common = {
+    width: 26,
+    height: 26,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  if (name === "user") {
     return (
       <svg {...common}>
         <circle cx="12" cy="8" r="3.6" />
@@ -375,7 +554,7 @@ export function FieldIcon({ name }: { name: 'user' | 'lock' | 'mail' }) {
       </svg>
     );
   }
-  if (name === 'mail') {
+  if (name === "mail") {
     return (
       <svg {...common}>
         <rect x="3" y="6" width="18" height="13" rx="2" />
@@ -393,7 +572,16 @@ export function FieldIcon({ name }: { name: 'user' | 'lock' | 'mail' }) {
 }
 
 export function EyeIcon({ open }: { open: boolean }) {
-  const common = { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const common = {
+    width: 24,
+    height: 24,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
   if (open) {
     return (
       <svg {...common}>

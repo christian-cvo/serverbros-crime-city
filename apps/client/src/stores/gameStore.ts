@@ -1,21 +1,28 @@
 // Game Store - Zustand state management
 
 import type { Room } from "colyseus.js";
-import { create } from 'zustand';
-import { VehicleState, NpcState } from '@serverbros/protocol';
-import { Vec2 } from '@serverbros/shared';
+import { create } from "zustand";
+import { VehicleState, NpcState } from "@serverbros/protocol";
+import { Vec2 } from "@serverbros/shared";
 
 export type FxEvent =
-  | { kind: 'shot'; shooterId: string; x0: number; y0: number; x1: number; y1: number; hitId: string | null }
-  | { kind: 'impact'; x: number; y: number; hitId: string | null }
-  | { kind: 'hit'; victimId: string; damage: number; headshot: boolean };
-
+  | {
+      kind: "shot";
+      shooterId: string;
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      hitId: string | null;
+    }
+  | { kind: "impact"; x: number; y: number; hitId: string | null }
+  | { kind: "hit"; victimId: string; damage: number; headshot: boolean };
 
 // crypto.randomUUID() only exists in secure contexts (HTTPS/localhost).
 // The game can be served over plain HTTP, so fall back to a simple ID.
 function createId(): string {
-  const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  const c = typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
   return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
@@ -75,8 +82,18 @@ interface GameState {
   setReloading: (reloading: boolean) => void;
 
   // UI
-  chatMessages: Array<{ channel: string; sender: string; message: string; timestamp: number }>;
-  notifications: Array<{ id: string; level: string; title: string; message: string }>;
+  chatMessages: Array<{
+    channel: string;
+    sender: string;
+    message: string;
+    timestamp: number;
+  }>;
+  notifications: Array<{
+    id: string;
+    level: string;
+    title: string;
+    message: string;
+  }>;
 
   // Actions
   setConnected: (connected: boolean) => void;
@@ -104,8 +121,17 @@ interface GameState {
   setServerTime: (time: number) => void;
   setTimeOfDay: (time: number) => void;
   setWeather: (weather: string) => void;
-  addChatMessage: (msg: { channel: string; sender: string; message: string; timestamp: number }) => void;
-  addNotification: (notif: { level: string; title: string; message: string }) => void;
+  addChatMessage: (msg: {
+    channel: string;
+    sender: string;
+    message: string;
+    timestamp: number;
+  }) => void;
+  addNotification: (notif: {
+    level: string;
+    title: string;
+    message: string;
+  }) => void;
   removeNotification: (id: string) => void;
   reset: () => void;
 }
@@ -123,10 +149,10 @@ const initialState = {
   npcs: new Map<string, NpcState>(),
   serverTime: 0,
   timeOfDay: 12,
-  weather: 'clear',
+  weather: "clear",
   chatMessages: [],
   notifications: [],
-  weaponName: 'Pistole',
+  weaponName: "Pistole",
   ammo: 12,
   magSize: 12,
   reloading: false,
@@ -135,7 +161,8 @@ const initialState = {
 export const useGameStore = create<GameState>()((set) => ({
   ...initialState,
 
-  setWeapon: (name, magSize) => set({ weaponName: name, magSize, ammo: magSize }),
+  setWeapon: (name, magSize) =>
+    set({ weaponName: name, magSize, ammo: magSize }),
   setAmmo: (ammo) => set({ ammo }),
   setReloading: (reloading) => set({ reloading }),
 
@@ -149,90 +176,103 @@ export const useGameStore = create<GameState>()((set) => ({
   selectCharacter: (char) => set({ currentCharacter: char }),
   clearCharacter: () => set({ currentCharacter: null }),
 
-  updatePlayer: (id, data) => set((state) => {
-    const players = new Map(state.players);
-    const existing = players.get(id);
-    if (existing) {
-      players.set(id, { ...existing, ...data });
-    }
-    return { players };
-  }),
+  updatePlayer: (id, data) =>
+    set((state) => {
+      const players = new Map(state.players);
+      const existing = players.get(id);
+      if (existing) {
+        players.set(id, { ...existing, ...data });
+      }
+      return { players };
+    }),
 
-  addPlayer: (player) => set((state) => {
-    const players = new Map(state.players);
-    players.set(player.id, player);
-    return { players };
-  }),
+  addPlayer: (player) =>
+    set((state) => {
+      const players = new Map(state.players);
+      players.set(player.id, player);
+      return { players };
+    }),
 
   pendingFx: [],
 
-  addFx: (fx) => set((state) => ({ pendingFx: [...state.pendingFx, fx].slice(-32) })),
+  addFx: (fx) =>
+    set((state) => ({ pendingFx: [...state.pendingFx, fx].slice(-32) })),
   clearFx: () => set({ pendingFx: [] }),
 
-  removePlayer: (id) => set((state) => {
-    const players = new Map(state.players);
-    players.delete(id);
-    return { players };
-  }),
+  removePlayer: (id) =>
+    set((state) => {
+      const players = new Map(state.players);
+      players.delete(id);
+      return { players };
+    }),
 
-  updateVehicle: (id, data) => set((state) => {
-    const vehicles = new Map(state.vehicles);
-    const existing = vehicles.get(id);
-    if (existing) {
-      vehicles.set(id, { ...existing, ...data });
-    }
-    return { vehicles };
-  }),
+  updateVehicle: (id, data) =>
+    set((state) => {
+      const vehicles = new Map(state.vehicles);
+      const existing = vehicles.get(id);
+      if (existing) {
+        vehicles.set(id, { ...existing, ...data });
+      }
+      return { vehicles };
+    }),
 
-  addVehicle: (vehicle) => set((state) => {
-    const vehicles = new Map(state.vehicles);
-    vehicles.set(vehicle.id, vehicle);
-    return { vehicles };
-  }),
+  addVehicle: (vehicle) =>
+    set((state) => {
+      const vehicles = new Map(state.vehicles);
+      vehicles.set(vehicle.id, vehicle);
+      return { vehicles };
+    }),
 
-  removeVehicle: (id) => set((state) => {
-    const vehicles = new Map(state.vehicles);
-    vehicles.delete(id);
-    return { vehicles };
-  }),
+  removeVehicle: (id) =>
+    set((state) => {
+      const vehicles = new Map(state.vehicles);
+      vehicles.delete(id);
+      return { vehicles };
+    }),
 
-  updateNpc: (id, data) => set((state) => {
-    const npcs = new Map(state.npcs);
-    const existing = npcs.get(id);
-    if (existing) {
-      npcs.set(id, { ...existing, ...data });
-    }
-    return { npcs };
-  }),
+  updateNpc: (id, data) =>
+    set((state) => {
+      const npcs = new Map(state.npcs);
+      const existing = npcs.get(id);
+      if (existing) {
+        npcs.set(id, { ...existing, ...data });
+      }
+      return { npcs };
+    }),
 
-  addNpc: (npc) => set((state) => {
-    const npcs = new Map(state.npcs);
-    npcs.set(npc.id, npc);
-    return { npcs };
-  }),
+  addNpc: (npc) =>
+    set((state) => {
+      const npcs = new Map(state.npcs);
+      npcs.set(npc.id, npc);
+      return { npcs };
+    }),
 
-  removeNpc: (id) => set((state) => {
-    const npcs = new Map(state.npcs);
-    npcs.delete(id);
-    return { npcs };
-  }),
+  removeNpc: (id) =>
+    set((state) => {
+      const npcs = new Map(state.npcs);
+      npcs.delete(id);
+      return { npcs };
+    }),
 
   setServerTime: (time) => set({ serverTime: time }),
   setTimeOfDay: (time) => set({ timeOfDay: time }),
   setWeather: (weather) => set({ weather }),
 
-  addChatMessage: (msg) => set((state) => ({
-    chatMessages: [...state.chatMessages.slice(-99), msg],
-  })),
+  addChatMessage: (msg) =>
+    set((state) => ({
+      chatMessages: [...state.chatMessages.slice(-99), msg],
+    })),
 
-  addNotification: (notif) => set((state) => ({
-    // crypto.randomUUID() is unavailable on plain HTTP origins (non-secure context)
-    notifications: [...state.notifications, { ...notif, id: createId() }],
-  })),
+  addNotification: (notif) =>
+    set((state) => ({
+      // crypto.randomUUID() is unavailable on plain HTTP origins (non-secure context)
+      notifications: [...state.notifications, { ...notif, id: createId() }],
+    })),
 
-  removeNotification: (id) => set((state) => ({
-    notifications: state.notifications.filter(n => n.id !== id),
-  })),
+  removeNotification: (id) =>
+    set((state) => ({
+      notifications: state.notifications.filter((n) => n.id !== id),
+    })),
 
   reset: () => set(initialState),
 }));

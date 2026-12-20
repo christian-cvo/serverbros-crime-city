@@ -1,7 +1,18 @@
 // Shared Physics Engine - Used by both client (prediction) and server (authoritative)
 
-import { Vec2, AABB, vec2, clone, add, sub, scale, length, normalize, dot } from '@serverbros/shared';
-import { GAME_CONSTANTS } from '@serverbros/shared';
+import {
+  Vec2,
+  AABB,
+  vec2,
+  clone,
+  add,
+  sub,
+  scale,
+  length,
+  normalize,
+  dot,
+} from "@serverbros/shared";
+import { GAME_CONSTANTS } from "@serverbros/shared";
 
 // ============================================
 // Physics Configuration
@@ -44,7 +55,7 @@ export const PHYSICS_CONFIG = {
 
 export interface PhysicsBody {
   id: string;
-  type: 'dynamic' | 'kinematic' | 'static';
+  type: "dynamic" | "kinematic" | "static";
   position: Vec2;
   velocity: Vec2;
   rotation: number;
@@ -130,16 +141,37 @@ export const COLLISION_GROUPS = {
   PICKUP: 1 << 5,
   PROJECTILE: 1 << 6,
   TRIGGER: 1 << 7,
-  ALL: 0xFFFFFFFF,
+  ALL: 0xffffffff,
 } as const;
 
 export const COLLISION_MASKS = {
-  PLAYER: COLLISION_GROUPS.VEHICLE | COLLISION_GROUPS.NPC | COLLISION_GROUPS.BUILDING | COLLISION_GROUPS.WORLD | COLLISION_GROUPS.PICKUP,
-  VEHICLE: COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.VEHICLE | COLLISION_GROUPS.NPC | COLLISION_GROUPS.BUILDING | COLLISION_GROUPS.WORLD,
-  NPC: COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.VEHICLE | COLLISION_GROUPS.NPC | COLLISION_GROUPS.BUILDING | COLLISION_GROUPS.WORLD,
-  PROJECTILE: COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.VEHICLE | COLLISION_GROUPS.NPC | COLLISION_GROUPS.BUILDING | COLLISION_GROUPS.WORLD,
+  PLAYER:
+    COLLISION_GROUPS.VEHICLE |
+    COLLISION_GROUPS.NPC |
+    COLLISION_GROUPS.BUILDING |
+    COLLISION_GROUPS.WORLD |
+    COLLISION_GROUPS.PICKUP,
+  VEHICLE:
+    COLLISION_GROUPS.PLAYER |
+    COLLISION_GROUPS.VEHICLE |
+    COLLISION_GROUPS.NPC |
+    COLLISION_GROUPS.BUILDING |
+    COLLISION_GROUPS.WORLD,
+  NPC:
+    COLLISION_GROUPS.PLAYER |
+    COLLISION_GROUPS.VEHICLE |
+    COLLISION_GROUPS.NPC |
+    COLLISION_GROUPS.BUILDING |
+    COLLISION_GROUPS.WORLD,
+  PROJECTILE:
+    COLLISION_GROUPS.PLAYER |
+    COLLISION_GROUPS.VEHICLE |
+    COLLISION_GROUPS.NPC |
+    COLLISION_GROUPS.BUILDING |
+    COLLISION_GROUPS.WORLD,
   PICKUP: COLLISION_GROUPS.PLAYER,
-  TRIGGER: COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.VEHICLE | COLLISION_GROUPS.NPC,
+  TRIGGER:
+    COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.VEHICLE | COLLISION_GROUPS.NPC,
 } as const;
 
 // ============================================
@@ -148,14 +180,14 @@ export const COLLISION_MASKS = {
 
 export function createBody(
   id: string,
-  type: PhysicsBody['type'],
+  type: PhysicsBody["type"],
   position: Vec2,
   mass: number,
   inertia: number,
-  options: Partial<PhysicsBody> = {}
+  options: Partial<PhysicsBody> = {},
 ): PhysicsBody {
-  const invMass = type === 'static' ? 0 : 1 / mass;
-  const invInertia = type === 'static' ? 0 : 1 / inertia;
+  const invMass = type === "static" ? 0 : 1 / mass;
+  const invInertia = type === "static" ? 0 : 1 / inertia;
 
   return {
     id,
@@ -182,11 +214,11 @@ export function createBody(
 
 export function createCircleBody(
   id: string,
-  type: PhysicsBody['type'],
+  type: PhysicsBody["type"],
   position: Vec2,
   radius: number,
   density: number,
-  options: Partial<PhysicsBody> = {}
+  options: Partial<PhysicsBody> = {},
 ): PhysicsBody {
   const area = Math.PI * radius * radius;
   const mass = area * density;
@@ -196,12 +228,12 @@ export function createCircleBody(
 
 export function createBoxBody(
   id: string,
-  type: PhysicsBody['type'],
+  type: PhysicsBody["type"],
   position: Vec2,
   halfWidth: number,
   halfHeight: number,
   density: number,
-  options: Partial<PhysicsBody> = {}
+  options: Partial<PhysicsBody> = {},
 ): PhysicsBody {
   const area = halfWidth * 2 * halfHeight * 2;
   const mass = area * density;
@@ -212,9 +244,16 @@ export function createBoxBody(
 export function createVehicleBody(
   id: string,
   position: Vec2,
-  config: VehiclePhysicsConfig
+  config: VehiclePhysicsConfig,
 ): PhysicsBody {
-  const body = createBoxBody(id, 'dynamic', position, config.trackWidth * 0.5, config.wheelbase * 0.5, config.mass / (config.trackWidth * config.wheelbase));
+  const body = createBoxBody(
+    id,
+    "dynamic",
+    position,
+    config.trackWidth * 0.5,
+    config.wheelbase * 0.5,
+    config.mass / (config.trackWidth * config.wheelbase),
+  );
   body.collisionGroup = COLLISION_GROUPS.VEHICLE;
   body.collisionMask = COLLISION_MASKS.VEHICLE;
   body.userData = { vehicleConfig: config };
@@ -228,7 +267,10 @@ export function createVehicleBody(
 const tempVec = vec2(0, 0);
 const tempVec2 = vec2(0, 0);
 
-export function simulateVehicle(state: VehiclePhysicsState, dt: number): VehiclePhysicsState {
+export function simulateVehicle(
+  state: VehiclePhysicsState,
+  dt: number,
+): VehiclePhysicsState {
   const config = state.config;
   const newState = { ...state };
 
@@ -265,19 +307,30 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
   const targetSteerAngle = state.steerAngle * config.maxSteerAngle;
   const steerDiff = targetSteerAngle - state.steerAngle;
   newState.steerAngle += steerDiff * 5 * dt; // Steering response rate
-  newState.steerAngle = Math.max(-config.maxSteerAngle, Math.min(config.maxSteerAngle, newState.steerAngle));
+  newState.steerAngle = Math.max(
+    -config.maxSteerAngle,
+    Math.min(config.maxSteerAngle, newState.steerAngle),
+  );
 
   // Lateral friction (cornering force)
   let lateralForce = 0;
   if (Math.abs(forwardSpeed) > 1 && Math.abs(newState.steerAngle) > 0.01) {
-    const slipAngle = Math.atan2(lateralSpeed, Math.abs(forwardSpeed)) - newState.steerAngle;
+    const slipAngle =
+      Math.atan2(lateralSpeed, Math.abs(forwardSpeed)) - newState.steerAngle;
     const corneringStiffness = config.handling * config.mass * 50;
     lateralForce = -slipAngle * corneringStiffness;
-    lateralForce = Math.max(-config.mass * 10, Math.min(config.mass * 10, lateralForce));
+    lateralForce = Math.max(
+      -config.mass * 10,
+      Math.min(config.mass * 10, lateralForce),
+    );
   }
 
   // Forward forces
-  const forwardForce = engineForce - brakeForce * Math.sign(forwardSpeed) - dragForce - rollingForce;
+  const forwardForce =
+    engineForce -
+    brakeForce * Math.sign(forwardSpeed) -
+    dragForce -
+    rollingForce;
   const forwardAccel = forwardForce / config.mass;
 
   // Lateral forces
@@ -289,23 +342,34 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
   const lateralAccel = lateralForceTotal / config.mass;
 
   // Apply acceleration in world space
-  const accelWorld = add(vec2(0, 0),
+  const accelWorld = add(
+    vec2(0, 0),
     scale(tempVec, forward, forwardAccel),
-    scale(tempVec2, right, lateralAccel)
+    scale(tempVec2, right, lateralAccel),
   );
 
-  newState.velocity = add(newState.velocity, newState.velocity, scale(tempVec, accelWorld, dt));
+  newState.velocity = add(
+    newState.velocity,
+    newState.velocity,
+    scale(tempVec, accelWorld, dt),
+  );
 
   // Clamp max speed
   const newSpeed = length(newState.velocity);
   if (newSpeed > config.maxSpeed) {
-    scale(newState.velocity, normalize(tempVec, newState.velocity), config.maxSpeed);
+    scale(
+      newState.velocity,
+      normalize(tempVec, newState.velocity),
+      config.maxSpeed,
+    );
   }
 
   // Angular velocity from steering
   if (Math.abs(forwardSpeed) > 0.1) {
-    const turnRadius = config.wheelbase / Math.sin(Math.abs(newState.steerAngle) + 0.001);
-    const targetAngularVel = forwardSpeed / turnRadius * Math.sign(newState.steerAngle);
+    const turnRadius =
+      config.wheelbase / Math.sin(Math.abs(newState.steerAngle) + 0.001);
+    const targetAngularVel =
+      (forwardSpeed / turnRadius) * Math.sign(newState.steerAngle);
     newState.angularVelocity = targetAngularVel * config.handling;
   } else {
     newState.angularVelocity *= 0.95; // Dampen when stationary
@@ -315,7 +379,11 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
   newState.rotation += newState.angularVelocity * dt;
 
   // Update position
-  newState.position = add(newState.position, newState.position, scale(tempVec, newState.velocity, dt));
+  newState.position = add(
+    newState.position,
+    newState.position,
+    scale(tempVec, newState.velocity, dt),
+  );
 
   // Update wheel speeds (simplified)
   const wheelCircumference = 0.6 * Math.PI; // ~0.6m radius
@@ -325,10 +393,14 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
   newState.wheelSpeeds[3] = forwardSpeed / wheelCircumference;
 
   // Wheel slip estimation
-  newState.wheelSlip[0] = Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
-  newState.wheelSlip[1] = Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
-  newState.wheelSlip[2] = Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
-  newState.wheelSlip[3] = Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
+  newState.wheelSlip[0] =
+    Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
+  newState.wheelSlip[1] =
+    Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
+  newState.wheelSlip[2] =
+    Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
+  newState.wheelSlip[3] =
+    Math.abs(lateralSpeed) / Math.max(1, Math.abs(forwardSpeed));
 
   // RPM calculation (simplified)
   newState.rpm = (newState.speed / config.maxSpeed) * 8000 + 800;
@@ -336,7 +408,9 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
   return newState;
 }
 
-export function createDefaultVehicleConfig(overrides: Partial<VehiclePhysicsConfig> = {}): VehiclePhysicsConfig {
+export function createDefaultVehicleConfig(
+  overrides: Partial<VehiclePhysicsConfig> = {},
+): VehiclePhysicsConfig {
   return {
     mass: 1200,
     maxSpeed: 200,
@@ -357,7 +431,11 @@ export function createDefaultVehicleConfig(overrides: Partial<VehiclePhysicsConf
   };
 }
 
-export function createVehicleState(config: VehiclePhysicsConfig, position: Vec2, rotation = 0): VehiclePhysicsState {
+export function createVehicleState(
+  config: VehiclePhysicsConfig,
+  position: Vec2,
+  rotation = 0,
+): VehiclePhysicsState {
   return {
     config,
     position: clone(position),
@@ -391,7 +469,10 @@ export interface CharacterPhysicsState {
   maxSpeed: number;
 }
 
-export function simulateCharacter(state: CharacterPhysicsState, dt: number): CharacterPhysicsState {
+export function simulateCharacter(
+  state: CharacterPhysicsState,
+  dt: number,
+): CharacterPhysicsState {
   const config = PHYSICS_CONFIG;
   const newState = { ...state };
 
@@ -416,8 +497,16 @@ export function simulateCharacter(state: CharacterPhysicsState, dt: number): Cha
   if (targetSpeed > 0) {
     const desiredVelocity = scale(tempVec, newState.moveInput, targetSpeed);
     const velocityDiff = sub(tempVec2, desiredVelocity, state.velocity);
-    const force = scale(tempVec, velocityDiff, config.CHARACTER_MOVE_FORCE / config.CHARACTER_MASS);
-    newState.velocity = add(newState.velocity, newState.velocity, scale(tempVec, force, dt));
+    const force = scale(
+      tempVec,
+      velocityDiff,
+      config.CHARACTER_MOVE_FORCE / config.CHARACTER_MASS,
+    );
+    newState.velocity = add(
+      newState.velocity,
+      newState.velocity,
+      scale(tempVec, force, dt),
+    );
   }
 
   // Apply damping
@@ -428,7 +517,11 @@ export function simulateCharacter(state: CharacterPhysicsState, dt: number): Cha
   // Clamp speed
   const speed = length(newState.velocity);
   if (speed > targetSpeed && targetSpeed > 0) {
-    scale(newState.velocity, normalize(tempVec, newState.velocity), targetSpeed);
+    scale(
+      newState.velocity,
+      normalize(tempVec, newState.velocity),
+      targetSpeed,
+    );
   }
 
   // Stop very small velocities
@@ -437,7 +530,11 @@ export function simulateCharacter(state: CharacterPhysicsState, dt: number): Cha
   }
 
   // Update position
-  newState.position = add(newState.position, newState.position, scale(tempVec, newState.velocity, dt));
+  newState.position = add(
+    newState.position,
+    newState.position,
+    scale(tempVec, newState.velocity, dt),
+  );
 
   return newState;
 }
@@ -451,7 +548,9 @@ export interface SpatialHash {
   cells: Map<string, Set<PhysicsBody>>;
 }
 
-export function createSpatialHash(cellSize = PHYSICS_CONFIG.SPATIAL_HASH_CELL_SIZE): SpatialHash {
+export function createSpatialHash(
+  cellSize = PHYSICS_CONFIG.SPATIAL_HASH_CELL_SIZE,
+): SpatialHash {
   return {
     cellSize,
     cells: new Map(),
@@ -473,7 +572,11 @@ function getCellKeys(hash: SpatialHash, aabb: AABB): string[] {
   return keys;
 }
 
-export function spatialHashInsert(hash: SpatialHash, body: PhysicsBody, aabb: AABB): void {
+export function spatialHashInsert(
+  hash: SpatialHash,
+  body: PhysicsBody,
+  aabb: AABB,
+): void {
   const keys = getCellKeys(hash, aabb);
   for (const key of keys) {
     let cell = hash.cells.get(key);
@@ -485,7 +588,11 @@ export function spatialHashInsert(hash: SpatialHash, body: PhysicsBody, aabb: AA
   }
 }
 
-export function spatialHashRemove(hash: SpatialHash, body: PhysicsBody, aabb: AABB): void {
+export function spatialHashRemove(
+  hash: SpatialHash,
+  body: PhysicsBody,
+  aabb: AABB,
+): void {
   const keys = getCellKeys(hash, aabb);
   for (const key of keys) {
     const cell = hash.cells.get(key);
@@ -498,7 +605,10 @@ export function spatialHashRemove(hash: SpatialHash, body: PhysicsBody, aabb: AA
   }
 }
 
-export function spatialHashQuery(hash: SpatialHash, aabb: AABB): Set<PhysicsBody> {
+export function spatialHashQuery(
+  hash: SpatialHash,
+  aabb: AABB,
+): Set<PhysicsBody> {
   const keys = getCellKeys(hash, aabb);
   const results = new Set<PhysicsBody>();
   for (const key of keys) {
@@ -521,11 +631,20 @@ export function spatialHashClear(hash: SpatialHash): void {
 // ============================================
 
 export function aabbVsAABB(a: AABB, b: AABB): boolean {
-  return a.min.x <= b.max.x && a.max.x >= b.min.x &&
-         a.min.y <= b.max.y && a.max.y >= b.min.y;
+  return (
+    a.min.x <= b.max.x &&
+    a.max.x >= b.min.x &&
+    a.min.y <= b.max.y &&
+    a.max.y >= b.min.y
+  );
 }
 
-export function circleVsCircle(posA: Vec2, radiusA: number, posB: Vec2, radiusB: number): { hit: boolean; normal: Vec2; penetration: number } | null {
+export function circleVsCircle(
+  posA: Vec2,
+  radiusA: number,
+  posB: Vec2,
+  radiusB: number,
+): { hit: boolean; normal: Vec2; penetration: number } | null {
   const dx = posB.x - posA.x;
   const dy = posB.y - posA.y;
   const distSq = dx * dx + dy * dy;
@@ -542,7 +661,11 @@ export function circleVsCircle(posA: Vec2, radiusA: number, posB: Vec2, radiusB:
   };
 }
 
-export function circleVsAABB(circlePos: Vec2, radius: number, aabb: AABB): { hit: boolean; normal: Vec2; penetration: number } | null {
+export function circleVsAABB(
+  circlePos: Vec2,
+  radius: number,
+  aabb: AABB,
+): { hit: boolean; normal: Vec2; penetration: number } | null {
   // Find closest point on AABB to circle center
   const closestX = Math.max(aabb.min.x, Math.min(circlePos.x, aabb.max.x));
   const closestY = Math.max(aabb.min.y, Math.min(circlePos.y, aabb.max.y));
@@ -558,10 +681,29 @@ export function circleVsAABB(circlePos: Vec2, radius: number, aabb: AABB): { hit
     const distToTop = circlePos.y - aabb.min.y;
     const distToBottom = aabb.max.y - circlePos.y;
     const minDist = Math.min(distToLeft, distToRight, distToTop, distToBottom);
-    if (minDist === distToLeft) return { hit: true, normal: vec2(-1, 0), penetration: radius + distToLeft };
-    if (minDist === distToRight) return { hit: true, normal: vec2(1, 0), penetration: radius + distToRight };
-    if (minDist === distToTop) return { hit: true, normal: vec2(0, -1), penetration: radius + distToTop };
-    return { hit: true, normal: vec2(0, 1), penetration: radius + distToBottom };
+    if (minDist === distToLeft)
+      return {
+        hit: true,
+        normal: vec2(-1, 0),
+        penetration: radius + distToLeft,
+      };
+    if (minDist === distToRight)
+      return {
+        hit: true,
+        normal: vec2(1, 0),
+        penetration: radius + distToRight,
+      };
+    if (minDist === distToTop)
+      return {
+        hit: true,
+        normal: vec2(0, -1),
+        penetration: radius + distToTop,
+      };
+    return {
+      hit: true,
+      normal: vec2(0, 1),
+      penetration: radius + distToBottom,
+    };
   }
   return {
     hit: true,
@@ -571,8 +713,12 @@ export function circleVsAABB(circlePos: Vec2, radius: number, aabb: AABB): { hit
 }
 
 export function obbVsOBB(
-  posA: Vec2, halfExtentsA: Vec2, angleA: number,
-  posB: Vec2, halfExtentsB: Vec2, angleB: number
+  posA: Vec2,
+  halfExtentsA: Vec2,
+  angleA: number,
+  posB: Vec2,
+  halfExtentsB: Vec2,
+  angleB: number,
 ): { hit: boolean; normal: Vec2; penetration: number } | null {
   // Separating Axis Theorem for OBB vs OBB
   // Simplified implementation - for production use a proper SAT library
@@ -597,7 +743,9 @@ export function obbVsOBB(
     const projectionA = projectOBB(posA, halfExtentsA, angleA, axis);
     const projectionB = projectOBB(posB, halfExtentsB, angleB, axis);
 
-    const overlap = Math.min(projectionA.max, projectionB.max) - Math.max(projectionA.min, projectionB.min);
+    const overlap =
+      Math.min(projectionA.max, projectionB.max) -
+      Math.max(projectionA.min, projectionB.min);
     if (overlap <= 0) return null; // Separating axis found
 
     if (overlap < minPenetration) {
@@ -612,17 +760,21 @@ export function obbVsOBB(
   return { hit: true, normal: minNormal, penetration: minPenetration };
 }
 
-function projectOBB(pos: Vec2, halfExtents: Vec2, angle: number, axis: Vec2): { min: number; max: number } {
+function projectOBB(
+  pos: Vec2,
+  halfExtents: Vec2,
+  angle: number,
+  axis: Vec2,
+): { min: number; max: number } {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
 
-  const localAxes = [
-    vec2(cos, sin),
-    vec2(-sin, cos),
-  ];
+  const localAxes = [vec2(cos, sin), vec2(-sin, cos)];
 
   const projCenter = dot(pos, axis);
-  const radius = Math.abs(dot(localAxes[0], axis)) * halfExtents.x + Math.abs(dot(localAxes[1], axis)) * halfExtents.y;
+  const radius =
+    Math.abs(dot(localAxes[0], axis)) * halfExtents.x +
+    Math.abs(dot(localAxes[1], axis)) * halfExtents.y;
 
   return { min: projCenter - radius, max: projCenter + radius };
 }
@@ -653,26 +805,29 @@ export function resolveCollision(contact: CollisionContact): void {
   // Apply impulse
   const impulse = scale(tempVec2, normal, impulseScalar);
 
-  if (bodyA.type !== 'static') {
+  if (bodyA.type !== "static") {
     bodyA.velocity.x -= impulse.x * bodyA.invMass;
     bodyA.velocity.y -= impulse.y * bodyA.invMass;
   }
 
-  if (bodyB.type !== 'static') {
+  if (bodyB.type !== "static") {
     bodyB.velocity.x += impulse.x * bodyB.invMass;
     bodyB.velocity.y += impulse.y * bodyB.invMass;
   }
 
   // Position correction (penetration resolution)
-  const correction = (penetration - PHYSICS_CONFIG.PENETRATION_SLOP) / (bodyA.invMass + bodyB.invMass) * PHYSICS_CONFIG.PENETRATION_PERCENT;
+  const correction =
+    ((penetration - PHYSICS_CONFIG.PENETRATION_SLOP) /
+      (bodyA.invMass + bodyB.invMass)) *
+    PHYSICS_CONFIG.PENETRATION_PERCENT;
   const correctionVec = scale(tempVec, normal, Math.max(0, correction));
 
-  if (bodyA.type !== 'static') {
+  if (bodyA.type !== "static") {
     bodyA.position.x -= correctionVec.x * bodyA.invMass;
     bodyA.position.y -= correctionVec.y * bodyA.invMass;
   }
 
-  if (bodyB.type !== 'static') {
+  if (bodyB.type !== "static") {
     bodyB.position.x += correctionVec.x * bodyB.invMass;
     bodyB.position.y += correctionVec.y * bodyB.invMass;
   }
@@ -685,16 +840,19 @@ export function resolveCollision(contact: CollisionContact): void {
     const friction = Math.sqrt(bodyA.friction * bodyB.friction);
     let frictionImpulse = -dot(rv, tangent);
     frictionImpulse /= bodyA.invMass + bodyB.invMass;
-    frictionImpulse = Math.max(-friction * impulseScalar, Math.min(friction * impulseScalar, frictionImpulse));
+    frictionImpulse = Math.max(
+      -friction * impulseScalar,
+      Math.min(friction * impulseScalar, frictionImpulse),
+    );
 
     const frictionVec = scale(tempVec2, tangent, frictionImpulse);
 
-    if (bodyA.type !== 'static') {
+    if (bodyA.type !== "static") {
       bodyA.velocity.x -= frictionVec.x * bodyA.invMass;
       bodyA.velocity.y -= frictionVec.y * bodyA.invMass;
     }
 
-    if (bodyB.type !== 'static') {
+    if (bodyB.type !== "static") {
       bodyB.velocity.x += frictionVec.x * bodyB.invMass;
       bodyB.velocity.y += frictionVec.y * bodyB.invMass;
     }
@@ -710,10 +868,16 @@ export function raycast(
   origin: Vec2,
   direction: Vec2,
   maxDistance: number,
-  collisionMask = COLLISION_GROUPS.ALL
+  collisionMask = COLLISION_GROUPS.ALL,
 ): RaycastResult {
   const normalizedDir = normalize(tempVec, direction);
-  let closestHit: RaycastResult = { hit: false, point: vec2(0, 0), normal: vec2(0, 0), distance: maxDistance, body: null };
+  let closestHit: RaycastResult = {
+    hit: false,
+    point: vec2(0, 0),
+    normal: vec2(0, 0),
+    distance: maxDistance,
+    body: null,
+  };
 
   for (const body of bodies) {
     if ((body.collisionGroup & collisionMask) === 0) continue;
@@ -722,8 +886,14 @@ export function raycast(
     // In production, use proper shape-based raycast
     const halfExtents = vec2(16, 16); // Default, should come from body
     const aabb: AABB = {
-      min: { x: body.position.x - halfExtents.x, y: body.position.y - halfExtents.y },
-      max: { x: body.position.x + halfExtents.x, y: body.position.y + halfExtents.y },
+      min: {
+        x: body.position.x - halfExtents.x,
+        y: body.position.y - halfExtents.y,
+      },
+      max: {
+        x: body.position.x + halfExtents.x,
+        y: body.position.y + halfExtents.y,
+      },
     };
 
     const hit = raycastAABB(origin, normalizedDir, aabb);
@@ -735,13 +905,18 @@ export function raycast(
   return closestHit;
 }
 
-function raycastAABB(origin: Vec2, dir: Vec2, aabb: AABB): { point: Vec2; normal: Vec2; distance: number } | null {
+function raycastAABB(
+  origin: Vec2,
+  dir: Vec2,
+  aabb: AABB,
+): { point: Vec2; normal: Vec2; distance: number } | null {
   let tmin = -Infinity;
   let tmax = Infinity;
   let normal = vec2(0, 0);
 
   for (let i = 0; i < 2; i++) {
-    const invDir = dir[i === 0 ? 'x' : 'y'] !== 0 ? 1 / dir[i === 0 ? 'x' : 'y'] : Infinity;
+    const invDir =
+      dir[i === 0 ? "x" : "y"] !== 0 ? 1 / dir[i === 0 ? "x" : "y"] : Infinity;
     const originCoord = i === 0 ? origin.x : origin.y;
     const minCoord = i === 0 ? aabb.min.x : aabb.min.y;
     const maxCoord = i === 0 ? aabb.max.x : aabb.max.y;
@@ -753,7 +928,10 @@ function raycastAABB(origin: Vec2, dir: Vec2, aabb: AABB): { point: Vec2; normal
 
     if (t1 > tmin) {
       tmin = t1;
-      normal = vec2(i === 0 ? (invDir > 0 ? -1 : 1) : 0, i === 1 ? (invDir > 0 ? -1 : 1) : 0);
+      normal = vec2(
+        i === 0 ? (invDir > 0 ? -1 : 1) : 0,
+        i === 1 ? (invDir > 0 ? -1 : 1) : 0,
+      );
     }
     if (t2 < tmax) tmax = t2;
 
@@ -790,12 +968,20 @@ export function createPhysicsWorld(): PhysicsWorld {
   };
 }
 
-export function physicsWorldAddBody(world: PhysicsWorld, body: PhysicsBody, aabb: AABB): void {
+export function physicsWorldAddBody(
+  world: PhysicsWorld,
+  body: PhysicsBody,
+  aabb: AABB,
+): void {
   world.bodies.set(body.id, body);
   spatialHashInsert(world.spatialHash, body, aabb);
 }
 
-export function physicsWorldRemoveBody(world: PhysicsWorld, bodyId: string, aabb: AABB): void {
+export function physicsWorldRemoveBody(
+  world: PhysicsWorld,
+  bodyId: string,
+  aabb: AABB,
+): void {
   const body = world.bodies.get(bodyId);
   if (body) {
     spatialHashRemove(world.spatialHash, body, aabb);
@@ -804,7 +990,10 @@ export function physicsWorldRemoveBody(world: PhysicsWorld, bodyId: string, aabb
 }
 
 export function physicsWorldStep(world: PhysicsWorld, dt: number): void {
-  const steps = Math.min(Math.ceil(dt / PHYSICS_CONFIG.FIXED_TIMESTEP), PHYSICS_CONFIG.MAX_SUB_STEPS);
+  const steps = Math.min(
+    Math.ceil(dt / PHYSICS_CONFIG.FIXED_TIMESTEP),
+    PHYSICS_CONFIG.MAX_SUB_STEPS,
+  );
   const stepDt = dt / steps;
 
   for (let i = 0; i < steps; i++) {
@@ -819,7 +1008,7 @@ function physicsWorldStepFixed(world: PhysicsWorld, dt: number): void {
   const aabbs = new Map<string, AABB>();
 
   for (const body of world.bodies.values()) {
-    if (body.type === 'static') continue;
+    if (body.type === "static") continue;
 
     // Integrate velocity
     body.velocity.x += 0; // No gravity in top-down
@@ -849,7 +1038,7 @@ function physicsWorldStepFixed(world: PhysicsWorld, dt: number): void {
   world.contacts.length = 0;
 
   for (const bodyA of world.bodies.values()) {
-    if (bodyA.type === 'static') continue;
+    if (bodyA.type === "static") continue;
 
     const aabbA = aabbs.get(bodyA.id);
     if (!aabbA) continue;
@@ -870,7 +1059,12 @@ function physicsWorldStepFixed(world: PhysicsWorld, dt: number): void {
       // Circle vs Circle collision (simplified)
       const radiusA = 16;
       const radiusB = 16;
-      const collision = circleVsCircle(bodyA.position, radiusA, bodyB.position, radiusB);
+      const collision = circleVsCircle(
+        bodyA.position,
+        radiusA,
+        bodyB.position,
+        radiusB,
+      );
       if (collision) {
         world.contacts.push({
           bodyA,
@@ -879,7 +1073,7 @@ function physicsWorldStepFixed(world: PhysicsWorld, dt: number): void {
           penetration: collision.penetration,
           point: vec2(
             bodyA.position.x + collision.normal.x * radiusA,
-            bodyA.position.y + collision.normal.y * radiusA
+            bodyA.position.y + collision.normal.y * radiusA,
           ),
         });
       }
@@ -907,11 +1101,12 @@ export interface InterpolatedState {
 export function interpolateState(
   previous: InterpolatedState,
   current: InterpolatedState,
-  alpha: number
+  alpha: number,
 ): InterpolatedState {
   return {
     position: lerp(vec2(0, 0), previous.position, current.position, alpha),
-    rotation: previous.rotation + (current.rotation - previous.rotation) * alpha,
+    rotation:
+      previous.rotation + (current.rotation - previous.rotation) * alpha,
     velocity: lerp(vec2(0, 0), previous.velocity, current.velocity, alpha),
   };
 }
@@ -923,24 +1118,21 @@ function lerp(out: Vec2, a: Vec2, b: Vec2, t: number): Vec2 {
 }
 
 // Re-export shared math utilities
-export type { 
-  Vec2, 
-  AABB 
-} from '@serverbros/shared';
+export type { Vec2, AABB } from "@serverbros/shared";
 
-export { 
-  vec2, 
-  clone, 
-  add, 
-  sub, 
-  scale, 
-  length, 
-  normalize, 
-  dot, 
-  distance, 
-  distanceSq, 
-  angle, 
-  rotate, 
+export {
+  vec2,
+  clone,
+  add,
+  sub,
+  scale,
+  length,
+  normalize,
+  dot,
+  distance,
+  distanceSq,
+  angle,
+  rotate,
   clampLength,
   aabbFromCenterSize,
   aabbIntersects,
@@ -948,5 +1140,5 @@ export {
   aabbExpand,
   aabbUnion,
   aabbCenter,
-  aabbSize
-} from '@serverbros/shared';
+  aabbSize,
+} from "@serverbros/shared";

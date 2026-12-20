@@ -48,7 +48,12 @@ export function scale(out: Vec2, v: Vec2Like, s: number): Vec2 {
   return out;
 }
 
-export function scaleAndAdd(out: Vec2, a: Vec2Like, b: Vec2Like, s: number): Vec2 {
+export function scaleAndAdd(
+  out: Vec2,
+  a: Vec2Like,
+  b: Vec2Like,
+  s: number,
+): Vec2 {
   out.x = a.x + b.x * s;
   out.y = a.y + b.y * s;
   return out;
@@ -116,7 +121,12 @@ export function rotate(out: Vec2, v: Vec2Like, rad: number): Vec2 {
   return out;
 }
 
-export function rotateAround(out: Vec2, v: Vec2Like, center: Vec2Like, rad: number): Vec2 {
+export function rotateAround(
+  out: Vec2,
+  v: Vec2Like,
+  center: Vec2Like,
+  rad: number,
+): Vec2 {
   const dx = v.x - center.x;
   const dy = v.y - center.y;
   const cos = Math.cos(rad);
@@ -185,11 +195,21 @@ export function aabbFromCenterSize(center: Vec2Like, halfSize: Vec2Like): AABB {
 }
 
 export function aabbIntersects(a: AABB, b: AABB): boolean {
-  return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y;
+  return (
+    a.min.x <= b.max.x &&
+    a.max.x >= b.min.x &&
+    a.min.y <= b.max.y &&
+    a.max.y >= b.min.y
+  );
 }
 
 export function aabbContains(a: AABB, point: Vec2Like): boolean {
-  return point.x >= a.min.x && point.x <= a.max.x && point.y >= a.min.y && point.y <= a.max.y;
+  return (
+    point.x >= a.min.x &&
+    point.x <= a.max.x &&
+    point.y >= a.min.y &&
+    point.y <= a.max.y
+  );
 }
 
 export function aabbExpand(a: AABB, amount: number): AABB {

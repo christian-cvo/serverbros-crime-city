@@ -5,7 +5,7 @@
 const sessions = new Map<string, number>();
 
 export const MAX_PLAYERS = 32;
-export const GAME_MODE = 'Free-for-all';
+export const GAME_MODE = "Free-for-all";
 
 export function registerSession(sessionId: string): void {
   sessions.set(sessionId, (sessions.get(sessionId) ?? 0) + 1);
@@ -21,6 +21,10 @@ export function onlineCount(): number {
   return sessions.size;
 }
 
-export function statsPayload(): { online: number; maxPlayers: number; mode: string } {
+export function statsPayload(): {
+  online: number;
+  maxPlayers: number;
+  mode: string;
+} {
   return { online: sessions.size, maxPlayers: MAX_PLAYERS, mode: GAME_MODE };
 }

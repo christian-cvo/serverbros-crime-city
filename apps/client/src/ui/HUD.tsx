@@ -1,9 +1,17 @@
 // HUD Component
 
-import { useGameStore } from '../stores/gameStore';
+import { useGameStore } from "../stores/gameStore";
 
 export function HUD() {
-  const { currentCharacter, weaponName, ammo, magSize, reloading, players, playerId } = useGameStore();
+  const {
+    currentCharacter,
+    weaponName,
+    ammo,
+    magSize,
+    reloading,
+    players,
+    playerId,
+  } = useGameStore();
   const player = currentCharacter;
 
   if (!player) return null;
@@ -14,7 +22,10 @@ export function HUD() {
   const armor = Math.max(0, Math.round(me?.armor ?? player.armor));
   const stamina = Math.max(0, Math.round(player.stamina));
   const dead = !!me?.dead;
-  const wanted = Math.max(0, Math.min(6, me?.wantedLevel ?? player.wantedLevel));
+  const wanted = Math.max(
+    0,
+    Math.min(6, me?.wantedLevel ?? player.wantedLevel),
+  );
 
   return (
     <div className="hud">
@@ -24,21 +35,30 @@ export function HUD() {
           <div className="hud-row">
             <span className="hud-label">HP</span>
             <div className="health-bar" style={{ flex: 1 }}>
-              <div className="bar-fill health-fill" style={{ width: `${Math.min(100, hp)}%` }}></div>
+              <div
+                className="bar-fill health-fill"
+                style={{ width: `${Math.min(100, hp)}%` }}
+              ></div>
             </div>
             <span className="hud-value">{hp}</span>
           </div>
           <div className="hud-row">
             <span className="hud-label">ARMOR</span>
             <div className="armor-bar" style={{ flex: 1 }}>
-              <div className="bar-fill armor-fill" style={{ width: `${Math.min(100, armor)}%` }}></div>
+              <div
+                className="bar-fill armor-fill"
+                style={{ width: `${Math.min(100, armor)}%` }}
+              ></div>
             </div>
             <span className="hud-value">{armor}</span>
           </div>
           <div className="hud-row">
             <span className="hud-label">STAMINA</span>
             <div className="stamina-bar" style={{ flex: 1 }}>
-              <div className="bar-fill stamina-fill" style={{ width: `${Math.min(100, stamina)}%` }}></div>
+              <div
+                className="bar-fill stamina-fill"
+                style={{ width: `${Math.min(100, stamina)}%` }}
+              ></div>
             </div>
             <span className="hud-value">{stamina}</span>
           </div>
@@ -50,7 +70,9 @@ export function HUD() {
         <div className="hud-panel">
           <div className="hud-row">
             <span className="hud-label">CASH</span>
-            <span className="hud-value success">${player.cash.toLocaleString()}</span>
+            <span className="hud-value success">
+              ${player.cash.toLocaleString()}
+            </span>
           </div>
           <div className="hud-row">
             <span className="hud-label">BANK</span>
@@ -62,9 +84,14 @@ export function HUD() {
             <div className="hud-row">
               <span className="hud-label">WANTED</span>
               <div className="wanted-bar" style={{ flex: 1 }}>
-                <div className="bar-fill wanted-fill" style={{ width: `${(wanted / 6) * 100}%` }}></div>
+                <div
+                  className="bar-fill wanted-fill"
+                  style={{ width: `${(wanted / 6) * 100}%` }}
+                ></div>
               </div>
-              <span className="hud-value danger">{'★'.repeat(wanted) || '—'}</span>
+              <span className="hud-value danger">
+                {"★".repeat(wanted) || "—"}
+              </span>
             </div>
           </div>
         )}
@@ -79,7 +106,9 @@ export function HUD() {
           </div>
           <div className="hud-row">
             <span className="hud-label">AMMO</span>
-            <span className={`hud-value${reloading ? ' danger' : ''}`}>{reloading ? 'NACH…' : `${ammo} / ${magSize}`}</span>
+            <span className={`hud-value${reloading ? " danger" : ""}`}>
+              {reloading ? "NACH…" : `${ammo} / ${magSize}`}
+            </span>
           </div>
         </div>
         {player.isInVehicle && (
@@ -118,22 +147,33 @@ export function HUD() {
       {dead && (
         <div
           style={{
-            position: 'absolute',
+            position: "absolute",
             inset: 0,
-            background: 'radial-gradient(circle at 50% 50%, rgba(120,0,0,0.25), rgba(90,0,0,0.75))',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
+            background:
+              "radial-gradient(circle at 50% 50%, rgba(120,0,0,0.25), rgba(90,0,0,0.75))",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "8px",
             zIndex: 40,
-            pointerEvents: 'none',
+            pointerEvents: "none",
           }}
         >
-          <div style={{ fontFamily: 'Anton, sans-serif', fontSize: '2.4rem', color: '#ff4d4d', letterSpacing: '2px', textShadow: '0 2px 12px #000' }}>
+          <div
+            style={{
+              fontFamily: "Anton, sans-serif",
+              fontSize: "2.4rem",
+              color: "#ff4d4d",
+              letterSpacing: "2px",
+              textShadow: "0 2px 12px #000",
+            }}
+          >
             AUSGESCHALTET
           </div>
-          <div style={{ color: '#ffd9d9', fontSize: '0.95rem' }}>Respawning…</div>
+          <div style={{ color: "#ffd9d9", fontSize: "0.95rem" }}>
+            Respawning…
+          </div>
         </div>
       )}
 
@@ -150,7 +190,7 @@ function Notifications() {
 
   return (
     <div className="notifications">
-      {notifications.map(notif => (
+      {notifications.map((notif) => (
         <div
           key={notif.id}
           className={`notification ${notif.level}`}

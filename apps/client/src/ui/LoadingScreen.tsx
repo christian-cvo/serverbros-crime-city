@@ -1,17 +1,17 @@
 // Loading Screen Component
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 
 export function LoadingScreen() {
   const [progress, setProgress] = useState(0);
-  const [text, setText] = useState('Initializing...');
+  const [text, setText] = useState("Initializing...");
 
   useEffect(() => {
     const steps = [
-      { text: 'Connecting to server...', progress: 20 },
-      { text: 'Loading assets...', progress: 50 },
-      { text: 'Preparing world...', progress: 80 },
-      { text: 'Ready!', progress: 100 },
+      { text: "Connecting to server...", progress: 20 },
+      { text: "Loading assets...", progress: 50 },
+      { text: "Preparing world...", progress: 80 },
+      { text: "Ready!", progress: 100 },
     ];
 
     let currentStep = 0;
@@ -32,7 +32,10 @@ export function LoadingScreen() {
     <div className="loading-screen">
       <div className="loading-logo">SCC</div>
       <div className="loading-bar">
-        <div className="loading-progress" style={{ width: `${progress}%` }}></div>
+        <div
+          className="loading-progress"
+          style={{ width: `${progress}%` }}
+        ></div>
       </div>
       <div className="loading-text">{text}</div>
     </div>

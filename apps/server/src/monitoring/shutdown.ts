@@ -1,16 +1,16 @@
 // Graceful Shutdown Handler
 
-import { Server as ColyseusServer } from '@colyseus/core';
-import { createLogger } from './logger.js';
-import { closeDatabase } from '../database/index.js';
+import { Server as ColyseusServer } from "@colyseus/core";
+import { createLogger } from "./logger.js";
+import { closeDatabase } from "../database/index.js";
 
-const logger = createLogger('shutdown');
+const logger = createLogger("shutdown");
 
 let isShuttingDown = false;
 
 export function shutdown(gameServer: ColyseusServer, signal: string): void {
   if (isShuttingDown) {
-    logger.warn('Shutdown already in progress');
+    logger.warn("Shutdown already in progress");
     return;
   }
 
@@ -18,7 +18,7 @@ export function shutdown(gameServer: ColyseusServer, signal: string): void {
   logger.info(`Received ${signal}, starting graceful shutdown...`);
 
   const shutdownTimeout = setTimeout(() => {
-    logger.error('Shutdown timeout, forcing exit');
+    logger.error("Shutdown timeout, forcing exit");
     process.exit(1);
   }, 30000); // 30 second timeout
 
@@ -29,15 +29,15 @@ export function shutdown(gameServer: ColyseusServer, signal: string): void {
       await gameServer.gracefullyShutdown(false);
 
       // Close database
-      logger.info('Closing database...');
+      logger.info("Closing database...");
       closeDatabase();
 
       clearTimeout(shutdownTimeout);
-      logger.info('Graceful shutdown complete');
+      logger.info("Graceful shutdown complete");
       process.exit(0);
     } catch (error) {
       clearTimeout(shutdownTimeout);
-      logger.error('Error during shutdown', { error });
+      logger.error("Error during shutdown", { error });
       process.exit(1);
     }
   })();

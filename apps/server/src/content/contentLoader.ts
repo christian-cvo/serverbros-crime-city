@@ -1,8 +1,8 @@
 // Content Loader - Loads and validates game content registry
 
-import { readFileSync, existsSync, readdirSync } from 'fs';
-import { join, resolve } from 'path';
-import { createLogger } from '../monitoring/logger.js';
+import { readFileSync, existsSync, readdirSync } from "fs";
+import { join, resolve } from "path";
+import { createLogger } from "../monitoring/logger.js";
 import {
   validateContentRegistry,
   validateVehicleConfig,
@@ -17,9 +17,9 @@ import {
   MapConfig,
   BuildingConfig,
   createFullContentRegistry,
-} from '@serverbros/content-schema';
+} from "@serverbros/content-schema";
 
-const logger = createLogger('content-loader');
+const logger = createLogger("content-loader");
 
 let contentRegistry: ContentRegistry | null = null;
 const vehiclesMap = new Map<string, VehicleConfig>();
@@ -35,10 +35,10 @@ const buildingsMap = new Map<string, BuildingConfig>();
 export async function loadContentRegistry(): Promise<ContentRegistry> {
   if (contentRegistry) return contentRegistry;
 
-  logger.info('Loading content registry...');
+  logger.info("Loading content registry...");
 
   // Try to load from content directory
-  const contentDir = resolve(process.cwd(), 'content');
+  const contentDir = resolve(process.cwd(), "content");
   let registry: ContentRegistry | null = null;
 
   if (existsSync(contentDir)) {
@@ -47,20 +47,22 @@ export async function loadContentRegistry(): Promise<ContentRegistry> {
 
   // Fall back to default content
   if (!registry) {
-    logger.warn('No content directory found, using default content');
+    logger.warn("No content directory found, using default content");
     registry = createFullContentRegistry();
   }
 
   // Validate registry
   const validation = validateContentRegistry(registry);
   if (!validation.success) {
-    logger.error('Content registry validation failed', { errors: validation.error.issues });
-    throw new Error('Invalid content registry');
+    logger.error("Content registry validation failed", {
+      errors: validation.error.issues,
+    });
+    throw new Error("Invalid content registry");
   }
 
   contentRegistry = validation.data;
   buildIndexes(contentRegistry);
-  logger.info('Content registry loaded successfully', {
+  logger.info("Content registry loaded successfully", {
     vehicles: contentRegistry.vehicles.length,
     weapons: contentRegistry.weapons.length,
     items: contentRegistry.items.length,
@@ -74,11 +76,13 @@ export async function loadContentRegistry(): Promise<ContentRegistry> {
   return contentRegistry;
 }
 
-async function loadFromDirectory(contentDir: string): Promise<ContentRegistry | null> {
+async function loadFromDirectory(
+  contentDir: string,
+): Promise<ContentRegistry | null> {
   try {
-    const registryPath = join(contentDir, 'registry.json');
+    const registryPath = join(contentDir, "registry.json");
     if (existsSync(registryPath)) {
-      const data = JSON.parse(readFileSync(registryPath, 'utf-8'));
+      const data = JSON.parse(readFileSync(registryPath, "utf-8"));
       return data as ContentRegistry;
     }
 
@@ -86,15 +90,20 @@ async function loadFromDirectory(contentDir: string): Promise<ContentRegistry | 
     const registry: Partial<ContentRegistry> = {};
 
     // Vehicles
-    const vehiclesDir = join(contentDir, 'vehicles');
+    const vehiclesDir = join(contentDir, "vehicles");
     if (existsSync(vehiclesDir)) {
       registry.vehicles = [];
       for (const file of readdirSync(vehiclesDir)) {
-        if (file.endsWith('.json')) {
-          const data = JSON.parse(readFileSync(join(vehiclesDir, file), 'utf-8'));
+        if (file.endsWith(".json")) {
+          const data = JSON.parse(
+            readFileSync(join(vehiclesDir, file), "utf-8"),
+          );
           const result = validateVehicleConfig(data);
           if (result.success) registry.vehicles!.push(result.data);
-          else logger.error(`Invalid vehicle ${file}`, { errors: result.error.issues });
+          else
+            logger.error(`Invalid vehicle ${file}`, {
+              errors: result.error.issues,
+            });
         }
       }
     }
@@ -104,7 +113,7 @@ async function loadFromDirectory(contentDir: string): Promise<ContentRegistry | 
 
     return registry as ContentRegistry;
   } catch (error) {
-    logger.error('Failed to load content from directory', { error });
+    logger.error("Failed to load content from directory", { error });
     return null;
   }
 }
@@ -128,11 +137,12 @@ function buildIndexes(registry: ContentRegistry): void {
   for (const mission of registry.missions) missionsMap.set(mission.id, mission);
   for (const shop of registry.shops) shopsMap.set(shop.id, shop);
   for (const map of registry.maps) mapsMap.set(map.id, map);
-  for (const building of registry.buildings) buildingsMap.set(building.id, building);
+  for (const building of registry.buildings)
+    buildingsMap.set(building.id, building);
 }
 
 export function getContentRegistry(): ContentRegistry {
-  if (!contentRegistry) throw new Error('Content registry not loaded');
+  if (!contentRegistry) throw new Error("Content registry not loaded");
   return contentRegistry;
 }
 
