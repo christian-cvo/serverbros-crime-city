@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Prefer hardware WebGPU for the Three.js arena, with automatic WebGL 2 fallback at launch and after device loss. Add reversible resolution scaling, a renderer readout on F3 and a local comparison at `/?benchmark`.
 - Six spatial zombie vocal cues made from Chris’s voice, with per-outfit groans and short bite warnings.
 - Initial project structure with monorepo setup
 - TypeScript strict mode configuration

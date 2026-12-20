@@ -5,6 +5,7 @@ import { surfaceY } from "./pavement";
 import { weaponStrip } from "./shotArt";
 import { streetLight } from "./streetLight";
 import { feedback } from "./feedback";
+import { openDisplay, type Display } from "./graphics";
 import { FrameRate } from "./frameRate";
 import { pose, collapse, loadDisplay } from "./reload";
 import { radar, cityPlan } from "./map";
@@ -49,9 +50,11 @@ export async function startGuest(
   signal: AbortSignal,
 ) {
   const client = new Client(location.origin.replace(/^http/, "ws"));
-  const room = await client.joinOrCreate("game", { guestSkin });
-  const leave = () => void room.leave(false);
+  const display = await openDisplay(undefined, signal);
+  let joined: Room | undefined;
   try {
+    const room = await client.joinOrCreate("game", { guestSkin });
+    joined = room;
     // Matchmaking can finish after the UI timeout or after a retry.
     if (signal.aborted) throw new Error("Expired join");
     await new Promise<void>((resolve, reject) => {
@@ -70,32 +73,45 @@ export async function startGuest(
       room.onLeave(closed);
       signal.addEventListener("abort", closed, { once: true });
     });
-    const unmount = mount(host, room, true);
+    const unmount = mount(host, display, room, true);
     return () => {
       unmount();
-      leave();
+      void room.leave(false);
     };
   } catch (e) {
-    leave();
+    display.dispose();
+    void joined?.leave(false);
     throw e;
   }
 }
 export async function start(host: HTMLElement, training: boolean) {
-  const room = training
-    ? undefined
-    : await new Client(location.origin.replace(/^http/, "ws")).joinOrCreate(
-        "game",
-        {},
-      );
-  return mount(host, room);
+  const display = await openDisplay();
+  let room: Room | undefined;
+  try {
+    if (!training)
+      room = await new Client(
+        location.origin.replace(/^http/, "ws"),
+      ).joinOrCreate("game", {});
+    const unmount = mount(host, display, room);
+    return () => {
+      unmount();
+      void room?.leave(false);
+    };
+  } catch (error) {
+    display.dispose();
+    void room?.leave(false);
+    throw error;
+  }
 }
-export function mount(host: HTMLElement, room?: Room, streetView = false) {
-  const renderer = new T.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(1.6, devicePixelRatio));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const canvas = renderer.domElement,
-    overlay = document.createElement("canvas");
+export function mount(
+  host: HTMLElement,
+  display: Display,
+  room?: Room,
+  streetView = false,
+  sample?: (now: number) => void,
+) {
+  let canvas = display.canvas;
+  const overlay = document.createElement("canvas");
   host.replaceChildren(canvas, overlay);
   for (const el of [canvas, overlay])
     el.style.cssText =
@@ -114,8 +130,6 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
     sunlight = new T.Vector3(-7, 14, 9);
   sun.position.copy(sunlight);
   sun.castShadow = true;
-  const quality = devicePixelRatio < 1 ? 1024 : 2048;
-  sun.shadow.mapSize.set(quality, quality);
   Object.assign(sun.shadow.camera, {
     left: -19,
     right: 19,
@@ -179,13 +193,21 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
   } catch {
     /* Storage is optional. */
   }
-  document.addEventListener("visibilitychange", () => meter.reset(), {
-    signal,
-  });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      meter.reset();
+      display.quality.reset();
+    },
+    {
+      signal,
+    },
+  );
   window.addEventListener("blur", stop, { signal });
   window.addEventListener(
     "keydown",
     (e) => {
+      if (sample) return;
       if (
         e.code === "F3" &&
         !e.ctrlKey &&
@@ -251,57 +273,61 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
     { signal },
   );
   window.addEventListener("keyup", (e) => key.delete(e.code), { signal });
-  canvas.oncontextmenu = (e) => e.preventDefault();
-  canvas.onwheel = (e) => {
-    e.preventDefault();
-    if (!lock) {
-      manualCamera = true;
-      streetView = false;
-      zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 8.5, 27);
+  function bindCanvas(canvas: HTMLCanvasElement) {
+    if (sample) return;
+    canvas.oncontextmenu = (e) => e.preventDefault();
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      if (!lock) {
+        manualCamera = true;
+        streetView = false;
+        zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 8.5, 27);
+      }
+    };
+    // Pointer events send one pointerdown for a chord: pressing fire while
+    // already holding focus arrives as a pointermove with both button bits set.
+    function buttons(e: PointerEvent) {
+      const left = !!(e.buttons & 1);
+      if (left && !fire && !rot && !mapOpen) {
+        tap = true;
+        started = true;
+      }
+      fire = left;
+      aim = !!(e.buttons & 2);
+      if (!(e.buttons & 4)) rot = false;
     }
-  };
-  // Pointer events send one pointerdown for a chord: pressing fire while
-  // already holding focus arrives as a pointermove with both button bits set.
-  function buttons(e: PointerEvent) {
-    const left = !!(e.buttons & 1);
-    if (left && !fire && !rot && !mapOpen) {
-      tap = true;
+    canvas.onpointerdown = (e) => {
+      effects.control.blur();
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
       started = true;
-    }
-    fire = left;
-    aim = !!(e.buttons & 2);
-    if (!(e.buttons & 4)) rot = false;
+      mx = e.clientX;
+      my = e.clientY;
+      buttons(e);
+      if (e.button === 1 && !lock) {
+        manualCamera = true;
+        streetView = false;
+        const now = performance.now();
+        if (now - lastMid < 360) reset();
+        else rot = true;
+        lastMid = now;
+      }
+    };
+    canvas.onpointermove = (e) => {
+      // A drag that began over a HUD control must never become a shot.
+      if (e.buttons && !canvas.hasPointerCapture(e.pointerId)) return;
+      buttons(e);
+      if (rot) {
+        yaw -= (e.clientX - mx) * 0.009;
+        pitch = T.MathUtils.clamp(pitch + (e.clientY - my) * 0.006, 0.44, 1.36);
+      }
+      mx = e.clientX;
+      my = e.clientY;
+    };
+    canvas.onpointerup = buttons;
+    canvas.onpointercancel = stop;
   }
-  canvas.onpointerdown = (e) => {
-    effects.control.blur();
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-    started = true;
-    mx = e.clientX;
-    my = e.clientY;
-    buttons(e);
-    if (e.button === 1 && !lock) {
-      manualCamera = true;
-      streetView = false;
-      const now = performance.now();
-      if (now - lastMid < 360) reset();
-      else rot = true;
-      lastMid = now;
-    }
-  };
-  canvas.onpointermove = (e) => {
-    // A drag that began over a HUD control must never become a shot.
-    if (e.buttons && !canvas.hasPointerCapture(e.pointerId)) return;
-    buttons(e);
-    if (rot) {
-      yaw -= (e.clientX - mx) * 0.009;
-      pitch = T.MathUtils.clamp(pitch + (e.clientY - my) * 0.006, 0.44, 1.36);
-    }
-    mx = e.clientX;
-    my = e.clientY;
-  };
-  canvas.onpointerup = buttons;
-  canvas.onpointercancel = stop;
+  bindCanvas(canvas);
   const id = room?.sessionId ?? "local",
     sim = new Arena(),
     pending: Keys[] = [];
@@ -494,30 +520,24 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
     const v = new T.Vector3(x, y, z).project(camera);
     return [((1 + v.x) * W) / 2, ((1 - v.y) * H) / 2];
   }
-  let slow = 0,
-    zoomFactor = 1,
+  let zoomFactor = 1,
     clock = performance.now(),
     acc = 0,
     raf = 0;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still =
+    !!sample || matchMedia("(prefers-reduced-motion: reduce)").matches;
   function draw(now: number) {
     raf = requestAnimationFrame(draw);
-    const dt = Math.min(0.12, (now - clock) / 1000);
+    // The local A/B test holds the same training frame for both renderers.
+    const dt = sample ? 0 : Math.min(0.12, (now - clock) / 1000);
     clock = now;
-    if (dt > 0.058) slow++;
-    else slow = Math.max(0, slow - 1);
-    if (slow === 10 && renderer.getPixelRatio() > 0.75) {
-      renderer.setPixelRatio(0.75);
-      slow = 0;
-    }
-
     if (room) age += dt;
     elapsed += dt;
     acc = Math.min(0.13, acc + dt);
     if (W !== innerWidth || H !== innerHeight) {
-      W = overlay.width = innerWidth;
-      H = overlay.height = innerHeight;
-      renderer.setSize(W, H, false);
+      W = overlay.width = Math.max(1, innerWidth);
+      H = overlay.height = Math.max(1, innerHeight);
+      display.quality.reset();
     }
     ctx.clearRect(0, 0, W, H);
     if (!frame || disconnected) {
@@ -878,8 +898,21 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
     contact(f, s, c, pitch, actors);
     if (!still) marks(f);
     effects.attach(actors, still);
-    renderer.render(world, camera);
-    if (!document.hidden) meter.rendered(now);
+    display.render(world, camera, sun, W, H);
+    if (canvas !== display.canvas) {
+      const next = display.canvas;
+      next.style.cssText = canvas.style.cssText;
+      canvas.replaceWith(next);
+      canvas = next;
+      stop();
+      bindCanvas(canvas);
+      meter.reset();
+    }
+    if (!document.hidden) {
+      meter.rendered(now);
+      if (sample) sample(now);
+      else display.quality.rendered(now);
+    }
     effects.draw(ctx, xy, dt, still, px);
     const cyan = "#50e2fb",
       yellow = "#ffd159";
@@ -918,10 +951,10 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
     const scoreWidth = Math.min(189, Math.max(72, W - 247)),
       scoreX = W - 16 - scoreWidth / 2,
       compact = scoreWidth < 175;
-    panel(W - 16 - scoreWidth, 16, scoreWidth, showFps ? 59 : 43);
+    panel(W - 16 - scoreWidth, 16, scoreWidth, showFps ? 66 : 43);
     tag(
       scoreX,
-      showFps ? 33 : 38,
+      showFps ? 30 : 38,
       compact
         ? `S${me.streak} · K${me.kills}`
         : `Serie ${me.streak}    ${me.kills} ${me.kills === 1 ? "KILL" : "KILLS"}`,
@@ -937,8 +970,18 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
             ? yellow
             : "#ff8979";
       const detail = !compact && meter.duration;
-      tag(detail ? scoreX - 52 : scoreX, 58, meter.label, tint, 13);
-      if (detail) tag(scoreX + 35, 58, meter.duration, "#c8d6ed", 12, 98);
+      tag(detail ? scoreX - 52 : scoreX, 50, meter.label, tint, 13);
+      if (detail) tag(scoreX + 35, 50, meter.duration, "#c8d6ed", 12, 98);
+      tag(
+        scoreX,
+        68,
+        compact
+          ? display.backend
+          : `${display.backend} · ${canvas.width}×${canvas.height}`,
+        cyan,
+        11,
+        scoreWidth - 8,
+      );
     }
     panel(16, H - 67, 174, 49);
     tag(62, H - 42, "♥ " + me.hp);
@@ -1138,7 +1181,7 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
     room?.onLeave.remove(left);
     dispose(world);
     sun.shadow.dispose();
-    renderer.dispose();
+    display.dispose();
     host.replaceChildren();
   };
 }

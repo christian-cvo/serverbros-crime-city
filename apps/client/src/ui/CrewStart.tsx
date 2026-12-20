@@ -106,8 +106,8 @@ export function CrewStart() {
           <div className="crew-prompt">
             {failed ? (
               <span role="alert">
-                Start fehlgeschlagen. Verbindung und WebGL prüfen, dann erneut
-                wählen.
+                Start fehlgeschlagen. Verbindung und 3D-Grafik prüfen, dann
+                erneut wählen.
               </span>
             ) : (
               <span role="status">

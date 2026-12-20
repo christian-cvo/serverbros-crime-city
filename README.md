@@ -15,7 +15,7 @@ Serverbro's: Crime City is a top-down open-world crime survival game built for t
 
 ### Features
 
-- **Top-Down 2.5D Graphics** - High-resolution sprites with perspective buildings, dynamic lighting, and weather
+- **Top-down 3D graphics** - Three.js city, articulated characters, dynamic lighting and adaptive resolution
 - **Real-time Multiplayer** - Up to 32 players per server with authoritative server simulation
 - **Arcade Vehicle Physics** - top-down drift driving with handbrake turns and vehicle damage
 - **Living City** - NPCs with daily routines, traffic systems, police with wanted levels
@@ -32,12 +32,20 @@ Serverbro's: Crime City is a top-down open-world crime survival game built for t
 - The action renders on the menu are separate from the live arena meshes. The five picks share existing voice banks. Original save IDs still work. Bangers on the menu: [OFL license](apps/client/public/assets/crew/bangers-OFL.txt).
 - To test the full flow, serve matching server and client builds on a private, empty test instance. From the repository root run `node tools/crew-start-smoke.cjs http://127.0.0.1:3231` with the instance's local port. An optional last argument is a screenshot directory.
 
+### Graphics and performance
+
+- On HTTPS or localhost the game prefers hardware WebGPU. It lazily loads the WebGPU code only after finding an adapter. Missing support, a reported software adapter, a failed request or a four-second setup timeout select the existing WebGL 2 renderer. A WebGPU device or draw failure during play replaces only the 3D canvas, not the HUD or match.
+- `/?renderer=webgl` selects WebGL 2 for that visit. `/?renderer=webgpu` also permits a software WebGPU adapter for diagnostics; both use the same arena, controls and Colyseus code. Add `&training` to practice locally.
+- Scene resolution steps down after two sustained slow windows and recovers after longer stable windows. The HUD stays at CSS resolution. WebGL also adjusts the shadow map. WebGPU retains its initial shadow texture to avoid stale bindings in Three.js r180.
+- `/?benchmark` compares the same fixed practice scene at the same drawing buffer size and full shadow quality without joining a room or sending results. Each backend gets a warm-up (at least two seconds and eight frames), then five seconds of frame intervals. Keep the tab visible and window size fixed. These are browser frame times, not GPU-only measurements; refresh rate and other workloads matter. No WebGPU score is shown for a fallback.
+- Run `node tools/renderer-smoke.cjs http://127.0.0.1:4173` against a local client preview to check both APIs, device loss and fallback with Playwright Chromium. SwiftShader is useful for compatibility, not for estimating hardware performance.
+
 ### Arena controls
 
 - One character ID determines the portrait, outfit and voice for everyone, including older saves. Only HUD status is viewer-specific.
 - **B** opens the expanded city map. The raised sidewalks include marked parallel parking bays and a separate walking strip. Stop inside the markings for the green parking indicator; **E** sets the parking brake on exit. On foot, **E** also activates nearby supplies and collects cash.
 - **V** plays one of 105 German lines in the current character's voice. **Alt+V** calls up the five original Chris radio clips. Both use a shared five-second cooldown and shuffled decks. Only visible players receive the cue; the client downloads the corresponding clip on demand. [Voice credits](apps/client/public/assets/shouts/CREDITS.txt).
-- **F3** toggles the local FPS counter below the kill count. The counter measures rendered frames over half-second windows, not server ticks. The setting is remembered per browser.
+- **F3** toggles the local FPS, active renderer and (on wider screens) frame time and 3D resolution below the kill count. The counter measures rendered frames over half-second windows, not server ticks. The setting is remembered per browser.
 - Each visible zombie has a directional groan when rising and a short snarl before biting. The three outfits use different [nonverbal edits of Chris’s voice](apps/client/public/assets/walkers/CREDITS.txt). If a clip is unavailable, you still hear a synthesized warning.
 - Master volume starts at **30%**. Adjust it at the top left or use **Alt+M** and the arrow keys. **M** mutes/restores sound. Preferences are stored in this browser, not the room.
 
@@ -115,7 +123,7 @@ docker run -d \
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      Browser Client                         │
-│  React UI + Phaser 3 Game Engine + Colyseus.js Client      │
+│  React UI + Three.js Renderer + Colyseus.js Client         │
 └──────────────────────────┬──────────────────────────────────┘
                            │ HTTPS/WSS
                            ▼
@@ -142,7 +150,7 @@ docker run -d \
 | Component | Technology |
 |-----------|------------|
 | Language | TypeScript (Strict Mode) |
-| Game Engine | Phaser 3 (WebGL) |
+| Game rendering | Three.js (WebGPU / WebGL 2) |
 | Multiplayer | Colyseus (WebSocket) |
 | Server Runtime | Node.js LTS |
 | HTTP Server | Express |
@@ -161,7 +169,7 @@ docker run -d \
 ```
 serverbros-crime-city/
 ├── apps/
-│   ├── client/          # React + Phaser browser client
+│   ├── client/          # React + Three.js browser client
 │   └── server/          # Node.js + Colyseus game server
 ├── packages/
 │   ├── shared/          # Shared constants, math utilities

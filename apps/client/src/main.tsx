@@ -18,15 +18,22 @@ if (!container) {
 }
 
 // expose the store for tooling and in-browser diagnosis
-(window as any).__store = useGameStore;
+Object.assign(window, { __store: useGameStore });
 
 const query = new URLSearchParams(location.search);
-if (query.has("gast") || query.has("training")) {
+if (query.has("benchmark")) {
+  import("./game/benchmark")
+    .then(({ compare }) => compare(container))
+    .catch(() => {
+      container.textContent =
+        "Grafikvergleich nicht verfügbar. Bitte Seite neu laden.";
+    });
+} else if (query.has("gast") || query.has("training")) {
   import("./game/play")
     .then(({ start }) => start(container, query.has("training")))
     .catch(() => {
       container.textContent =
-        "Verbindung oder WebGL 2 nicht verfügbar. Bitte Seite neu laden.";
+        "Verbindung oder 3D-Grafik nicht verfügbar. Bitte Seite neu laden.";
     });
 } else {
   const root = createRoot(container);
