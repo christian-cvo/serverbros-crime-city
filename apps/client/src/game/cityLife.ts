@@ -25,7 +25,7 @@ export function cityBreeze(scene: T.Scene) {
   for (let j = 0; j < leaves.count; j++)
     leaves.setColorAt(
       j,
-      new T.Color([0xcf6a2a, 0xe29d37, 0x829039, 0xad6d32][j % 4]),
+      new T.Color([0x09b24c, 0xa2df32, 0x49ca51, 0x008656][j % 4]),
     );
   scene.add(leaves);
   const switchLights = trafficLights(scene);

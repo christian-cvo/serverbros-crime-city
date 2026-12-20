@@ -1,6 +1,8 @@
 import { bankomat, vending, supplyCrate, fruitBarrow } from "./equipment";
 import { junctions } from "./cityLife";
-import { roof, sign, shopWindow, townhouse, tree } from "./architecture";
+import { townhouse, tree } from "./architecture";
+import { shop, lunch, patioTables } from "./storefronts";
+import { drum } from "./facade";
 import { counter, marquees, storeWall } from "./business";
 import { cargo, chimney, crane } from "./docks";
 import { pavement, surfaceY } from "./pavement";
@@ -20,10 +22,9 @@ import {
   pavementWidth,
   place,
 } from "@serverbros/shared";
-const dark = 0x202136,
-  white = 0xfff2d5,
-  red = 0xe63825,
-  glass = 0x26556a,
+const dark = 0x202b49,
+  white = 0xfff3dc,
+  red = 0xf43937,
   gold = 0xffab0a;
 // Street furniture is in the static batch. Low planting stays on the private
 // setbacks, and lamp posts sit in the gaps at the ends of parking rows.
@@ -34,12 +35,12 @@ function boulevard(floor: T.Group) {
         const side = z + q * (avenue / 2 + 0.55),
           u = x + q * (w / 2 - 3.77);
         box(floor, u, 0.36, side, 0.224, 0.5, 0.224, dark);
-        box(floor, u, 1.94, side, 0.084, 3.68, 0.084, 0x354353);
+        box(floor, u, 1.94, side, 0.084, 3.68, 0.084, 0x38456b);
         box(floor, u, 3.76, side - q * 0.52, 0.09, 0.092, 1.13, dark);
         box(floor, u, 3.75, side - q * 1.14, 0.37, 0.135, 0.79, dark);
-        box(floor, u, 3.658, side - q * 1.14, 0.287, 0.065, 0.69, 0xffdb8a);
+        box(floor, u, 3.658, side - q * 1.14, 0.287, 0.065, 0.69, 0xffedab);
         box(floor, u, 2.4, side, 0.789, 0.876, 0.103, white);
-        box(floor, u, 2.4, side, 0.706, 0.795, 0.118, 0x196399);
+        box(floor, u, 2.4, side, 0.706, 0.795, 0.118, 0x0d87cb);
         for (const t of [-1, 1]) {
           const a = side + t * 0.064;
           box(floor, u - 0.132 * t, 2.4, a, 0.091, 0.535, 0.018, white);
@@ -50,8 +51,8 @@ function boulevard(floor: T.Group) {
         const v = z + q * (avenue / 2 + pavementWidth + 0.55);
         for (const t of [-1, 1]) {
           const a = x + t * (w / 2 - pavementWidth - 2.57);
-          box(floor, a, 0.142, v, 3.86, 0.088, 0.756, 0x8c5841);
-          box(floor, a, 0.198, v, 3.75, 0.052, 0.629, 0x495233);
+          box(floor, a, 0.142, v, 3.86, 0.088, 0.756, 0xf3dbbb);
+          box(floor, a, 0.198, v, 3.75, 0.052, 0.629, 0x579f47);
           for (let j = 0; j < 7; j++) {
             const b = a + (j - 3) * 0.493;
             const bush = part(
@@ -60,7 +61,7 @@ function boulevard(floor: T.Group) {
               b,
               0.257,
               v,
-              [0x53813d, 0x709a3d, 0x39755a][j % 3],
+              [0x08b865, 0x86df43, 0x00a87a][j % 3],
             );
             bush.scale.set(0.454, 0.221 + (j % 3) * 0.069, 0.369);
             bush.rotation.y = j;
@@ -73,7 +74,7 @@ function boulevard(floor: T.Group) {
                 0.121,
                 0.128,
                 0.14,
-                j === 3 ? 0xffdda1 : 0xf16a34,
+                j === 3 ? 0xffefa4 : 0xff5145,
               ).rotation.z = 0.56;
           }
         }
@@ -152,14 +153,14 @@ export function street(scene: T.Scene) {
       for (const q of [-1, 1])
         box(g, x + q * 0.87, 0.35, z, 0.084, 0.53, 0.42, dark);
       for (let j = -1; j <= 1; j++)
-        box(g, x, 0.62, z + 0.18 * j, 2.05, 0.082, 0.14, 0x99512e);
+        box(g, x, 0.62, z + 0.18 * j, 2.05, 0.082, 0.14, 0xd17437);
       for (const q of [-1, 1]) {
         box(g, q * 0.813, 0.835, 0, 0.074, 0.073, 0.53, dark);
         box(g, q * 0.813, 0.674, 0.197, 0.069, 0.365, 0.059, dark);
         box(g, q * 0.813, 0.84, -0.228, 0.065, 0.63, 0.064, dark);
       }
       for (const v of [0.85, 1.055])
-        box(g, x, v, z - 0.27, 2.05, 0.17, 0.07, 0xbb6a3b);
+        box(g, x, v, z - 0.27, 2.05, 0.17, 0.07, 0xfa9444);
     }
 
     if (b.kind === "barricade") {
@@ -167,7 +168,7 @@ export function street(scene: T.Scene) {
         z = 0;
       box(g, x, 0.67, z, 2.18, 0.24, 0.14, white);
       for (let n = -2; n <= 2; n++)
-        box(g, x + 0.39 * n, 0.67, z, 0.19, 0.244, 0.145, 0xe05c1d).rotation.z =
+        box(g, x + 0.39 * n, 0.67, z, 0.19, 0.244, 0.145, 0xff4a21).rotation.z =
           -0.42;
       for (const q of [-1, 1]) {
         box(g, x + 0.82 * q, 0.38, z, 0.09, 0.59, 0.22, dark);
@@ -186,8 +187,8 @@ export function street(scene: T.Scene) {
     if (b.kind === "planter") {
       const x = 0,
         z = 0;
-      box(g, x, 0.36, z, 1.88, 0.5, 0.75, 0x9a7261, 0.062, 1);
-      box(g, x, 0.605, z, 1.93, 0.105, 0.788, 0xf2cc98);
+      box(g, x, 0.36, z, 1.88, 0.5, 0.75, 0xe88149, 0.062, 1);
+      box(g, x, 0.605, z, 1.93, 0.105, 0.788, 0xffedc4);
       for (let j = 0; j < 7; j++) {
         const u = (j - 3) * 0.249,
           v = (j % 2 ? 1 : -1) * 0.125;
@@ -197,7 +198,7 @@ export function street(scene: T.Scene) {
           u,
           0.767,
           v,
-          [0x417747, 0x8eaa40, 0x568b44][j % 3],
+          [0x10ac58, 0x93d833, 0x51c943][j % 3],
         );
         part(
           g,
@@ -218,174 +219,31 @@ export function street(scene: T.Scene) {
       else storeWall(g, i, w, d);
     }
     if (b.kind === "villa") {
-      const h = i < 3 ? 2.8 : 4.7;
-      townhouse(g, i, h);
-      box(g, 0, h / 2, 0, w, h, d, [0xca7556, 0xedd19a, 0x64837a][i % 3]);
-      box(g, 0, h, 0, w + 0.22, 0.22, d + 0.22, white);
-      for (const side of [-1, 1]) {
-        for (const x of [-2, 2])
-          for (let y = 1.5; y < h; y += 2) {
-            box(g, x, y, side * 2, 1.44, 1.42, 0.11, white);
-            box(g, x, y, side * 2.08, 1.3, 1.3, 0.09, glass);
-            box(g, x, y, side * 2.14, 0.06, 1.26, 0.04, white);
-          }
-        box(g, 0, 1.12, side * 2, 0.99, 2.2, 0.11, dark);
-        box(
-          g,
-          0,
-          h + 0.5,
-          side * 1.04,
-          6.45,
-          0.16,
-          2.45,
-          i % 2 ? 0x953c2d : 0x344057,
-        ).rotation.x = 0.42 * side;
-      }
+      if (b.z > 0) g.rotation.y = Math.PI;
+      townhouse(g, i);
     }
     if (b.kind === "container") cargo(g, i);
     if (b.kind === "crane") crane(g);
     if (b.kind === "stack") chimney(g);
     if (b.kind === "house") {
-      const h = [4, 5.6, 4.8, 5, 4, 5.5][i];
       if (b.z > 0) g.rotation.y = Math.PI;
-      box(
-        g,
-        0,
-        h / 2,
-        0,
-        w,
-        h,
-        d,
-        [0xbf6747, 0x35837e, 0xb45639, 0xa86652, 0xe29d55, 0x58798a][i],
-      );
-      for (let y = 0.22; y < h - 0.2; y += 0.245) {
-        for (let j = 0; j < w / 0.62 - 1; j++) {
-          const x =
-            -w / 2 + 0.32 + j * 0.62 + (Math.floor(y / 0.245) % 2) * 0.31;
-          box(
-            g,
-            x,
-            y,
-            2.503,
-            0.6,
-            0.219,
-            0.016,
-            [0xb65939, 0x96492e, 0xc96b45, 0xa85134][Math.floor(rand() * 4)],
-          );
-        }
-      }
-      for (const side of [-1, 1]) {
-        box(g, side * (w * 0.5 - 0.09), h * 0.5, 2.57, 0.105, h, 0.09, dark);
-        for (let y = 0.36; y < h; y += 1.3)
-          box(g, side * (w * 0.5 - 0.09), y, 2.58, 0.15, 0.06, 0.12, white);
-      }
-      box(g, 0, h, 0, w + 0.18, 0.22, d + 0.2, white);
-      box(g, 0, h + 0.16, 0, w - 0.12, 0.13, d - 0.12, 0x747887);
-      box(g, -1, h + 0.49, 0.2, 1.6, 0.59, 1.23, 0xa2aba8);
-      roof(g, i, w, h);
-      for (const side of [-1, 1]) {
-        for (let x = -w / 2 + 0.75; x < w / 2 - 0.2; x += 1.36) {
-          if (side === 1)
-            shopWindow(g, x, Math.round((x + w / 2 - 0.75) / 1.36), i);
-          for (let y = 1.28; y < h - 1; y += 2.6) {
-            box(g, x, y, side * 2.52, 1.23, 1.83, 0.12, white);
-            box(g, x, y, side * 2.6, 1.1, 1.67, 0.07, glass);
-            box(g, x, y - 0.25, side * 2.65, 0.045, 1.15, 0.04, 0x193446);
-            box(g, x - 0.32, y + 0.55, side * 2.65, 0.38, 0.16, 0.03, 0x6a9698);
-            box(g, x + 0.3, y + 0.55, side * 2.65, 0.32, 0.16, 0.03, 0xffcf80);
-            box(g, x, y + 0.31, side * 2.65, 1.11, 0.07, 0.04, white);
-            box(g, x, y - 0.85, side * 2.62, 1.31, 0.1, 0.25, white);
-          }
-        }
-        for (let z = -1.52; z < 2; z += 1.52) {
-          box(g, (side * w) / 2, 1.42, z, 0.14, 1.92, 1.22, white);
-          box(g, side * (w / 2 + 0.09), 1.42, z, 0.09, 1.78, 1.08, glass);
-        }
-      }
-      for (let k = 0; k < 20; k++) {
-        const x = ((k - 9.5) * w) / 20,
-          c =
-            k % 2
-              ? white
-              : i === 0
-                ? red
-                : [red, 0x216d64, 0xd3532c, 0x29627b, 0x187769, 0xe58a14][i];
-        box(g, x, 2.52, 3, w / 20, 0.115, 1.18, c).rotation.x = 0.32;
-        box(g, x, 2.25, 3.54, w / 20, 0.24, 0.14, c, 0.03, 1);
-        if (k % 2 === 0) box(g, x, 2.117, 3.54, 0.103, 0.08, 0.096, 0xffd675);
-      }
-      sign(
-        g,
-        ["BURGER BROS", "ARCADE", "PIZZA", "GARAGE", "SUNSET CLUB", "HOTEL"][i],
-        3.21,
-        2.75,
-        w - 0.18,
-      );
-      if (!i) {
-        for (const [y, r, hue] of [
-          [2.93, 0.68, 0xe58b30],
-          [3.1, 0.72, 0x448f33],
-          [3.22, 0.7, 0x6a2f21],
-          [3.34, 0.73, gold],
-          [3.49, 0.68, 0xf7952e],
-        ])
-          orb(g, 3.42, y, 3, r, y === 3.49 ? 0.32 : 0.126, r, hue);
-        for (let k = 0; k < 12; k++)
-          orb(
-            g,
-            3.42 + 0.42 * Math.cos(k * 2),
-            3.74,
-            3 + 0.42 * Math.sin(k * 2),
-            0.048,
-            0.02,
-            0.029,
-            white,
-          );
-        for (const x of [-5.97, -3.32]) {
-          const { z: patio } = place(x, -3.46);
-          parasol(scene, x, patio);
-          box(floor, x, 0.5, patio, 0.095, 0.85, 0.095, dark);
-          part(
-            floor,
-            new T.CylinderGeometry(0.49, 0.488, 0.077, 18),
-            x,
-            0.94,
-            patio,
-            0x94492e,
-          );
-          box(floor, x - 0.093, 1, patio + 0.023, 0.435, 0.032, 0.262, white);
-          part(
-            floor,
-            new T.CylinderGeometry(0.095, 0.064, 0.263, 8),
-            x + 0.194,
-            1.108,
-            patio - 0.07,
-            red,
-          );
-          part(
-            floor,
-            new T.CylinderGeometry(0.11, 0.11, 0.041, 8),
-            x + 0.194,
-            1.25,
-            patio - 0.07,
-            white,
-          );
-          box(
-            floor,
-            x + 0.2,
-            1.326,
-            patio - 0.07,
-            0.032,
-            0.161,
-            0.032,
-            red,
-          ).rotation.z = -0.249;
+      shop(g, i, w);
+      if (i === 0)
+        for (const { x, z: patio } of patioTables) {
+          if (x < -4) parasol(scene, x, patio);
+          drum(floor, x, 0.17, patio, 0.326, 0.128, 0xa5382c);
+          drum(floor, x, 0.505, patio, 0.083, 0.792, white, 8);
+          drum(floor, x, 0.902, patio, 0.536, 0.139, red);
+          drum(floor, x, 0.981, patio, 0.544, 0.061, 0xff945d);
+          lunch(floor, x, 1.016, patio);
           for (const q of [-1, 1]) {
-            box(floor, x + q * 0.67, 0.35, patio, 0.08, 0.57, 0.08, dark);
-            orb(floor, x + q * 0.67, 0.63, patio, 0.223, 0.06, 0.223, red);
+            const u = x + q * 0.789;
+            drum(floor, u, 0.156, patio, 0.223, 0.118, dark, 8);
+            drum(floor, u, 0.371, patio, 0.062, 0.374, 0xacc5db, 8);
+            drum(floor, u, 0.562, patio, 0.211, 0.116, white, 10);
+            drum(floor, u, 0.642, patio, 0.229, 0.116, red, 10);
           }
         }
-      }
     }
     if (b.kind === "tree")
       tree(g, i, b.z < -junctionZ && Math.abs(b.x) < 14, rand);
@@ -417,7 +275,10 @@ export function street(scene: T.Scene) {
       ).rotation.x = Math.PI / 2;
       box(floor, x, y + 0.135, z + 0.246, 0.31, 0.039, 0.159, dark);
     }
-    box(floor, x, 3.47, z, 0.49, 0.09, 0.61, dark);
+    box(floor, x, 3.47, z, 0.49, 0.09, 0.61, gold);
+    for (const q of [-1, 1])
+      box(floor, x + q * 0.223, 2.833, z - 0.011, 0.058, 1.156, 0.39, gold);
+    box(floor, x, 2.254, z, 0.487, 0.065, 0.406, gold);
   }
   for (let j = 0; j < 220; j++) {
     const x = rand() * 25 - 12.5,
@@ -430,7 +291,7 @@ export function street(scene: T.Scene) {
     )
       continue;
     const lawn = place(x, z);
-    box(floor, x, 0.154, lawn.z, 0.038, 0.127, 0.061, 0x42803b).rotation.z =
+    box(floor, x, 0.154, lawn.z, 0.038, 0.127, 0.061, 0x10ae68).rotation.z =
       0.34;
     if (j % 3 === 0)
       box(
@@ -441,7 +302,7 @@ export function street(scene: T.Scene) {
         0.109,
         0.081,
         0.099,
-        [gold, white, 0xcb5a43][(j % 5) % 3],
+        [gold, white, 0xfe4c59][(j % 5) % 3],
       );
   }
   bake(floor);
@@ -778,27 +639,66 @@ export function barrel(station = false) {
 export function streetItem(kind: string) {
   const g = new T.Group();
   if (kind === "bin") {
-    box(g, 0, 0.49, 0, 0.79, 0.78, 0.62, 0x1e6b58, 0.05);
-    box(g, 0, 0.9, 0, 0.85, 0.1, 0.68, dark);
-    box(g, 0, 0.59, 0.32, 0.3, 0.2, 0.04, white);
+    box(g, 0, 0.49, 0, 0.784, 0.765, 0.605, 0x029b78, 0.052, 1);
+    box(g, 0, 0.901, 0, 0.889, 0.137, 0.705, dark, 0.05, 1);
+    box(g, 0, 0.988, 0, 0.287, 0.066, 0.132, 0x52667c);
+    for (const q of [-1, 1]) {
+      box(g, 0, 0.581, 0.306 * q, 0.332, 0.243, 0.047, white);
+      box(g, 0, 0.585, 0.338 * q, 0.093, 0.092, 0.032, 0x14b368).rotation.z =
+        Math.PI / 4;
+      for (const s of [-1, 1])
+        box(g, q * 0.29, 0.469, s * 0.307, 0.047, 0.55, 0.033, 0x05785d);
+    }
   } else if (kind === "glass") {
     box(g, 0, 1.27, 0, 1.9, 2.38, 0.06, 0x7dc5e5);
     for (let i = 0; i < 2; i++)
       box(g, 0.2 + i * 0.2, 1.5, 0.04, 0.055, 1, 0.05, white).rotation.z =
         -0.43;
   } else if (kind === "hydrant") {
-    part(g, new T.CylinderGeometry(0.13, 0.15, 0.6, 12), 0, 0.42, 0, red);
-    orb(g, 0, 0.75, 0, 0.17, 0.13, 0.17, red);
-    box(g, 0, 0.57, 0, 0.47, 0.13, 0.14, red);
-    box(g, 0, 0.2, 0, 0.33, 0.06, 0.33, dark);
+    drum(g, 0, 0.43, 0, 0.146, 0.575, red);
+    drum(g, 0, 0.174, 0, 0.201, 0.102, 0xb32c2e);
+    drum(g, 0, 0.707, 0, 0.206, 0.076, red);
+    part(g, new T.CylinderGeometry(0.091, 0.184, 0.128, 12), 0, 0.8, 0, red);
+    drum(g, 0, 0.893, 0, 0.06, 0.07, 0xcd2f31, 6);
+    for (const q of [-1, 1]) {
+      drum(g, q * 0.172, 0.552, 0, 0.106, 0.166, 0xb5312c, 10).rotation.z =
+        Math.PI / 2;
+      drum(g, q * 0.25, 0.552, 0, 0.084, 0.085, red, 8).rotation.z =
+        Math.PI / 2;
+    }
+    drum(g, 0, 0.56, 0.14, 0.123, 0.082, red, 10).rotation.x = Math.PI / 2;
+    drum(g, 0, 0.56, 0.196, 0.064, 0.043, 0xba2a25, 6).rotation.x = Math.PI / 2;
   } else if (kind === "pad") {
     part(g, new T.CylinderGeometry(0.93, 0.88, 0.18, 24), 0, 0.2, 0, 0x16bfb8);
     part(g, new T.CylinderGeometry(0.77, 0.77, 0.03, 24), 0, 0.31, 0, dark);
     for (const q of [-1, 1])
       box(g, q * 0.18, 0.34, 0, 0.49, 0.02, 0.1, gold).rotation.y = -q * 0.55;
   } else if (kind === "burger") {
-    for (const [i, c] of [gold, 0x55231a, 0x45b649, 0xff9312].entries())
-      orb(g, 0, 0.58 + i * 0.083, 0, 0.29, i === 3 ? 0.15 : 0.073, 0.29, c);
+    drum(g, 0, 0.595, 0, 0.274, 0.114, 0xff9632);
+    drum(g, 0, 0.702, 0, 0.302, 0.116, 0x652638);
+    box(g, 0, 0.767, 0, 0.527, 0.049, 0.527, 0xffd341).rotation.y = 0.65;
+    drum(g, 0, 0.793, 0, 0.28, 0.061, 0xff4133);
+    drum(g, 0, 0.839, 0, 0.304, 0.056, 0x62cc37);
+    part(
+      g,
+      new T.IcosahedronGeometry(0.325, 1),
+      0,
+      0.911,
+      0,
+      0xff972d,
+    ).scale.y = 0.503;
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4,
+        r = i === 0 ? 0 : 0.179;
+      part(
+        g,
+        new T.IcosahedronGeometry(0.026),
+        r * Math.sin(a),
+        r ? 1.044 : 1.074,
+        r * Math.cos(a),
+        white,
+      ).scale.y = 0.61;
+    }
   } else {
     box(g, 0, 0.83, 0, kind === "smg" ? 0.83 : 1.26, 0.15, 0.16, dark);
     box(g, -0.14, 0.65, 0, 0.15, 0.31, 0.14, dark);

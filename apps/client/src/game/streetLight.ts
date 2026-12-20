@@ -1,3 +1,4 @@
+import { patioTables } from "./storefronts";
 import { surfaceY } from "./pavement";
 import * as T from "three";
 import { solids, fixtures, isBroken, type Frame } from "@serverbros/shared";
@@ -8,9 +9,9 @@ export function streetLight(world: T.Scene) {
   canvas.width = canvas.height = 96;
   const c = canvas.getContext("2d")!,
     shade = c.createRadialGradient(48, 48, 1, 48, 48, 48);
-  shade.addColorStop(0, "rgba(22,12,23,.66)");
-  shade.addColorStop(0.49, "rgba(30,18,24,.34)");
-  shade.addColorStop(1, "rgba(35,21,29,0)");
+  shade.addColorStop(0, "rgba(13,20,58,.68)");
+  shade.addColorStop(0.49, "rgba(22,32,64,.38)");
+  shade.addColorStop(1, "rgba(36,44,74,0)");
   c.fillStyle = shade;
   c.fillRect(0, 0, 96, 96);
   const layer = new T.InstancedMesh(
@@ -20,7 +21,7 @@ export function streetLight(world: T.Scene) {
       transparent: true,
       depthWrite: false,
     }),
-    solids.length + 104,
+    solids.length + 104 + patioTables.length * 3,
   );
   layer.instanceMatrix.setUsage(T.DynamicDrawUsage);
   layer.frustumCulled = false;
@@ -37,7 +38,12 @@ export function streetLight(world: T.Scene) {
   }
   for (const a of solids) {
     if (a.fixture) continue;
-    spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
+    const apron = a.kind === "house" || a.kind === "villa" ? 1.82 : 1.55;
+    spot(a.x, a.z, a.w * apron + 0.47, a.d * apron + 0.47);
+  }
+  for (const { x, z } of patioTables) {
+    spot(x, z, 1.688, 1.284);
+    for (const q of [-1, 1]) spot(x + q * 0.789, z, 0.813, 0.827);
   }
   const permanent = index;
   const signs = world.getObjectsByProperty("name", "frontage").map((sign) => ({

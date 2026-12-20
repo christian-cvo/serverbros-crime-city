@@ -49,7 +49,7 @@ export function radar(
   c.fillRect(-14, -outerZ - 6.5, 28, 13);
   for (const a of solids) {
     if (isBroken(f, a.slot)) continue;
-    c.fillStyle = a.kind === "tree" ? "#86bf68" : "#827f86";
+    c.fillStyle = a.kind === "tree" ? "#72db67" : "#8b9bb9";
     c.fillRect(a.x - a.w / 2, a.z - a.d / 2, a.w, a.d);
   }
   for (const a of f.cars)
@@ -133,11 +133,11 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
   for (const { x, z, w, d } of lots) {
     const col =
       !x && z === -outerZ
-        ? "#346456"
+        ? "#287452"
         : x === sideX && z === -outerZ
-          ? "#68513c"
+          ? "#976c44"
           : x === sideX && z === outerZ
-            ? "#444456"
+            ? "#46496a"
             : "#1c2a3c";
     rect(x, z, w, d, "#27364a", 0.74);
     rect(x, z, w - pavementWidth * 2, d - pavementWidth * 2, col, 0.48);
@@ -161,14 +161,20 @@ export function cityPlan(c: CanvasRenderingContext2D, f: Frame, me: Actor) {
     if (isBroken(f, b.slot)) continue;
     const color =
       b.kind === "tree"
-        ? "#81b968"
-        : b.kind === "wall"
-          ? "#c9dae2"
-          : b.kind === "container"
-            ? "#ba6746"
-            : b.kind === "car"
-              ? "#647887"
-              : "#788397";
+        ? "#78dc62"
+        : b.kind === "house"
+          ? ["#fc4940", "#9464ff", "#00b283", "#2b92e8", "#e94a88", "#ff9564"][
+              b.i
+            ]
+          : b.kind === "villa"
+            ? "#65c5d6"
+            : b.kind === "wall"
+              ? "#c9dae2"
+              : b.kind === "container"
+                ? "#ed7444"
+                : b.kind === "car"
+                  ? "#5c91bd"
+                  : "#788397";
     rect(b.x + 0.26, b.z + 0.31, b.w, b.d, "#09162a", 0.11);
     rect(b.x, b.z, b.w, b.d, color, Math.min(0.24, b.d / 3, b.w / 3));
   }

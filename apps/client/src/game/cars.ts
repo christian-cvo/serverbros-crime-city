@@ -18,21 +18,22 @@ function box(
 
 // +X is the nose. Keep an open roof on all playable cars: both occupants,
 // their guns and the direction of their shots have to remain legible.
-const charcoal = 0x1f2332,
-  tyre = 0x191a24,
-  black = 0x101421,
-  chrome = 0xb9cbd4,
-  pearl = 0xfff1cc,
-  amber = 0xff7415,
-  lens = 0xfaffed,
-  red = 0xff2524;
+const charcoal = 0x232947,
+  tyre = 0x171d31,
+  black = 0x0d152b,
+  chrome = 0xc3e1ef,
+  pearl = 0xfff0cc,
+  amber = 0xff9726,
+  lens = 0xfffae6,
+  red = 0xff3237;
+// Body, enamel trim and upholstery. The same six liveries fit both rigs.
 const schemes = [
-  [0xffab0c, 0x26263b, 0x924020],
-  [0xf03527, 0xffe6bc, 0x982e2b],
-  [0x12a799, 0xffebc6, 0xb95b32],
-  [0x3779dd, 0xfff8d7, 0x3f506b],
-  [0x864bd2, 0x32234b, 0xa76541],
-  [0xff6428, 0xffe5ab, 0x84392a],
+  [0xffb62a, charcoal, 0xbc5026],
+  [0xff3932, pearl, 0xc13534],
+  [0x00b8a6, pearl, 0xda7133],
+  [0x317dff, pearl, 0x4562a1],
+  [0x9850ef, charcoal, 0xeb7d3d],
+  [0xff6929, pearl, 0xb2492b],
 ];
 const sides = [-1, 1];
 export const carName = (i: number) => ["Komet GT", "Puls R", "Lido 6"][i % 3];
@@ -48,7 +49,7 @@ function disc(
   color: number,
   axis: "x" | "z" = "z",
 ) {
-  const m = part(g, new T.CylinderGeometry(r, r, depth, 20), x, y, z, color);
+  const m = part(g, new T.CylinderGeometry(r, r, depth, 16), x, y, z, color);
   m.rotation[axis === "z" ? "x" : "z"] = Math.PI / 2;
   return m;
 }
@@ -65,7 +66,7 @@ function band(
 ) {
   return part(
     g,
-    new T.TorusGeometry(r, width, 5, 24, arc),
+    new T.TorusGeometry(r, width, 4, 16, arc),
     x,
     y,
     z,
@@ -87,8 +88,8 @@ function shell(g: T.Group, style: number, paint: number) {
     1.77, 1.84, 1.89, 1.91,
   ];
   for (const a of sides)
-    for (let k = 0; k <= 14; k++)
-      sections.push(a * axle + 0.434 * Math.cos((k * Math.PI) / 14));
+    for (let k = 0; k <= 10; k++)
+      sections.push(a * axle + 0.434 * Math.cos((k * Math.PI) / 10));
   sections.sort((a, b) => a - b);
   let span = 0;
   function vertex(x: number, y: number, z: number) {
@@ -108,13 +109,13 @@ function shell(g: T.Group, style: number, paint: number) {
       0.39 +
       Math.sqrt(0.39 ** 2 - edge ** 2);
     const y = deck(x),
-      chamfer = Math.min(0.112, (y - cut) * 0.55);
+      chamfer = Math.min(style === 2 ? 0.15 : 0.115, (y - cut) * 0.55);
     const rim = [
       [cut, w - 0.048],
       [Math.max(y - chamfer - 0.135, cut + 0.016), w],
       [y - chamfer, w],
-      [y - 0.032, w - 0.048],
-      [y, w - 0.147],
+      [y - chamfer * 0.32, w - 0.07],
+      [y, w - (style === 2 ? 0.19 : 0.145)],
     ];
     const ring = [...rim.map(([y, z]) => [y, -z]), ...rim.reverse()];
     span = ring.length;
@@ -142,23 +143,26 @@ function shell(g: T.Group, style: number, paint: number) {
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   geo.setIndex(indices);
-  geo.computeVertexNormals();
-  part(g, geo, 0, 0, 0, paint);
+  // Keep the folded shoulder separate from the door and the horizontal deck:
+  // smoothing their normals together turns the highlights into a single dome.
+  const folded = geo.toNonIndexed();
+  folded.computeVertexNormals();
+  part(g, folded, 0, 0, 0, paint);
   // The main shell has a recessed dark transmission tunnel behind the arches.
-  box(g, 0, 0.445, 0, 3.54, 0.48, 1.186, tyre, 0.036);
+  box(g, 0, 0.445, 0, 3.54, 0.48, 1.186, tyre);
   return { deck, slope };
 }
 function wheel(g: T.Group, q: number, style: number) {
-  const rim = style === 2 ? pearl : chrome;
+  const rim = style === 1 ? pearl : chrome;
   for (const [r, d, z, tint] of [
     [rubber, 0.234, 0, tyre],
-    [0.337, 0.024, 0.116, 0x262634],
+    [style === 2 ? 0.303 : 0.337, 0.024, 0.116, style === 2 ? pearl : 0x222944],
     [0.255, 0.033, 0.122, rim],
     [0.218, 0.038, 0.129, black],
     [0.16, 0.024, 0.14, 0x596275],
   ])
     disc(g, 0, 0, q * z, r, d, tint);
-  const count = [5, 7, 4][style];
+  const count = [8, 5, 4][style];
   for (let k = 0; k < count; k++) {
     const a = (k * 2 * Math.PI) / count;
     box(
@@ -167,21 +171,60 @@ function wheel(g: T.Group, q: number, style: number) {
       0.13 * Math.sin(a),
       q * 0.156,
       0.181,
-      style === 1 ? 0.036 : 0.058,
+      style === 1 ? 0.078 : 0.051,
       0.026,
       rim,
-    ).rotation.z = a + 0.13 * q;
+    ).rotation.z = a + (style === 1 ? 0.29 : 0) * q;
   }
-  disc(g, 0, 0, q * 0.158, style === 2 ? 0.131 : 0.092, 0.049, charcoal);
+  disc(g, 0, 0, q * 0.158, style === 2 ? 0.152 : 0.091, 0.049, charcoal);
   disc(
     g,
     0,
     0,
     q * 0.186,
-    style === 2 ? 0.095 : 0.043,
+    style === 2 ? 0.133 : 0.071,
     0.017,
     style === 2 ? chrome : amber,
   );
+}
+// Cut a pair of glints into the pane itself. Contiguous strips work on
+// transparent glass from either side without a separate decal or depth bias.
+function glazing(
+  g: T.Group,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  rake: number,
+  height: number,
+  base: number,
+  top = base,
+  open = false,
+) {
+  const glass = open ? 0x145383 : 0x123660;
+  const sideWindow = top !== base;
+  const start = sideWindow ? 0.086 : 0.135;
+  const cuts = [-base, start, start + 0.155, start + 0.215, start + 0.29, base];
+  const colors = [
+    glass,
+    open ? 0xabf8ff : 0x55badb,
+    glass,
+    open ? 0x7be6ff : 0x3e97c6,
+    glass,
+  ];
+  // A positive local X on the side windows runs towards the front on one
+  // flank, towards the rear on the other. The pair stays clear of the B post.
+  const shift = sideWindow ? 0.203 : -0.385;
+  const upper = [-top, ...cuts.slice(1, -1).map((u) => u + shift), top];
+  for (const [j, color] of colors.entries()) {
+    const panel = new T.PlaneGeometry(1, height);
+    const p = panel.getAttribute("position");
+    p.setX(0, upper[j]);
+    p.setX(1, upper[j + 1]);
+    p.setX(2, cuts[j]);
+    p.setX(3, cuts[j + 1]);
+    part(g, panel, x, y, z, color).rotation.set(-rake, yaw, 0, "YXZ");
+  }
 }
 function body(g: T.Group, i: number, roof: boolean) {
   const [paint, accent, leather] = schemes[i],
@@ -217,6 +260,7 @@ function body(g: T.Group, i: number, roof: boolean) {
   box(g, 1.949, 0.585, 0, 0.022, 0.092, 0.093, accent).rotation.x = 0.785;
   box(g, 1.88, 0.275, 0, 0.131, 0.09, 1.235, edge, 0.037);
   box(g, 1.914, 0.368, 0, 0.034, 0.079, 0.67, black);
+  box(g, 1.938, 0.338, 0, 0.035, 0.121, 0.366, pearl);
   box(g, -1.913, 0.672, 0, 0.04, 0.235, 1.193, charcoal, 0.016);
   box(g, -1.88, 0.315, 0, 0.1, 0.132, 1.217, edge, 0.047);
   box(g, -1.932, 0.49, 0, 0.029, 0.153, 0.431, pearl, 0.009);
@@ -237,20 +281,29 @@ function body(g: T.Group, i: number, roof: boolean) {
       disc(g, a * axle, 0.365, 0.603 * q, 0.42, 0.048, black);
     }
     box(g, 0, 0.243, q * 0.822, 1.55, 0.106, 0.091, edge, 0.03);
-    box(g, 0.008, 0.338, q * 0.846, 1.48, 0.065, 0.04, accent);
+    box(g, 0.008, 0.403, q * 0.846, 1.48, 0.074, 0.04, accent);
     box(
       g,
       -0.062,
       0.845,
       0.833 * q,
       1.286,
-      0.021,
+      0.033,
       0.046,
-      retro ? chrome : accent,
+      retro ? chrome : paint,
     );
     for (const x of [-0.608, 0.598])
-      box(g, x, 0.59, 0.848 * q, 0.016, 0.456, 0.013, 0x512d35);
-    box(g, -0.427, 0.742, q * 0.861, 0.203, 0.044, 0.054, chrome, 0.016);
+      box(g, x, 0.59, 0.848 * q, 0.013, 0.417, 0.013, charcoal);
+    box(
+      g,
+      -0.427,
+      0.742,
+      q * 0.861,
+      0.218,
+      0.055,
+      0.054,
+      retro ? chrome : charcoal,
+    );
     box(g, 0.625, 1.025, 0.79 * q, 0.071, 0.074, 0.248, charcoal).rotation.x =
       q * 0.25;
     box(
@@ -264,22 +317,12 @@ function body(g: T.Group, i: number, roof: boolean) {
       racer ? accent : paint,
       0.052,
     );
-    box(g, 0.548, 1.085, 0.942 * q, 0.017, 0.091, 0.149, 0x91c3dc, 0.008);
+    box(g, 0.548, 1.085, 0.942 * q, 0.017, 0.091, 0.149, 0x72d4ed);
     // Recessed amber markers, tail clusters and twin stainless exhausts.
-    box(g, 1.693, 0.504, q * 0.814, 0.138, 0.059, 0.046, amber).rotation.y =
+    box(g, 1.693, 0.504, q * 0.814, 0.138, 0.073, 0.059, amber).rotation.y =
       q * 0.346;
     for (let n = 0; n < 3; n++)
-      box(
-        g,
-        -1.943,
-        0.688,
-        q * (0.33 + n * 0.096),
-        0.042,
-        0.144,
-        0.069,
-        red,
-        0.013,
-      );
+      box(g, -1.943, 0.688, q * (0.33 + n * 0.096), 0.042, 0.144, 0.069, red);
     for (const [r, col, off] of [
       [0.092, chrome, 0],
       [0.063, black, 0.012],
@@ -287,24 +330,24 @@ function body(g: T.Group, i: number, roof: boolean) {
       disc(g, -1.87 - off, 0.247, 0.46 * q, r, 0.17, col, "x");
     if (racer) {
       hood(1.529, q * 0.487, 0.474, 0.224, black, 0.021, 0.038);
-      hood(1.547, q * 0.485, 0.409, 0.116, lens, 0.042, 0.018);
+      hood(1.547, q * 0.485, 0.398, 0.15, lens, 0.042, 0.018);
       box(g, 1.947, 0.56, 0.47 * q, 0.023, 0.043, 0.194, amber, 0.01);
       for (let j = 0; j < 3; j++)
-        hood(1.23 + j * 0.122, q * 0.28, 0.062, 0.197, charcoal);
+        hood(1.062 + j * 0.114, q * 0.372, 0.062, 0.184, charcoal);
       for (let j = 0; j < 3; j++)
         box(
           g,
           -0.39 + j * 0.102,
-          0.519,
+          0.563,
           q * 0.844,
-          0.06,
-          0.215,
+          0.075,
+          0.231,
           0.035,
           black,
         ).rotation.z = -0.29;
       box(g, -1.58, 1.074, 0.527 * q, 0.115, 0.318, 0.053, black).rotation.z =
         0.22;
-      box(g, -1.636, 1.222, 0.842 * q, 0.329, 0.152, 0.04, paint, 0.018);
+      box(g, -1.636, 1.222, 0.842 * q, 0.329, 0.152, 0.04, accent, 0.018);
     } else {
       for (const z of retro ? [0.485] : [0.375, 0.587]) {
         const x = z > 0.53 ? 1.885 : 1.923,
@@ -313,20 +356,30 @@ function body(g: T.Group, i: number, roof: boolean) {
         disc(g, x + 0.046, 0.651, z * q, r * 0.789, 0.027, lens, "x");
       }
       if (!retro) {
-        hood(1.397, q * 0.23, 1.025, 0.193, accent);
-        hood(1.396, q * 0.369, 1.028, 0.025, accent);
+        hood(1.397, q * 0.186, 1.025, 0.222, accent);
         box(
           g,
           -1.413,
           0.949,
-          q * 0.23,
+          q * 0.186,
           0.865,
           0.017,
-          0.193,
+          0.222,
           accent,
         ).rotation.z = 0.05;
       } else {
-        hood(1.35, 0.49 * q, 0.96, 0.034, chrome);
+        // Taper the cream two-tone side flash into a V on the bonnet.
+        const flash = box(
+          g,
+          1.35,
+          deck(1.35) + 0.009,
+          0.304 * q,
+          0.961,
+          0.016,
+          0.095,
+          pearl,
+        );
+        flash.rotation.set(0, q * 0.38, -Math.atan(slope), "ZYX");
         box(g, -1.43, 0.97, 0.45 * q, 0.76, 0.048, 0.045, chrome).rotation.z =
           0.046;
         box(g, 0.02, 0.61, q * 0.825, 1.457, 0.256, 0.024, accent, 0.01);
@@ -334,6 +387,14 @@ function body(g: T.Group, i: number, roof: boolean) {
     }
   }
   if (racer) {
+    // An offset sash and a narrow pinstripe identify the wedge even from above.
+    for (const [z, d] of [
+      [-0.077, 0.208],
+      [0.115, 0.066],
+    ]) {
+      hood(1.392, z, 1.026, d, accent);
+      if (roof) box(g, -0.13, 1.532, z, 1.26, 0.011, d, accent);
+    }
     box(g, -1.635, 1.21, 0, 0.265, 0.069, 1.714, charcoal, 0.031).rotation.z =
       -0.128;
     for (let j = 0; j < 5; j++)
@@ -348,11 +409,14 @@ function body(g: T.Group, i: number, roof: boolean) {
         tyre,
       ).rotation.z = 0.26;
   } else if (!retro) {
-    hood(1.287, 0, 0.5, 0.5, paint, 0.061, 0.118);
-    hood(1.528, 0, 0.044, 0.414, black, 0.064, 0.076);
-    box(g, -1.751, 0.976, 0, 0.128, 0.116, 1.341, accent, 0.047);
+    // A low ram scoop leaves the twin bands uninterrupted on the GT.
+    hood(1.307, 0, 0.395, 0.14, paint, 0.034, 0.059);
+    hood(1.506, 0, 0.025, 0.116, charcoal, 0.032, 0.042);
+    for (const q of sides)
+      box(g, -1.707, 0.979, q * 0.52, 0.092, 0.146, 0.069, charcoal);
+    box(g, -1.734, 1.064, 0, 0.173, 0.088, 1.42, charcoal, 0.023);
   } else {
-    hood(1.367, 0, 1, 0.045, chrome);
+    hood(1.367, 0, 1, 0.054, chrome);
     for (let j = 0; j < 4; j++)
       box(
         g,
@@ -367,39 +431,76 @@ function body(g: T.Group, i: number, roof: boolean) {
   }
   if (roof) {
     // Hardtops are stationary cover, never confused with the six open cars.
-    const glass = 0x284963;
-    box(g, -0.131, 1.153, 0, 1.754, 0.58, 1.436, glass, 0.11);
+    // Keep the ends of the sloped glass on the exact edges of the side glass.
+    const base = 1.095,
+      top = racer ? 0.63 : retro ? 0.755 : 0.715;
+    const rise = 0.48,
+      run = base - top,
+      mid = (base + top) / 2;
+    const rake = Math.atan2(run, rise),
+      length = Math.hypot(run, rise);
+    const roofPaint = retro ? pearl : paint;
     for (const q of sides) {
+      glazing(
+        g,
+        -0.13 + mid * q,
+        1.2,
+        0,
+        (q * Math.PI) / 2,
+        rake,
+        length,
+        0.704,
+      );
+      box(g, -0.13 + base * q, 0.948, 0, 0.075, 0.061, 1.412, charcoal);
+      glazing(
+        g,
+        -0.13,
+        1.2,
+        q * 0.704,
+        q > 0 ? 0 : Math.PI,
+        0,
+        rise,
+        base,
+        top,
+      );
+      box(g, -0.13, 1.2, 0.709 * q, 0.076, rise, 0.051, charcoal);
       box(
         g,
-        -0.13 + 0.927 * q,
-        1.206,
-        0,
-        0.133,
-        0.716,
-        1.372,
-        glass,
-        0.044,
-      ).rotation.z = q * 0.639;
-      box(g, -0.131, 1.178, 0.716 * q, 0.069, 0.468, 0.055, paint);
-      box(g, -0.131, 1.005, 0.727 * q, 1.781, 0.035, 0.041, chrome);
+        -0.13,
+        0.979,
+        0.711 * q,
+        2.15,
+        0.053,
+        0.051,
+        retro ? pearl : paint,
+      );
       for (const a of sides)
         box(
           g,
-          -0.13 + 0.928 * a,
-          1.196,
-          0.689 * q,
-          0.104,
-          0.72,
-          0.093,
-          paint,
-          0.027,
-        ).rotation.z = a * 0.639;
+          -0.13 + mid * a,
+          1.2,
+          0.697 * q,
+          0.097,
+          length + 0.046,
+          0.089,
+          roofPaint,
+          0.018,
+        ).rotation.z = a * rake;
     }
-    box(g, -0.125, 1.476, 0, 1.662, 0.123, 1.455, retro ? pearl : paint, 0.054);
+    box(
+      g,
+      -0.13,
+      racer ? 1.468 : 1.476,
+      0,
+      2 * top + 0.133,
+      0.123,
+      1.455,
+      roofPaint,
+      0.04,
+    );
     if (style === 0)
       for (const q of sides)
-        box(g, -0.125, 1.54, q * 0.23, 1.54, 0.013, 0.193, accent);
+        box(g, -0.13, 1.54, q * 0.186, top * 2, 0.013, 0.222, accent);
     return;
   }
   // Deep bucket seats with coloured inserts, piping, headrests and roll hoops.
@@ -411,10 +512,30 @@ function body(g: T.Group, i: number, roof: boolean) {
       0.155;
     box(g, -0.35, 1.234, z, 0.057, 0.363, 0.321, charcoal, 0.026).rotation.z =
       0.155;
-    for (let k = 0; k < 4; k++)
-      box(g, -0.33, 1.123 + k * 0.071, z, 0.033, 0.017, 0.29, leather);
+    for (const side of sides)
+      box(
+        g,
+        -0.348,
+        1.242,
+        z + 0.143 * side,
+        0.063,
+        0.348,
+        0.034,
+        retro ? pearl : paint,
+      ).rotation.z = 0.155;
     box(g, -0.034, 1.008, z, 0.655, 0.102, 0.492, leather, 0.049);
-    box(g, -0.547, 1.547, z, 0.219, 0.209, 0.352, leather, 0.075);
+    box(g, -0.048, 1.057, z, 0.516, 0.015, 0.294, charcoal);
+    box(
+      g,
+      -0.547,
+      1.547,
+      z,
+      0.219,
+      0.209,
+      0.352,
+      retro ? pearl : leather,
+      0.055,
+    );
     band(
       g,
       -0.757,
@@ -428,8 +549,16 @@ function body(g: T.Group, i: number, roof: boolean) {
     ).rotation.y = Math.PI / 2;
     for (const side of sides)
       box(g, -0.757, 1.083, z + side * 0.25, 0.072, 0.227, 0.072, edge);
-    box(g, 0.677, 1.254, 0.739 * q, 0.073, 0.679, 0.069, edge).rotation.z =
-      0.489;
+    box(
+      g,
+      0.677,
+      1.254,
+      0.739 * q,
+      0.084,
+      0.679,
+      0.076,
+      retro ? pearl : paint,
+    ).rotation.z = 0.489;
     box(g, 0.615, 1.104, 0.44 * q, 0.074, 0.142, 0.394, chrome, 0.022);
     for (let k = 0; k < 2; k++)
       disc(g, 0.565, 1.126, z + (0.08 - k * 0.16), 0.064, 0.038, black, "x");
@@ -439,14 +568,14 @@ function body(g: T.Group, i: number, roof: boolean) {
   box(g, 0.023, 1.026, 0, 0.872, 0.097, 0.171, charcoal, 0.03);
   box(g, 0.203, 1.151, 0, 0.051, 0.172, 0.051, chrome);
   box(g, 0.203, 1.223, 0, 0.083, 0.072, 0.083, leather, 0.031);
-  box(g, 0.52, 1.557, 0, 0.071, 0.062, 1.521, edge, 0.026);
-  box(g, 0.512, 1.586, 0, 0.029, 0.014, 1.443, chrome);
+  box(g, 0.52, 1.557, 0, 0.078, 0.071, 1.521, retro ? pearl : paint, 0.023);
+  box(g, 0.512, 1.586, 0, 0.039, 0.014, 1.443, retro ? chrome : accent);
   box(g, 0.565, 1.472, 0, 0.063, 0.071, 0.244, black, 0.026);
 }
 function finish(g: T.Group) {
   const paint = bake(g).material;
-  paint.roughness = 0.46;
-  paint.metalness = 0.095;
+  paint.roughness = 0.57;
+  paint.metalness = 0.035;
 }
 export function parkedCar(g: T.Group, i: number) {
   body(g, i, true);
@@ -472,8 +601,23 @@ export function roadster(i: number) {
   body(shell, i, false);
   finish(shell);
   model.add(shell);
-  const windscreen = box(shell, 0.68, 1.25, 0, 0.032, 0.629, 1.451, 0x75c7e6);
-  windscreen.rotation.z = 0.489;
+  const glass = new T.Group();
+  glazing(
+    glass,
+    0.68,
+    1.25,
+    0,
+    Math.PI / 2,
+    0.489,
+    0.629,
+    0.7255,
+    0.7255,
+    true,
+  );
+  const windscreen = bake(glass);
+  shell.add(windscreen);
+  windscreen.material.side = T.DoubleSide;
+  windscreen.material.forceSinglePass = true;
   windscreen.material.transparent = true;
   windscreen.material.opacity = 0.42;
   windscreen.material.depthWrite = false;

@@ -108,6 +108,38 @@ it("bakes the city by collider, preserving shop shortcuts and camera fades", () 
       breeze = cityBreeze(scene),
       update = streetLight(scene);
     expect(blocks).toHaveLength(solids.length);
+    const shops = blocks.filter((_, n) => solids[n].kind === "house");
+    const diner =
+      blocks[solids.findIndex((s) => s.kind === "house" && s.i === 0)];
+    expect(shops.map((g) => g.name).sort()).toEqual([
+      "ARCADE",
+      "BURGER BROS",
+      "GARAGE",
+      "HOTEL",
+      "PIZZA",
+      "SUNSET CLUB",
+    ]);
+    // The diner mascot is real geometry on the front half of its roof, not a
+    // billboard or HUD. Check the baked surface, including all sandwich layers.
+    const mascot = new T.Box3(),
+      layers = new Set<number>();
+    diner.traverse((m) => {
+      if (!(m instanceof T.Mesh)) return;
+      const p = m.geometry.getAttribute("position"),
+        colors = m.geometry.getAttribute("color");
+      if (!colors) return;
+      for (let j = 0; j < p.count; j++) {
+        if (p.getY(j) < 4.35 || Math.abs(p.getX(j)) > 1.5 || p.getZ(j) < 0.1)
+          continue;
+        mascot.expandByPoint(new T.Vector3().fromBufferAttribute(p, j));
+        layers.add(new T.Color().fromBufferAttribute(colors, j).getHex());
+      }
+    });
+    expect(mascot.max.y).toBeGreaterThan(5.6);
+    expect(mascot.getSize(new T.Vector3()).x).toBeGreaterThan(2);
+    for (const colour of [0xff972d, 0x652638, 0xffd341, 0x62cc37, 0xff4133])
+      expect(layers.has(colour)).toBe(true);
+
     const atlas = scene.getObjectByName("Crime City · Straßenatlas") as T.Mesh;
     const pos = atlas.geometry.getAttribute("position"),
       uv = atlas.geometry.getAttribute("uv");

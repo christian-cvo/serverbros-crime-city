@@ -70,7 +70,7 @@ export async function startGuest(
       room.onLeave(closed);
       signal.addEventListener("abort", closed, { once: true });
     });
-    const unmount = mount(host, room);
+    const unmount = mount(host, room, true);
     return () => {
       unmount();
       leave();
@@ -89,7 +89,7 @@ export async function start(host: HTMLElement, training: boolean) {
       );
   return mount(host, room);
 }
-export function mount(host: HTMLElement, room?: Room) {
+export function mount(host: HTMLElement, room?: Room, streetView = false) {
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(1.6, devicePixelRatio));
   renderer.shadowMap.enabled = true;
@@ -104,14 +104,15 @@ export function mount(host: HTMLElement, room?: Room) {
   const ctx = overlay.getContext("2d")!;
   const world = new T.Scene(),
     camera = new T.OrthographicCamera(-9, 9, 5, -5, 0.1, 95);
-  world.background = new T.Color(0xffdfb8);
+  world.background = new T.Color(0x9acedc);
   const blocks = street(world),
     outlines = blocks.map(silhouette),
     breeze = cityBreeze(world),
     contact = streetLight(world),
     marks = rubberMarks(world);
-  const sun = new T.DirectionalLight(0xffdfa7, 3.35);
-  sun.position.set(-11, 10, 8);
+  const sun = new T.DirectionalLight(0xfff4e3, 2.33),
+    sunlight = new T.Vector3(-7, 14, 9);
+  sun.position.copy(sunlight);
   sun.castShadow = true;
   const quality = devicePixelRatio < 1 ? 1024 : 2048;
   sun.shadow.mapSize.set(quality, quality);
@@ -125,7 +126,10 @@ export function mount(host: HTMLElement, room?: Room) {
   });
   sun.shadow.normalBias = 0.023;
   sun.shadow.bias = -0.00015;
-  world.add(new T.HemisphereLight(0xfffaff, 0xc0aac9, 1.66), sun);
+  // Cool bounce light keeps side walls readable without flattening the key.
+  const rim = new T.DirectionalLight(0xd0eeff, 0.724);
+  rim.position.set(6, 5, -4);
+  world.add(new T.HemisphereLight(0xf3f8ff, 0xcbb9dd, 1.836), sun, rim);
   let W = 0,
     H = 0,
     mx = innerWidth * 0.7,
@@ -137,9 +141,13 @@ export function mount(host: HTMLElement, room?: Room) {
     rollTap = false,
     mapOpen = false,
     fire = false,
+    // Give the crew an establishing view down the block. No cutscene:
+    // movement and aim work immediately; Home still restores the combat view.
     yaw = 0.49,
-    pitch = 0.68,
-    zoom = 22,
+    pitch = streetView ? 0.44 : 0.68,
+    zoom = streetView ? 27 : 22,
+    opening = streetView ? 1 : 0,
+    manualCamera = false,
     lock = false,
     lastMid = -500,
     slot = 0,
@@ -152,6 +160,8 @@ export function mount(host: HTMLElement, room?: Room) {
     controller = new AbortController(),
     signal = controller.signal;
   function reset() {
+    streetView = false;
+    opening = 0;
     yaw = 0.49;
     pitch = 0.68;
     zoom = 22;
@@ -220,6 +230,8 @@ export function mount(host: HTMLElement, room?: Room) {
       if (e.code === "Space") rollTap = true;
       if (e.code === "KeyB") mapOpen = !mapOpen;
       if (e.code === "KeyC") {
+        manualCamera = true;
+        streetView = false;
         lock = !lock;
         rot = false;
       }
@@ -242,7 +254,11 @@ export function mount(host: HTMLElement, room?: Room) {
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onwheel = (e) => {
     e.preventDefault();
-    if (!lock) zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 8.5, 27);
+    if (!lock) {
+      manualCamera = true;
+      streetView = false;
+      zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.012, 8.5, 27);
+    }
   };
   // Pointer events send one pointerdown for a chord: pressing fire while
   // already holding focus arrives as a pointermove with both button bits set.
@@ -265,6 +281,8 @@ export function mount(host: HTMLElement, room?: Room) {
     my = e.clientY;
     buttons(e);
     if (e.button === 1 && !lock) {
+      manualCamera = true;
+      streetView = false;
       const now = performance.now();
       if (now - lastMid < 360) reset();
       else rot = true;
@@ -376,6 +394,7 @@ export function mount(host: HTMLElement, room?: Room) {
       c = Math.cos(yaw),
       s = Math.sin(yaw);
     if (x || z || useTap || reloadTap) started = true;
+    if (x || z || rollTap || useTap || me.dead) streetView = false;
     const input = {
       x: x * c + z * s,
       z: z * c - x * s,
@@ -511,6 +530,15 @@ export function mount(host: HTMLElement, room?: Room) {
     }
     const player = frame.players.find((a) => a.id === id)!;
     const focusing = aim && !rot && !mapOpen && !player.driver && !player.dead;
+    // Ease into the existing tactical framing when the player starts moving.
+    // Never override a user drag, wheel input or a locked camera.
+    if (!streetView && opening > 0) {
+      opening = still ? 0 : Math.max(0, opening - dt * 2.7);
+      if (!manualCamera && !lock) {
+        pitch = 0.68 - 0.24 * opening;
+        zoom = 22 + 5 * opening;
+      }
+    }
     const desiredZoom = lock ? 1 : focusing ? 0.87 : player.driver ? 1.26 : 1;
     zoomFactor +=
       (desiredZoom - zoomFactor) * (still ? 1 : 1 - Math.exp(-dt * 20));
@@ -529,7 +557,7 @@ export function mount(host: HTMLElement, room?: Room) {
       lead = still || rot ? 0 : focusing ? 1.5 : 0.65;
     const dest = new T.Vector3(
       player.x + lead * ((mx / W - 0.5) * c + (my / H - 0.5) * s),
-      0.7,
+      0.7 + opening * Math.min(4.634, h * (W > 930 ? 0.304 : 0.19)),
       player.z + lead * ((my / H - 0.5) * c - (mx / W - 0.5) * s),
     );
     center.lerp(
@@ -543,7 +571,7 @@ export function mount(host: HTMLElement, room?: Room) {
     camera.lookAt(center);
     sun.target.position.copy(center);
     sun.target.updateMatrixWorld();
-    sun.position.copy(center).add(new T.Vector3(-11, 10, 8));
+    sun.position.copy(center).add(sunlight);
     camera.updateMatrixWorld();
     ray.setFromCamera(
       new T.Vector2((mx / W) * 2 - 1, 1 - (my / H) * 2),
@@ -1003,7 +1031,18 @@ export function mount(host: HTMLElement, room?: Room) {
       tag(W / 2, H / 2, "Erwischt!  " + Math.ceil(me.dead / 30), yellow, 31);
     if (lock) tag(W / 2, 65, "Kamera fixiert · C");
     if (age > 2) tag(W / 2, 95, "Verbindung stockt");
-    if (!started || help) {
+    if (streetView && !started && !help && W > 930) {
+      const hintWidth = Math.min(484, W - 22);
+      panel((W - hintWidth) / 2, H - 66, hintWidth, 37);
+      tag(
+        W / 2,
+        H - 47,
+        "WASD laufen   ·   Linksklick feuern   ·   B Karte   ·   H Hilfe",
+        whiteColor,
+        14,
+        hintWidth - 20,
+      );
+    } else if (!started || help) {
       const helpWidth = Math.min(608, W - 24);
       panel((W - helpWidth) / 2, H - 162, helpWidth, 86);
       tag(
