@@ -1,5 +1,6 @@
 import { volumeControl } from "./volume";
 import { motorMix } from "./motors";
+import { walkerVoices } from "./walkerVoices";
 import {
   shoutUrl,
   type Shout,
@@ -216,7 +217,7 @@ function make(ctx: AudioContext, kind: Cue) {
           Math.exp(-u * 2.9) *
           Math.abs(tone(34));
     } else if (kind === "groan" || kind === "snarl") {
-      // Breathy, off-key harmonics. The short warning peaks before contact.
+      // Network/codec fallback only: keep the telegraph audible on time.
       const warning = kind === "snarl",
         swell = Math.sin(Math.PI * u);
       phase +=
@@ -269,6 +270,7 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
   const cache = new Map<Cue, AudioBuffer>();
   let audio: AudioContext | undefined,
     bus: GainNode | undefined,
+    walkers: ReturnType<typeof walkerVoices> | undefined,
     traffic: ReturnType<typeof motorMix> | undefined,
     muted = false,
     master = 0;
@@ -285,6 +287,7 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
       limiter.release.value = 0.12;
       bus.connect(limiter).connect(audio.destination);
       traffic = motorMix(audio, bus);
+      walkers = walkerVoices(audio, signal);
     }
     if (audio.state === "suspended") void audio.resume();
   }
@@ -386,11 +389,19 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
     cache.clear();
     void audio?.close();
   });
-  function play(kind: Cue, pan: number, volume: number) {
-    if (!audio || !bus || muted || volume < 0.005) return;
-    const ctx = audio,
-      buf = cache.get(kind) ?? make(ctx, kind);
-    cache.set(kind, buf);
+  function play(kind: Cue, pan: number, volume: number, variant = 0) {
+    if (!audio || !bus || muted || signal.aborted || volume < 0.005) return;
+    const ctx = audio;
+    const clip =
+      kind === "groan" || kind === "snarl"
+        ? walkers?.(kind, variant)
+        : undefined;
+    // Only procedural sounds belong in the shared, variant-independent cache.
+    let buf = clip ?? cache.get(kind);
+    if (!buf) {
+      buf = make(ctx, kind);
+      cache.set(kind, buf);
+    }
     const src = ctx.createBufferSource(),
       stereo = ctx.createStereoPanner(),
       gain = ctx.createGain();
@@ -401,7 +412,7 @@ export function foley(signal: AbortSignal, host: HTMLElement) {
     if (kind !== "hit" && kind !== "down")
       src.playbackRate.value = 0.965 + Math.random() * 0.07;
     stereo.pan.value = Math.min(0.94, Math.max(-0.94, pan));
-    gain.gain.value = volume;
+    gain.gain.value = clip ? volume * 1.32 : volume;
     src.connect(gain).connect(stereo).connect(bus);
     src.start();
   }

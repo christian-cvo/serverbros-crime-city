@@ -31,6 +31,7 @@ Serverbro's: Crime City is a top-down open-world crime survival game built for t
 - **B** opens the expanded city map. The raised sidewalks include marked parallel parking bays and a separate walking strip. Stop inside the markings for the green parking indicator; **E** sets the parking brake on exit. On foot, **E** also activates nearby supplies and collects cash.
 - **V** plays one of 105 German lines in the current character's voice. **Alt+V** calls up the five original Chris radio clips. Both use a shared five-second cooldown and shuffled decks. Only visible players receive the cue; the client downloads the corresponding clip on demand. [Voice credits](apps/client/public/assets/shouts/CREDITS.txt).
 - **F3** toggles the local FPS counter below the kill count. The counter measures rendered frames over half-second windows, not server ticks. The setting is remembered per browser.
+- Each visible zombie has a directional groan when rising and a short snarl before biting. The three outfits use different [nonverbal edits of Chris’s voice](apps/client/public/assets/walkers/CREDITS.txt). If a clip is unavailable, you still hear a synthesized warning.
 - Master volume starts at **30%**. Adjust it at the top left or use **Alt+M** and the arrow keys. **M** mutes/restores sound. Preferences are stored in this browser, not the room.
 
 ## Quick Start

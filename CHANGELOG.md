@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Six spatial zombie vocal cues made from Chris’s voice, with per-outfit groans and short bite warnings.
 - Initial project structure with monorepo setup
 - TypeScript strict mode configuration
 - Shared packages: constants, math utilities (Vec2, AABB)

@@ -1,0 +1,9 @@
+Serverbro’s Crime City — Walker voices
+
+Voice source: Chris, used with permission for the in-game zombie effects.
+These are nonverbal edits of isolated vowel sounds and a hum. The three pairs
+of groans and attack cues were made offline by stretching vocal periods,
+shaping pitch and resonance, and layering a breathy lower register.
+No original recording or voice model is distributed with this bank.
+
+0: office worker · 1: Burger Bros cook · 2: construction worker

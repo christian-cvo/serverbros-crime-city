@@ -133,6 +133,7 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
             z.rise ? "groan" : "snarl",
             (xy(z.x, z.z, 1)[0] * 2) / width - 1,
             (z.rise ? 0.49 : 0.38) / (1 + dist(z, me) * 0.127),
+            z.variant,
           );
       }
       // A slow frame can skip the entire hand-off, especially on the last shell.
