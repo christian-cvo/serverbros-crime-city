@@ -49,7 +49,10 @@ export function Chat() {
           <form className="chat-input-container" onSubmit={handleSubmit}>
             <select
               value={channel}
-              onChange={e => setChannel(e.target.value as any)}
+              onChange={e => {
+                const next = e.target.value;
+                if(next === 'global' || next === 'local' || next === 'gang') setChannel(next);
+              }}
               style={{ padding: '0.25rem', borderRadius: '4px', background: 'var(--bg-dark)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}
             >
               <option value="global">Global</option>

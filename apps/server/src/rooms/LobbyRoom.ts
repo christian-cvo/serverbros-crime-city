@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../monitoring/logger.js';
 import { getDatabase, schema } from '../database/index.js';
 import { config } from '../configuration/index.js';
-import { validateClientMessage, createServerMessage } from '@serverbros/protocol';
+import { type ClientMessage, validateClientMessage, createServerMessage } from '@serverbros/protocol';
 import { verifyPassword, hashPassword } from '../authentication/password.js';
 import { generateSessionToken, verifySessionToken } from '../authentication/session.js';
 import { sql } from 'drizzle-orm';
@@ -44,22 +44,22 @@ export class LobbyRoom extends Room<LobbyState> {
   private db = getDatabase();
   private authenticatedClients = new Map<Client, { userId: string; characterId?: string }>();
 
-  onCreate(options: any) {
-    logger.info('Lobby room created', { options });
+  onCreate() {
+    logger.info('Lobby room created');
 
     this.setState(new LobbyState());
     this.state.maxPlayers = config.MAX_PLAYERS;
     this.state.serverName = config.SERVER_NAME;
     this.state.gameVersion = config.GAME_VERSION;
 
-    this.onMessage('*', (client: Client, type: string | number, message: any) => this.handleMessage(client, type as string, message));
+    this.onMessage('*', (client: Client, type: string | number, message: unknown) => this.handleMessage(client, String(type), message));
   }
 
-  onJoin(client: Client, options: any) {
-    logger.debug('Client joined lobby', { sessionId: client.sessionId, options });
+  onJoin(client: Client, options: {sessionToken?:unknown; username?:unknown; password?:unknown} = {}) {
+    logger.debug('Client joined lobby', { sessionId: client.sessionId });
     registerSession(client.sessionId);
 
-    if (options.sessionToken) {
+    if (typeof options.sessionToken === 'string' && options.sessionToken) {
       const verified = verifySessionToken(options.sessionToken);
       if (verified) {
         this.authenticatedClients.set(client, { userId: verified.userId });
@@ -68,7 +68,7 @@ export class LobbyRoom extends Room<LobbyState> {
       }
     }
 
-    if (options.username && options.password) {
+    if (typeof options.username === 'string' && options.username && typeof options.password === 'string' && options.password) {
       this.authenticateWithCredentials(client, options.username, options.password);
       return;
     }
@@ -86,8 +86,8 @@ export class LobbyRoom extends Room<LobbyState> {
     logger.info('Lobby room disposed');
   }
 
-  private handleMessage(client: Client, type: string, message: any) {
-    const validated = validateClientMessage({ type, ...message });
+  private handleMessage(client: Client, type: string, message: unknown) {
+    const validated = validateClientMessage({ ...(message && typeof message === 'object' ? message : {}), type });
     if (!validated.success) {
       logger.warn('Invalid client message', { sessionId: client.sessionId, type, error: validated.error });
       this.sendError(client, 'INVALID_MESSAGE', 'Invalid message format');
@@ -141,7 +141,7 @@ export class LobbyRoom extends Room<LobbyState> {
         return;
       }
 
-      this.db.update(schema.users).set({ lastLoginAt: new Date(), lastIp: (client as any).remoteAddress || '' }).where(sql`${schema.users.id} = ${user.id}`).run();
+      this.db.update(schema.users).set({ lastLoginAt: new Date(), lastIp: 'remoteAddress' in client && typeof client.remoteAddress === 'string' ? client.remoteAddress : '' }).where(sql`${schema.users.id} = ${user.id}`).run();
 
       const sessionToken = generateSessionToken(user.id);
       this.authenticatedClients.set(client, { userId: user.id });
@@ -261,7 +261,7 @@ export class LobbyRoom extends Room<LobbyState> {
     }
   }
 
-  private createCharacter(client: Client, name: string, appearance: any) {
+  private createCharacter(client: Client, name: string, appearance: Extract<ClientMessage, {type: 'character_create'}>['appearance']) {
     const auth = this.authenticatedClients.get(client);
     if (!auth) {
       this.sendError(client, 'NOT_AUTHENTICATED', 'Please authenticate first');
@@ -310,7 +310,7 @@ export class LobbyRoom extends Room<LobbyState> {
       positionY: 1024,
       createdAt: new Date(now),
       updatedAt: new Date(now),
-    } as any).run();
+    }).run();
 
     const inventoryId = uuidv4();
     this.db.insert(schema.inventories).values({

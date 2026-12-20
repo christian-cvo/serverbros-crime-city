@@ -1,7 +1,6 @@
 // Content Schema - Data-driven game content definitions with Zod validation
 
 import { z } from 'zod';
-import { Vec2 } from '@serverbros/shared';
 
 // ============================================
 // Base Schemas

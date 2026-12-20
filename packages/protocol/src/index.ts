@@ -1,7 +1,6 @@
 // Network Protocol Types - Shared between client and server
 
 import { z } from 'zod';
-import { Vec2, AABB } from '@serverbros/shared';
 
 // ============================================
 // Base Types

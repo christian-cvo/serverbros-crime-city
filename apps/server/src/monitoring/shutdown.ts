@@ -1,7 +1,7 @@
 // Graceful Shutdown Handler
 
 import { Server as ColyseusServer } from 'colyseus';
-import { createServer, Server as HttpServer } from 'http';
+import { Server as HttpServer } from 'http';
 import { createLogger } from './logger.js';
 import { closeDatabase } from '../database/index.js';
 

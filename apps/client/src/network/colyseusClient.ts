@@ -1,22 +1,24 @@
 // Colyseus Network Client
 
 import { Client, Room } from 'colyseus.js';
-import { ServerMessage, validateServerMessage } from '@serverbros/protocol';
+import { type ClientMessage, type ServerMessage, validateServerMessage } from '@serverbros/protocol';
 import { useGameStore } from '../stores/gameStore';
 
 let client: Client | null = null;
-let lobbyRoom: Room<any> | null = null;
-let gameRoom: Room<any> | null = null;
+type Payload<K extends ClientMessage['type']> = Extract<ClientMessage, {type: K}>;
+
+let lobbyRoom: Room | null = null;
+let gameRoom: Room | null = null;
 
 export function getClient(): Client | null {
   return client;
 }
 
-export function getLobbyRoom(): Room<any> | null {
+export function getLobbyRoom(): Room | null {
   return lobbyRoom;
 }
 
-export function getGameRoom(): Room<any> | null {
+export function getGameRoom(): Room | null {
   return gameRoom;
 }
 
@@ -60,16 +62,16 @@ export function disconnectFromServer(): void {
   useGameStore.getState().reset();
 }
 
-function setupLobbyHandlers(room: Room<any>) {
-  room.onMessage('*', ((type: string | number, message: any) => {
-    const typeStr = typeof type === 'number' ? String(type) : type;
-    const validated = validateServerMessage({ type: typeStr, ...message });
+function setupLobbyHandlers(room: Room) {
+  room.onMessage<unknown>('*', (type, message) => {
+    if (typeof type !== 'string' && typeof type !== 'number') return;
+    const validated = validateServerMessage({ ...(message && typeof message === 'object' ? message : {}), type: String(type) });
     if (!validated.success) {
       console.warn('Invalid server message:', validated.error);
       return;
     }
     handleLobbyMessage(validated.data);
-  }) as any);
+  });
 
   room.onLeave((code: number) => {
     console.log('Left lobby room:', code);
@@ -162,7 +164,8 @@ async function handleLobbyMessage(msg: ServerMessage) {
       break;
 
     case 'spawn': {
-      const e: any = msg.entity;
+      const e = msg.entity;
+      if(e.entityType !== 'player') break;
       // Enter the game room first, then switch the app into "playing"
       if(!await transferToGameRoom(e.id)) break;
       store.selectCharacter({
@@ -182,7 +185,7 @@ async function handleLobbyMessage(msg: ServerMessage) {
         vehicleSeat: 0,
         animationState: e.animationState ?? 'idle',
         aimDirection: e.aimDirection ?? { x: 1, y: 0 },
-      } as any);
+      });
       break;
     }
 
@@ -213,7 +216,7 @@ async function transferToGameRoom(characterId: string): Promise<boolean> {
  }catch{store.addNotification({level:'error',title:'Verbindung',message:'Beitritt fehlgeschlagen'});return false}
 }
 
-function sendTyped(room: Room<any> | null, msg: any): boolean {
+function sendTyped(room: Room | null, msg: ClientMessage): boolean {
   if (!room) return false;
   try {
     const { type, ...payload } = msg;
@@ -229,13 +232,13 @@ export function sendShoot(angle: number) {
   sendTyped(gameRoom, { type: 'shoot', sequence: Date.now() % 1_000_000, angle });
 }
 
-export function sendInput(input: any) {
+export function sendInput(input: Payload<'input'>['payload']) {
   if (!sendTyped(gameRoom, { type: 'input', payload: input })) {
     console.warn('[net] sendInput without game room');
   }
 }
 
-export function sendChat(channel: string, message: string, targetId?: string) {
+export function sendChat(channel: Payload<'chat'>['channel'], message: string, targetId?: string) {
   const room = gameRoom ?? lobbyRoom;
   sendTyped(room, { type: 'chat', channel, message, targetId });
 }
@@ -252,7 +255,7 @@ export function sendExitVehicle() {
   sendTyped(gameRoom, { type: 'exit_vehicle' });
 }
 
-export function sendVehicleInput(vehicleId: string, input: any) {
+export function sendVehicleInput(vehicleId: string, input: Omit<Payload<'vehicle_input'>, 'type'|'vehicleId'>) {
   sendTyped(gameRoom, { type: 'vehicle_input', vehicleId, ...input });
 }
 
@@ -272,12 +275,12 @@ export function sendRegister(username: string, password: string, email?: string)
     return false;
   }
   // Schema rejects empty strings for email — only include when actually provided
-  const payload: any = { type: 'register', username, password, protocolVersion: 1 };
+  const payload: Payload<'register'> = { type: 'register', username, password, protocolVersion: 1 };
   if (email && email.trim().length > 0) payload.email = email.trim();
   return sendTyped(lobbyRoom, payload);
 }
 
-export function sendCharacterCreate(name: string, appearance: any): boolean {
+export function sendCharacterCreate(name: string, appearance: Payload<'character_create'>['appearance']): boolean {
   return sendTyped(lobbyRoom, { type: 'character_create', name, appearance });
 }
 

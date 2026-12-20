@@ -207,13 +207,13 @@ export function volley(
     let nearest: number = gun.range,
       impact: Impact = "miss",
       body: Body | undefined;
-    function consider(d: number, material: Impact, target?: Body) {
+    const consider = (d: number, material: Impact, target?: Body) => {
       if (d < nearest || (d === nearest && impact === "miss")) {
         nearest = d;
         impact = material;
         body = target;
       }
-    }
+    };
     if (dx)
       consider(((dx > 0 ? halfWidth : -halfWidth) - origin.x) / dx, "wall");
     if (dz)

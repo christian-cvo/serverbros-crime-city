@@ -6,14 +6,6 @@ import { createLogger } from '../monitoring/logger.js';
 import {
   validateContentRegistry,
   validateVehicleConfig,
-  validateWeaponConfig,
-  validateItemConfig,
-  validateNpcConfig,
-  validateGangConfig,
-  validateMissionConfig,
-  validateShopConfig,
-  validateMapConfig,
-  validateBuildingConfig,
   ContentRegistry,
   VehicleConfig,
   WeaponConfig,
@@ -30,15 +22,15 @@ import {
 const logger = createLogger('content-loader');
 
 let contentRegistry: ContentRegistry | null = null;
-let vehiclesMap = new Map<string, VehicleConfig>();
-let weaponsMap = new Map<string, WeaponConfig>();
-let itemsMap = new Map<string, ItemConfig>();
-let npcsMap = new Map<string, NpcConfig>();
-let gangsMap = new Map<string, GangConfig>();
-let missionsMap = new Map<string, MissionConfig>();
-let shopsMap = new Map<string, ShopConfig>();
-let mapsMap = new Map<string, MapConfig>();
-let buildingsMap = new Map<string, BuildingConfig>();
+const vehiclesMap = new Map<string, VehicleConfig>();
+const weaponsMap = new Map<string, WeaponConfig>();
+const itemsMap = new Map<string, ItemConfig>();
+const npcsMap = new Map<string, NpcConfig>();
+const gangsMap = new Map<string, GangConfig>();
+const missionsMap = new Map<string, MissionConfig>();
+const shopsMap = new Map<string, ShopConfig>();
+const mapsMap = new Map<string, MapConfig>();
+const buildingsMap = new Map<string, BuildingConfig>();
 
 export async function loadContentRegistry(): Promise<ContentRegistry> {
   if (contentRegistry) return contentRegistry;

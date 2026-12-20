@@ -1,5 +1,6 @@
 // Game Store - Zustand state management
 
+import type { Room } from "colyseus.js";
 import { create } from 'zustand';
 import { VehicleState, NpcState } from '@serverbros/protocol';
 import { Vec2 } from '@serverbros/shared';
@@ -13,7 +14,7 @@ export type FxEvent =
 // crypto.randomUUID() only exists in secure contexts (HTTPS/localhost).
 // The game can be served over plain HTTP, so fall back to a simple ID.
 function createId(): string {
-  const c = typeof globalThis !== 'undefined' ? (globalThis as any).crypto : undefined;
+  const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
   if (c && typeof c.randomUUID === 'function') return c.randomUUID();
   return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -48,7 +49,7 @@ interface GameState {
   isAuthenticated: boolean;
   sessionToken: string | null;
   playerId: string | null;
-  room: any | null;
+  room: Room | null;
 
   // Player
   currentCharacter: Player | null;
@@ -82,13 +83,12 @@ interface GameState {
   setAuthenticated: (authenticated: boolean) => void;
   setSessionToken: (token: string | null) => void;
   setPlayerId: (id: string | null) => void;
-  setRoom: (room: any) => void;
+  setRoom: (room: Room | null) => void;
   setCharacters: (chars: Player[]) => void;
   selectCharacter: (char: Player) => void;
   clearCharacter: () => void;
   updatePlayer: (id: string, data: Partial<Player>) => void;
   addPlayer: (player: Player) => void;
-  upsertPlayer: (id: string, data: Partial<Player>) => void;
   removePlayer: (id: string) => void;
 
   /** combat effects pushed by the server, drained by the Phaser scene */
@@ -161,15 +161,6 @@ export const useGameStore = create<GameState>()((set) => ({
   addPlayer: (player) => set((state) => {
     const players = new Map(state.players);
     players.set(player.id, player);
-    return { players };
-  }),
-
-  // the server never tells the client "this player is new": every state patch
-  // just carries positions, so the store has to create the entry on first sight
-  upsertPlayer: (id: string, data: Partial<Player>) => set((state) => {
-    const players = new Map(state.players);
-    const existing = players.get(id);
-    players.set(id, existing ? { ...existing, ...data } : ({ id, ...data } as any));
     return { players };
   }),
 

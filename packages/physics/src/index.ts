@@ -1,6 +1,6 @@
 // Shared Physics Engine - Used by both client (prediction) and server (authoritative)
 
-import { Vec2, AABB, vec2, clone, add, sub, scale, length, normalize, dot, distance, distanceSq, angle, rotate, clampLength } from '@serverbros/shared';
+import { Vec2, AABB, vec2, clone, add, sub, scale, length, normalize, dot } from '@serverbros/shared';
 import { GAME_CONSTANTS } from '@serverbros/shared';
 
 // ============================================
@@ -254,20 +254,12 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
     brakeForce = state.brake * config.braking * config.mass;
   }
 
-  // Handbrake - locks rear wheels
-  let handbrakeForce = 0;
-  if (state.handbrake) {
-    handbrakeForce = config.handbrakeForceMultiplier * config.braking * config.mass * 0.5;
-  }
-
   // Drag force (quadratic)
   const speed = length(state.velocity);
   const dragForce = config.dragCoefficient * speed * speed;
-  const dragDirection = speed > 0.01 ? scale(tempVec, normalize(tempVec, state.velocity), -1) : vec2(0, 0);
 
   // Rolling resistance
   const rollingForce = config.rollingResistance * config.mass * 9.81;
-  const rollingDirection = forwardSpeed !== 0 ? scale(tempVec2, forward, -Math.sign(forwardSpeed)) : vec2(0, 0);
 
   // Steering - calculate lateral force from slip angle
   const targetSteerAngle = state.steerAngle * config.maxSteerAngle;
@@ -283,10 +275,6 @@ export function simulateVehicle(state: VehiclePhysicsState, dt: number): Vehicle
     lateralForce = -slipAngle * corneringStiffness;
     lateralForce = Math.max(-config.mass * 10, Math.min(config.mass * 10, lateralForce));
   }
-
-  // Apply forces
-  const totalForceX = 0;
-  const totalForceY = 0;
 
   // Forward forces
   const forwardForce = engineForce - brakeForce * Math.sign(forwardSpeed) - dragForce - rollingForce;
@@ -426,7 +414,6 @@ export function simulateCharacter(state: CharacterPhysicsState, dt: number): Cha
 
   // Apply movement force
   if (targetSpeed > 0) {
-    const currentSpeed = length(state.velocity);
     const desiredVelocity = scale(tempVec, newState.moveInput, targetSpeed);
     const velocityDiff = sub(tempVec2, desiredVelocity, state.velocity);
     const force = scale(tempVec, velocityDiff, config.CHARACTER_MOVE_FORCE / config.CHARACTER_MASS);
@@ -469,12 +456,6 @@ export function createSpatialHash(cellSize = PHYSICS_CONFIG.SPATIAL_HASH_CELL_SI
     cellSize,
     cells: new Map(),
   };
-}
-
-function getCellKey(hash: SpatialHash, x: number, y: number): string {
-  const cx = Math.floor(x / hash.cellSize);
-  const cy = Math.floor(y / hash.cellSize);
-  return `${cx},${cy}`;
 }
 
 function getCellKeys(hash: SpatialHash, aabb: AABB): string[] {
