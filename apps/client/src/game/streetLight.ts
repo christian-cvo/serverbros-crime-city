@@ -53,15 +53,24 @@ export function streetLight(world: T.Scene) {
       .getSize(new T.Vector3())
       .multiplyScalar(0.5),
   }));
-  return (f: Frame, s: number, co: number, pitch: number) => {
+  return (
+    f: Frame,
+    s: number,
+    co: number,
+    pitch: number,
+    actors?: ReadonlyMap<string, { g: T.Group }>,
+  ) => {
     index = permanent;
     for (const a of fixtures)
       if (!isBroken(f, a.slot))
         spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
     for (const z of f.zombies)
       spot(z.x, z.z, z.dead ? 2.16 : 1.28, 1.02, z.angle);
-    for (const a of f.players)
-      if (a.car < 0 && a.dead < 1) spot(a.x, a.z, 1.35, 1.07);
+    for (const a of f.players) {
+      if (a.car >= 0 || a.dead) continue;
+      const { x, z } = actors?.get(a.id)?.g.position ?? a;
+      spot(x, z, 1.35, 1.07);
+    }
     for (const a of f.cars) if (a.hp) spot(a.x, a.z, 5.25, 2.77, a.yaw);
     for (const a of f.barrels) if (a.hp) spot(a.x, a.z, 1.39, 1.26);
     for (const a of f.objects)

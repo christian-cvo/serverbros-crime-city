@@ -53,18 +53,19 @@ it.each(cast.map((c) => c.id))(
 it.each(cast.map((c) => c.id))(
   "%s plants the support boot and bends both knees without turning its back on reverse steps",
   (id) => {
-    const { p, rig, render } = setup(id);
-    p.pace = 1;
     for (const [vx, vz] of [
       [1, 0],
       [0, 1],
       [-1, 0],
       [0, -1],
     ]) {
-      Object.assign(p, { vx, vz, angle: 0 });
+      const { p, rig, render } = setup(id);
+      Object.assign(p, { vx, vz, angle: 0, pace: 1 });
       let highest = 0;
       for (let i = 0; i < 24; i++) {
-        p.stride = (i * Math.PI) / 12;
+        // The walking rig follows actual movement, not an in-place clock.
+        rig.g.position.set(vx * i * 0.145, 0, vz * i * 0.145);
+        p.stride = i * 0.4;
         render(i / 30);
         expect(Math.abs(rig.hips.rotation.y)).toBeLessThan(1.05);
         const boots = rig.legs.map((l) => l.foot.position.y);

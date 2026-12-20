@@ -67,54 +67,15 @@ function reach(rig: Rig, arm: Rig["arms"][number], to: T.Vector3, slack = 0) {
   if (rig.gun.visible) arm.hand.quaternion.copy(rig.gun.quaternion);
   else arm.hand.rotation.set(0, 0, slack);
 }
-// All gait inputs are replicated. Keep the torso looking at the target, but
-// turn the hips part way into a strafe. Walking backwards isn't a 180° spin.
-function footwork(
-  rig: Rig,
-  p: Actor,
-  gait: number,
-  still: boolean,
-  brace: number,
-  downshift: number,
-) {
-  const speed = Math.hypot(p.vx, p.vz),
-    step =
-      !still &&
-      p.pace > 0.05 &&
-      !p.air &&
-      p.car < 0 &&
-      p.roll <= 46 &&
-      speed > 0.001,
-    dir = step ? Math.atan2(p.vz, p.vx) - p.angle : 0,
-    hipYaw = Math.asin(0.82 * Math.sin(dir)),
-    dx = Math.cos(dir - hipYaw),
-    dz = Math.sin(dir - hipYaw),
-    tuck = !still && (p.air > 0 || p.roll > 46);
-  rig.hips.rotation.y = -hipYaw;
+function fitLegs(rig: Rig, downshift: number) {
   for (const { thigh, shin, foot, side } of rig.legs) {
-    const phase = gait + (side < 0 ? Math.PI : 0),
-      swing = step ? Math.max(0, Math.cos(phase)) : 0;
-    // The supporting boot stays flat. The other heel rises, rolls off its toe
-    // and settles before the knee extends at the next contact.
-    const travel = step ? 0.288 * Math.sin(phase) : 0,
-      heel = swing * (0.133 + 0.071 * p.pace),
-      toe = -0.45 * swing * Math.max(0, -Math.sin(phase)) * dx,
-      ankle = v(
-        tuck
-          ? -0.19 + side * 0.13
-          : dx * travel + side * (step ? 0.018 : 0.104 + brace * 0.055),
-        0.122 + heel + (tuck ? 0.227 + side * 0.072 : 0),
-        side * (0.19 + brace * 0.035) +
-          T.MathUtils.clamp(dz * travel, -0.118, 0.118),
-      ),
-      start = v(0, 0.52 - downshift, side * 0.151),
-      knee = joint(start, ankle, v(1, 0, side * 0.156), 0.224);
+    const start = v(0, 0.52 - downshift, side * 0.151),
+      knee = joint(start, foot.position, v(1, 0, side * 0.156), 0.224);
     segment(thigh, start, knee, down);
-    segment(shin, knee, ankle, down);
-    foot.position.copy(ankle);
-    foot.rotation.set(0, -side * 0.097, tuck ? -0.48 : toe, "YXZ");
+    segment(shin, knee, foot.position, down);
   }
 }
+
 function upperBody(
   rig: Rig,
   p: Actor,
@@ -306,8 +267,8 @@ export function pose(
       ? 0
       : Math.exp(-after * (shotgun ? 7.5 : smg ? 19 : 12)) *
         Math.cos(after * (shotgun ? 13 : smg ? 29 : 21));
-  // Only the rig carries this weight. Follow the feet (including remote
-  // interpolation), not a second oscillator or a held movement key.
+  // Keep the weapon on the replicated sway phase, independent of the
+  // visual footprint corrections after render smoothing.
   const grounded =
     !still && !fish && !p.reload && p.car < 0 && !p.air && p.roll <= 46;
   const pace = p.pace > 0.05 ? p.pace * (p.focus ? 0.46 : 1) : 0;
@@ -356,7 +317,8 @@ export function pose(
       ? (p.bloom / 8) * (1 - 0.59 * braced) * (1 - ease(after, 0.09, 0.28))
       : 0;
   const force = kick * recoil + 0.074 * pressure;
-  footwork(rig, p, gait, still, braced, sink);
+  rig.steps.update(rig, p, still, braced, dt);
+  fitLegs(rig, sink);
   upperBody(
     rig,
     p,
@@ -556,6 +518,7 @@ export function collapse(rig: Rig, p: Actor, phase: number, still: boolean) {
     0.44 * s + height,
     p.z + drift * Math.sin(p.fallAngle),
   );
+  rig.steps.reset();
   rig.carry = rig.shoulder = rig.draw = 0;
   rig.spent.visible = false;
   rig.ejection.at = -100;

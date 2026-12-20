@@ -726,7 +726,7 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
           ? -aimAngle(firingOrigin(a, f.cars), target, a.angle)
           : -a.angle;
       g.rotation.z = a.roll > 46 && !still ? ((54 - a.roll) * Math.PI) / 4 : 0;
-      g.position.y = surfaceY(a.x, a.z);
+      g.position.y = surfaceY(g.position.x, g.position.z);
       pose(rig, a, {
         time: (f.time + phase) / 30,
         speech: still ? 0 : effects.speech(a.id),
@@ -875,7 +875,7 @@ export function mount(host: HTMLElement, room?: Room, streetView = false) {
       props[j].rotation.z = o.hp < 50 ? 0.14 : 0;
     });
     breeze(dt, still);
-    contact(f, s, c, pitch);
+    contact(f, s, c, pitch, actors);
     if (!still) marks(f);
     effects.attach(actors, still);
     renderer.render(world, camera);

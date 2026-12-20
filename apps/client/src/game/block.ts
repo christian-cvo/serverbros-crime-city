@@ -11,6 +11,7 @@ import { box, orb, part, bake } from "./shapes";
 import { parkedCar } from "./cars";
 import { muzzleFlash } from "./muzzle";
 import { dress } from "./outfits";
+import { Footwork } from "./footwork";
 import {
   arenaSkin,
   solids,
@@ -571,6 +572,7 @@ export function avatar(skinId: string) {
   bake(fish);
   return {
     skin,
+    steps: new Footwork(),
     carry: 0,
     shoulder: 0,
     held: -1,
