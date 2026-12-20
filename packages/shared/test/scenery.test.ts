@@ -21,7 +21,8 @@ import {
 } from "../src/burger";
 
 function setup() {
-  const a = new Arena(),
+  // Isolate long repair and restock timers from random combat.
+  const a = new Arena({ zombies: false }),
     p = a.join("p", "Alice"),
     q = a.join("q", "Bob");
   function tick(who: Actor, k: Partial<Keys> = {}, n = 1) {

@@ -1,6 +1,8 @@
 import * as T from "three";
 import {
   dist,
+  zombieRise,
+  zombieWindup,
   fixtures,
   firingOrigin,
   weaponSway,
@@ -59,6 +61,7 @@ const palette: Record<Impact, string[]> = {
   glass: ["#f5fff6", "#9ee6fa"],
   shield: ["#54ffeb", "#e3ffff"],
   player: ["#ff6a41", "#fff5ba"],
+  zombie: ["#d9ff98", "#78bb59", "#5d8845"],
 };
 const impacts: Partial<Record<Impact, Cue>> = {
   metal: "steel",
@@ -121,6 +124,17 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
     // Consume on packet receipt, not paint: a low-FPS frame can span the
     // entire can pop. Joining a district must not replay old purchases.
     if (width && observed >= 0) {
+      for (const z of f.zombies) {
+        // Play only the leading edge, not every frame of the pose. Avoid
+        // stale audio if a walker comes out from behind a building.
+        const elapsed = z.rise ? zombieRise - z.rise : zombieWindup - z.wind;
+        if (!z.dead && elapsed < Math.min(5, f.time - observed))
+          sound.play(
+            z.rise ? "groan" : "snarl",
+            (xy(z.x, z.z, 1)[0] * 2) / width - 1,
+            (z.rise ? 0.49 : 0.38) / (1 + dist(z, me) * 0.127),
+          );
+      }
       // A slow frame can skip the entire hand-off, especially on the last shell.
       // Cross each beat once per network timeline, not once per paint.
       for (const p of f.players) {

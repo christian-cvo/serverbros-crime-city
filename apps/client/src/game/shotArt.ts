@@ -94,9 +94,11 @@ export function splash(
       stone ? 10 : 17,
       shield || material === "glass" || material === "water"
         ? "#65f6ff"
-        : material === "player"
-          ? "#ff6331"
-          : "#ffb039",
+        : material === "zombie"
+          ? "#b3ec64"
+          : material === "player"
+            ? "#ff6331"
+            : "#ffb039",
     );
   dot(c, x, y, stone ? 2 : 3.3, pearl);
   c.restore();

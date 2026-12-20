@@ -20,7 +20,7 @@ export function streetLight(world: T.Scene) {
       transparent: true,
       depthWrite: false,
     }),
-    solids.length + 96,
+    solids.length + 104,
   );
   layer.instanceMatrix.setUsage(T.DynamicDrawUsage);
   layer.frustumCulled = false;
@@ -52,6 +52,8 @@ export function streetLight(world: T.Scene) {
     for (const a of fixtures)
       if (!isBroken(f, a.slot))
         spot(a.x, a.z, a.w * 1.55 + 0.47, a.d * 1.55 + 0.47);
+    for (const z of f.zombies)
+      spot(z.x, z.z, z.dead ? 2.16 : 1.28, 1.02, z.angle);
     for (const a of f.players)
       if (a.car < 0 && a.dead < 1) spot(a.x, a.z, 1.35, 1.07);
     for (const a of f.cars) if (a.hp) spot(a.x, a.z, 5.25, 2.77, a.yaw);
@@ -60,9 +62,10 @@ export function streetLight(world: T.Scene) {
       if (a.kind !== "glass" && !a.timer) spot(a.x, a.z, 1.09, 1.02);
     layer.count = index;
     layer.instanceMatrix.needsUpdate = true;
+    const figures = [...f.players, ...f.zombies];
     for (const { sign, size } of signs) {
       const at = sign.position;
-      sign.visible = !f.players.some((a) => {
+      sign.visible = !figures.some((a) => {
         const x = at.x - a.x,
           z = at.z - a.z,
           u = x * s + z * co;
@@ -73,7 +76,7 @@ export function streetLight(world: T.Scene) {
           Math.abs(x * co - z * s) <
             size.x * Math.abs(co) +
               size.z * Math.abs(s) +
-              (a.car >= 0 ? 2.1 : 0.51)
+              ("car" in a && a.car >= 0 ? 2.1 : 0.51)
         );
       });
     }

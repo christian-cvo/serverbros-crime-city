@@ -1,3 +1,4 @@
+import { walker, shamble } from "./undead";
 import { streetDamage } from "./streetDamage";
 import { cityBreeze, silhouette } from "./cityLife";
 import { surfaceY } from "./pavement";
@@ -14,6 +15,8 @@ import * as T from "three";
 import { Client, type Room } from "colyseus.js";
 import {
   Arena,
+  zombieHp,
+  zombieWindup,
   arenaSkin,
   fuel,
   parkingBay,
@@ -245,6 +248,7 @@ export function mount(host: HTMLElement, room?: Room) {
     sim = new Arena(),
     pending: Keys[] = [];
   let frame: Frame | undefined;
+  const walkers: ReturnType<typeof walker>[] = [];
   const actors = new Map<string, ReturnType<typeof avatar>>();
   const damage = streetDamage(world, blocks, sim.barrels.length),
     effects = feedback(signal, id, host),
@@ -511,8 +515,12 @@ export function mount(host: HTMLElement, room?: Room) {
     // visible model, remove just its projected height (not lateral error).
     // Otherwise a click on the cap can land a whole street tile behind it.
     let nearest = Infinity;
-    for (const other of frame.players) {
-      if (other.id === id || other.dead || other.air || other.car >= 0)
+    for (const other of [...frame.players, ...frame.zombies]) {
+      if (
+        other.dead ||
+        other.id === id ||
+        ("air" in other && (other.air || other.car >= 0))
+      )
         continue;
       const level = surfaceY(other.x, other.z);
       const [x, y] = xy(other.x, other.z, 1.16 + level);
@@ -562,6 +570,58 @@ export function mount(host: HTMLElement, room?: Room) {
         tag(x, y, `${car.hp} HP`, yellowFlash, 11);
       }
     });
+    // Reuse a hidden rig of the same shift when visibility changes. Never
+    // interpolate an old zombie's position into a newly spawned one.
+    for (const rig of walkers) rig.g.visible = false;
+    for (const z of f.zombies) {
+      let rig =
+        walkers.find((r) => r.id === z.id) ??
+        walkers.find(
+          (r) =>
+            r.kind === z.variant &&
+            !r.g.visible &&
+            !f.zombies.some((o) => o.id === r.id),
+        );
+      if (!rig) {
+        rig = walker(z.variant);
+        walkers.push(rig);
+        world.add(rig.g);
+      }
+      shamble(rig, z, dt, phase, still);
+      if (z.dead) continue;
+      const pos = rig.g.position;
+      if (z.wind) {
+        const [u, v] = xy(pos.x, pos.z, pos.y + 0.046);
+        ctx.save();
+        ctx.translate(u, v);
+        ctx.scale(1, Math.sin(pitch));
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#ff773d";
+        ctx.fillStyle = "#fe63212c";
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.24 * px, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(
+          0,
+          0,
+          1.24 * px,
+          -Math.PI / 2,
+          Math.PI * (1.5 - (2 * (z.wind - phase)) / zombieWindup),
+        );
+        ctx.stroke();
+        ctx.restore();
+        tag(u, v + 1.24 * px * Math.sin(pitch) + 13, "BISS!", "#ffbd63", 13);
+      } else if (z.hp < zombieHp || dist(z, me) > 2.35) {
+        const [u, v] = xy(pos.x, pos.z, pos.y + 2.52);
+        tag(u, v, "Zombie", z.hit ? "#fff5b4" : "#c6fb92", 12);
+        if (z.hp < zombieHp) {
+          panel(u - 23, v + 8, 46, 7);
+          ctx.fillStyle = "#afe865";
+          ctx.fillRect(u - 21, v + 10, (42 * z.hp) / zombieHp, 3);
+        }
+      }
+    }
     for (const a of actors.values()) a.g.visible = false;
     for (const a of f.players) {
       let rig = actors.get(a.id);
@@ -667,13 +727,14 @@ export function mount(host: HTMLElement, room?: Room) {
         actors.delete(k);
       }
     damage(f, me, phase, still);
+    const silhouettes = [...f.players, ...f.zombies];
     blocks.forEach((block, i) => {
       if (!block.visible) return;
       const b = outlines[i];
-      const hidden = f.players.some((p) => {
+      const hidden = silhouettes.some((p) => {
         // Include the chassis, not just the driver's head, in the occlusion fade.
         const t = (b.x - p.x) * s + (b.z - p.z) * c;
-        const seat = f.cars[p.car];
+        const seat = "car" in p ? f.cars[p.car] : undefined;
         const reach = seat
           ? Math.abs(Math.sin(yaw + seat.yaw)) * 1.92 +
             Math.abs(Math.cos(yaw + seat.yaw)) * 0.87

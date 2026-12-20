@@ -38,6 +38,8 @@ const lengths = {
   shortCircuit: 0.542,
   payout: 0.461,
   fizz: 0.409,
+  groan: 0.947,
+  snarl: 0.456,
 };
 export type Cue = keyof typeof lengths;
 export const reports: Cue[] = ["pistol", "smg", "shotgun", "slap"];
@@ -213,6 +215,27 @@ function make(ctx: AudioContext, kind: Cue) {
           (0.46 * n + 0.3 * tone(4821)) *
           Math.exp(-u * 2.9) *
           Math.abs(tone(34));
+    } else if (kind === "groan" || kind === "snarl") {
+      // Breathy, off-key harmonics. The short warning peaks before contact.
+      const warning = kind === "snarl",
+        swell = Math.sin(Math.PI * u);
+      phase +=
+        (tau *
+          ((warning ? 101 : 79) +
+            (warning ? 43 : 25) * swell -
+            20 * u +
+            4 * tone(5) +
+            dark * 18)) /
+        rate;
+      const rasp =
+        Math.sin(phase) +
+        0.61 * Math.sin(phase * 2.013) +
+        0.4 * Math.sin(phase * 3.054) +
+        0.29 * Math.sin(phase * 5.03 + tone(3));
+      value =
+        Math.tanh(0.51 * rasp + 0.95 * dark + mid * (warning ? 0.38 : 0.14)) *
+        swell *
+        (0.82 + 0.14 * tone(21));
     } else if (kind === "stone" || kind === "wood" || kind === "hiss") {
       value =
         kind === "hiss"

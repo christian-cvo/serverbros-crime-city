@@ -48,7 +48,7 @@ it("kills, protects respawn and filters hidden players", () => {
   expect(a.view("x").players.length).toBe(1);
 });
 it("a barrel ruptures once, hurts nearby actors and resets", () => {
-  const a = new Arena(),
+  const a = new Arena({ zombies: false }),
     p = a.join("A", "A"),
     q = a.join("B", "B");
   const b = a.barrels[0];

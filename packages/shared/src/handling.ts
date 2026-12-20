@@ -118,6 +118,7 @@ export function carContact(c: Point & { yaw: number }, other: Body) {
 }
 
 type Traffic = {
+  zombies: import("./zombies.js").Zombie[];
   cars: Car[];
   objects: (Point & { timer: number; kind: string })[];
   people: Map<string, Actor>;
@@ -131,6 +132,7 @@ export function driveCar(
   solids: Rect[],
   hit: (p: Actor) => void,
   ram: (slot: number, power: number) => void,
+  runOver: (z: import("./zombies.js").Zombie) => void,
 ) {
   const gas = k?.gas ?? 0,
     steer = k?.steer ?? 0,
@@ -177,8 +179,8 @@ export function driveCar(
       Math.abs(p.x - c.x) < 3.5 &&
       Math.abs(p.z - c.z) < 3.5,
   );
-  const canHit = (p: Actor) =>
-    !!c.driver && !p.shield && !p.air && Math.hypot(c.vx, c.vz) > 0.22;
+  const rolling = () => !!c.driver && Math.hypot(c.vx, c.vz) > 0.22;
+  const canHit = (p: Actor) => rolling() && !p.shield && !p.air;
   function deepest(at: Point & { yaw: number }) {
     let wall: Hit | undefined;
     function add(contact?: Hit) {
@@ -200,6 +202,9 @@ export function driveCar(
     for (const o of street.cars) if (o !== c && o.hp) add(carContact(at, o));
     for (const p of people)
       if (!p.dead && !canHit(p)) add(contact(at, p, 0, 0, 0, 0.34));
+    if (!rolling())
+      for (const z of street.zombies)
+        if (z.hp) add(contact(at, z, 0, 0, 0, 0.34));
     return wall;
   }
   let impulse = 0,
@@ -242,6 +247,13 @@ export function driveCar(
         c.speed *= 0.65;
         c.vx *= 0.65;
         c.vz *= 0.65;
+      }
+    for (const z of street.zombies)
+      if (z.hp && rolling() && insideCar(z, c, 0.34)) {
+        runOver(z);
+        c.speed *= 0.8;
+        c.vx *= 0.8;
+        c.vz *= 0.8;
       }
   }
   const speed = Math.hypot(c.vx, c.vz);

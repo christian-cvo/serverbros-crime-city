@@ -1,3 +1,4 @@
+import { Infestation, zombieFall, type Zombie } from "./zombies.js";
 import {
   halfWidth,
   halfDepth,
@@ -315,7 +316,34 @@ export function step(p: Actor, k: Keys, street?: Street) {
   }
   Object.assign(p, next);
 }
+export {
+  zombieHp,
+  zombieRise,
+  zombieWindup,
+  zombieFall,
+  type Zombie,
+} from "./zombies.js";
 export class Arena {
+  private readonly horde: Infestation;
+  constructor({
+    random = Math.random,
+    zombies = true,
+  }: { random?: () => number; zombies?: boolean } = {}) {
+    this.horde = new Infestation(random, zombies);
+  }
+  get zombies() {
+    return this.horde.members;
+  }
+  private hitZombie(p: Actor, z: Zombie, power: number) {
+    if (!z.hp) return;
+    z.wind = z.rise = 0;
+    z.hit = 6;
+    z.hp = Math.max(0, z.hp - power);
+    if (z.hp) return;
+    z.dead = zombieFall;
+    p.bonus += 25;
+    this.receipts.set(p, { at: this.time, text: "+25 · Zombie" });
+  }
   people = new Map<string, Actor>();
   traces: Trace[] = [];
   feed = "";
@@ -360,6 +388,7 @@ export class Arena {
         repair &&
         !entry.hp &&
         ([...this.people.values()].some((p) => !p.dead && overlaps(p, o)) ||
+          this.zombies.some((z) => z.hp && overlaps(z, o)) ||
           this.cars.some((c) => c.hp && contact(c, o, o.w / 2, o.d / 2)))
       )
         continue;
@@ -454,6 +483,7 @@ export class Arena {
             [...this.people.values()].some(
               (p) => !p.dead && insideCar(p, spawn, 0.4),
             ) ||
+            this.zombies.some((z) => z.hp && insideCar(z, spawn, 0.4)) ||
             this.cars.some((other) => other.hp && carContact(spawn, other))
           )
             c.reset = 15;
@@ -472,6 +502,9 @@ export class Arena {
           if (driver) this.hurt(driver, p, 110, "Stoßstange");
         },
         (slot, power) => this.breakCover(slot, power),
+        (z) => {
+          if (driver) this.hitZombie(driver, z, z.hp);
+        },
       );
       for (const who of [c.driver, c.rider]) {
         const p = this.people.get(who);
@@ -492,6 +525,11 @@ export class Arena {
           Math.ceil(105 - (82 * d) / r),
           r > 2 ? "Explosion" : "Fass",
         );
+    }
+    for (const z of this.zombies) {
+      const d = dist(origin, z);
+      if (z.hp && d < r && clearPath(origin, z, this))
+        this.hitZombie(p, z, Math.ceil(105 - (82 * d) / r));
     }
     // Resolve against the same cover for every target in this blast.
     const struck = fixtures.filter(
@@ -517,6 +555,7 @@ export class Arena {
         !--o.timer &&
         o.kind === "glass" &&
         ([...this.people.values()].some((p) => !p.dead && onPane(p, o)) ||
+          this.zombies.some((z) => z.hp && onPane(z, o)) ||
           this.cars.some((c) => c.hp && contact(c, o, 0.96, 0.1)))
       )
         o.timer = 10;
@@ -560,7 +599,14 @@ export class Arena {
     this.traces.push(trace);
     if (!body) return;
     if (body.kind === "fixture") this.breakCover(body.slot, power);
-    else if (body.kind === "car") {
+    else if (body.kind === "zombie") {
+      const z = body.zombie;
+      if (!z.hp) return;
+      trace.hit = true;
+      trace.damage = Math.min(z.hp, power);
+      this.hitZombie(p, z, power);
+      trace.kill = !z.hp;
+    } else if (body.kind === "car") {
       const c = body.car;
       if (!c.hp) return;
       c.hp = Math.max(0, c.hp - power);
@@ -611,7 +657,7 @@ export class Arena {
     [-26.5, 22],
     [-24, 22],
   ].map(([x, z]) => ({ ...place(x, z), hp: 50, reset: 0 }));
-  hurt(p: Actor, t: Actor, damage: number, name: string) {
+  hurt(p: Actor | undefined, t: Actor, damage: number, name: string) {
     if (t.dead || t.shield) return;
     t.hit = 5;
     t.hp = Math.max(0, t.hp - damage);
@@ -619,15 +665,15 @@ export class Arena {
     t.dead = 90;
     t.sway = t.pace = 0;
     t.reload = t.loading = 0;
-    t.fallAngle = p === t ? t.angle : Math.atan2(t.z - p.z, t.x - p.x);
+    t.fallAngle = !p || p === t ? t.angle : Math.atan2(t.z - p.z, t.x - p.x);
     this.leave(t);
-    if (p !== t && t.streak >= 3) p.bonus += t.streak * 100;
+    if (p && p !== t && t.streak >= 3) p.bonus += t.streak * 100;
     t.streak = 0;
-    if (p !== t) {
+    if (p && p !== t) {
       p.kills++;
       p.streak++;
     }
-    this.feed = `${p.name}  ›  ${name}  ›  ${t.name}`;
+    this.feed = `${p?.name ?? "Zombie"}  ›  ${name}  ›  ${t.name}`;
   }
 
   join(id: string, name: string) {
@@ -643,12 +689,16 @@ export class Arena {
         50,
         ...others.map((o) => dist(a, o) + (clearPath(a, o, this) ? 0 : 3)),
       );
-    const available = starts.filter((a) => stand(a, this));
+    const clear = starts.filter((a) => stand(a, this));
+    const safe = clear.filter(
+      (a) => !this.zombies.some((z) => z.hp && dist(z, a) < 4),
+    );
+    const available = safe.length ? safe : clear;
     const pos =
       others.length === 1 &&
       !this.people.has(p.id) &&
       others[0].x === -3 &&
-      stand(starts[1], this)
+      available.includes(starts[1])
         ? starts[1]
         : (available.sort((a, b) => score(b) - score(a))[0] ?? place(0, -23));
     Object.assign(p, make(p.id, p.name), pos, {
@@ -704,6 +754,9 @@ export class Arena {
       }),
       barrels: this.barrels.map((o) => ({ ...o })),
       feed: this.feed,
+      zombies: this.zombies
+        .filter((z) => dist(z, me) < 24 && clearPath(me, z, this))
+        .map((z) => ({ ...z })),
       players: [...this.people.values()].filter(
         (p) =>
           p === me ||
@@ -833,6 +886,7 @@ export class Arena {
       if (p.slot === 1) p.bloom = Math.min(8, p.bloom + 2);
       for (const contact of contacts) this.impact(p, contact);
     }
+    this.horde.tick(this);
   }
 }
 export type Frame = ReturnType<Arena["view"]>;

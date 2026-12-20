@@ -62,6 +62,7 @@ export type Impact =
   | "water"
   | "barrel"
   | "car"
+  | "zombie"
   | "player"
   | "shield";
 export type Trace = Point & {
@@ -86,6 +87,7 @@ type Obstacle = Point & {
 };
 type Body =
   | { kind: "fixture"; slot: number }
+  | { kind: "zombie"; zombie: Arena["zombies"][number] }
   | { kind: "actor"; actor: Actor }
   | { kind: "car"; car: Arena["cars"][number] }
   | { kind: "prop"; prop: Arena["objects"][number] }
@@ -191,7 +193,7 @@ export function volley(
     axis = p.angle + weaponSway(p),
     cone = spread(p.slot, p.bloom, p.focus),
     contacts: Contact[] = [];
-  const groups = new Map<Actor, number>();
+  const groups = new Map<Point, number>();
   for (let j = 0; j < gun.pellets; j++) {
     const offset =
       gun.pellets > 1
@@ -270,6 +272,12 @@ export function volley(
           "barrel",
           { kind: "barrel", barrel },
         );
+    for (const zombie of arena.zombies) {
+      if (!zombie.hp) continue;
+      const d = circle(zombie.x - origin.x, zombie.z - origin.z, dx, dz, 0.43);
+      if (d < nearest && visible(origin, zombie) && visible(p, zombie))
+        consider(d, "zombie", { kind: "zombie", zombie });
+    }
     for (const actor of arena.people.values()) {
       if (actor === p || actor.dead || actor.air || actor.car >= 0) continue;
       const d = circle(actor.x - origin.x, actor.z - origin.z, dx, dz, 0.43);
@@ -284,13 +292,15 @@ export function volley(
       end = { x: origin.x + dx * travel, z: origin.z + dz * travel };
     const hitBody = body as Body | undefined;
     const actor = hitBody?.kind === "actor" ? hitBody.actor : undefined;
-    if (actor && !groups.has(actor)) groups.set(actor, groups.size);
+    const victim = hitBody?.kind === "zombie" ? hitBody.zombie : actor;
+    if (victim && !groups.has(victim)) groups.set(victim, groups.size);
     const precise =
-      !!actor &&
-      !actor.shield &&
+      !!victim &&
+      !actor?.shield &&
       p.focus &&
       !p.slot &&
-      Math.abs((actor.x - origin.x) * dz - (actor.z - origin.z) * dx) <= 0.145;
+      Math.abs((victim.x - origin.x) * dz - (victim.z - origin.z) * dx) <=
+        0.145;
     const blend =
       Math.max(0, nearest - gun.full) / Math.max(0.001, gun.range - gun.full);
     const power = precise
@@ -308,7 +318,7 @@ export function volley(
       hit: false,
       damage: 0,
       kill: false,
-      group: actor ? groups.get(actor)! : -1,
+      group: victim ? groups.get(victim)! : -1,
     };
     contacts.push({ trace, body: hitBody, power, dx, dz });
   }
