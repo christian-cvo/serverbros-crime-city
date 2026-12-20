@@ -23,7 +23,7 @@ Serverbro's: Crime City is a top-down open-world crime survival game built for t
 - **Mission System** - Story missions, random events, and cooperative multiplayer missions
 - **Persistent Economy** - Cash, banking, vehicle/property ownership, player trading
 - **Self-Hosted** - Deploy on your own infrastructure via Pelican Panel
-- **Browser-Based** - Play instantly at https://scc.serverbro.de
+- **Browser-Based** - Play instantly at https://scc.nova.serverbro.de
 
 ### Starting a session
 
@@ -64,8 +64,9 @@ Serverbro's: Crime City is a top-down open-world crime survival game built for t
 git clone https://github.com/christian-cvo/serverbros-crime-city.git
 cd serverbros-crime-city
 
-# Install dependencies
-pnpm install
+# Install dependencies and build workspace declarations
+pnpm install --frozen-lockfile
+pnpm build
 
 # Copy environment config
 cp .env.example .env
@@ -75,6 +76,7 @@ pnpm dev
 ```
 
 This starts:
+
 - Game server at http://localhost:3000
 - Client dev server at http://localhost:5173
 
@@ -120,6 +122,8 @@ docker run -d \
 
 ## Architecture
 
+See [runtime ownership, server lifecycle and CI](ARCHITECTURE.md).
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      Browser Client                         │
@@ -147,22 +151,22 @@ docker run -d \
 
 ### Tech Stack
 
-| Component | Technology |
-|-----------|------------|
-| Language | TypeScript (Strict Mode) |
-| Game rendering | Three.js (WebGPU / WebGL 2) |
-| Multiplayer | Colyseus (WebSocket) |
-| Server Runtime | Node.js LTS |
-| HTTP Server | Express |
-| UI Framework | React 18 |
-| Build Tool | Vite |
-| Package Manager | pnpm (Monorepo) |
-| Database | SQLite (WAL Mode) |
-| ORM | Drizzle ORM |
-| Validation | Zod |
-| Containerization | Docker |
-| Panel | Pelican Panel |
-| CI/CD | GitHub Actions |
+| Component        | Technology                  |
+| ---------------- | --------------------------- |
+| Language         | TypeScript (Strict Mode)    |
+| Game rendering   | Three.js (WebGPU / WebGL 2) |
+| Multiplayer      | Colyseus (WebSocket)        |
+| Server Runtime   | Node.js LTS                 |
+| HTTP Server      | Express                     |
+| UI Framework     | React 18                    |
+| Build Tool       | Vite                        |
+| Package Manager  | pnpm (Monorepo)             |
+| Database         | SQLite (WAL Mode)           |
+| ORM              | Drizzle ORM                 |
+| Validation       | Zod                         |
+| Containerization | Docker                      |
+| Panel            | Pelican Panel               |
+| CI/CD            | GitHub Actions              |
 
 ## Project Structure
 
@@ -201,14 +205,17 @@ pnpm build:client        # Build client
 pnpm build:server        # Build server
 
 # Testing
-pnpm test                # Run all tests
+pnpm test                # Client, shared and server tests
 pnpm test:unit           # Unit tests (Vitest)
-pnpm test:e2e            # E2E tests (Playwright)
+pnpm exec playwright install chromium
+pnpm test:e2e            # Two real browsers against a local duel (run pnpm build first)
 
 # Code Quality
 pnpm lint                # ESLint
 pnpm format              # Prettier format
-pnpm format --check      # Check formatting
+pnpm format:check        # Check formatting without modifying files
+pnpm typecheck           # Check all workspaces after building
+pnpm pelican:validate    # Validate the Pelican v3 egg
 
 # Database
 pnpm db:generate         # Generate migrations
@@ -249,26 +256,30 @@ The included egg (`pelican/egg-serverbros-crime-city.json`) provides:
 - Console commands for administration
 - Backup/restore support
 
+### Administrative access
+
+Set `SERVER_PASSWORD` to a private, high-entropy server secret before creating sessions. Do not share it with players. `/admin`, `/api/v1/admin` and the optional monitor require `Authorization: Bearer <sessionToken>` for an active account with the `admin` role. Without a configured secret, these routes deny access. Guest play needs no account.
+
 ### Admin Console Commands
 
-| Command | Description |
-|---------|-------------|
-| `help` | Show all commands |
-| `status` | Server status |
-| `players` | List online players |
-| `kick <name>` | Kick a player |
-| `ban <name> [duration] [reason]` | Ban a player |
-| `unban <name>` | Unban a player |
-| `announce <message>` | Server-wide announcement |
-| `save` | Save world state |
-| `backup` | Create database backup |
-| `teleport <name> <x> <y>` | Teleport player |
-| `give <name> <item> [qty]` | Give item |
-| `money <name> <amount> [cash\|bank]` | Modify money |
-| `spawn <type> [x] [y]` | Spawn entity |
-| `weather <type>` | Change weather |
-| `time <0-24>` | Set time of day |
-| `shutdown` | Graceful shutdown |
+| Command                              | Description              |
+| ------------------------------------ | ------------------------ |
+| `help`                               | Show all commands        |
+| `status`                             | Server status            |
+| `players`                            | List online players      |
+| `kick <name>`                        | Kick a player            |
+| `ban <name> [duration] [reason]`     | Ban a player             |
+| `unban <name>`                       | Unban a player           |
+| `announce <message>`                 | Server-wide announcement |
+| `save`                               | Save world state         |
+| `backup`                             | Create database backup   |
+| `teleport <name> <x> <y>`            | Teleport player          |
+| `give <name> <item> [qty]`           | Give item                |
+| `money <name> <amount> [cash\|bank]` | Modify money             |
+| `spawn <type> [x] [y]`               | Spawn entity             |
+| `weather <type>`                     | Change weather           |
+| `time <0-24>`                        | Set time of day          |
+| `shutdown`                           | Graceful shutdown        |
 
 ## Reverse Proxy Configuration
 
@@ -324,11 +335,11 @@ UNLICENSED - All rights reserved.
 
 ## Links
 
-- **Game**: https://scc.serverbro.de
+- **Game**: https://scc.nova.serverbro.de
 - **Repository**: https://github.com/christian-cvo/serverbros-crime-city
 - **Docker**: https://ghcr.io/christian-cvo/serverbros-crime-city
 - **Issues**: https://github.com/christian-cvo/serverbros-crime-city/issues
 
 ---
 
-**Serverbro's: Crime City** - *One city. No rules.*
+**Serverbro's: Crime City** - _One city. No rules._

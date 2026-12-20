@@ -1,97 +1,35 @@
 name: CI
-
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'refactor/**']
   pull_request:
     branches: [main, develop]
 
-env:
-  NODE_VERSION: '20'
-  PNPM_VERSION: '9.4.0'
+permissions:
+  contents: read
 
 jobs:
-  lint-and-typecheck:
-    name: Lint & TypeCheck
+  check:
+    name: Workspace checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
         with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run ESLint
-        run: pnpm lint
-
-      - name: Run Prettier check
-        run: pnpm format --check
-
-      - name: TypeScript type check
-        run: pnpm -r exec tsc --noEmit
-
-  unit-tests:
-    name: Unit Tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run unit tests
-        run: pnpm test:unit
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, unit-tests]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build all packages
-        run: pnpm build
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm pelican:validate
+      # Consumers resolve the declaration files produced by workspace builds.
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm audit --prod --audit-level high
+      - uses: actions/upload-artifact@v6
         with:
           name: build-output
           path: |
@@ -99,111 +37,53 @@ jobs:
             apps/client/dist
             packages/**/dist
           retention-days: 7
+      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - name: Two-player arena, real browser and Colyseus room
+        run: pnpm test:e2e
+        env:
+          NODE_ENV: test
+          DATABASE_PATH: ${{ runner.temp }}/duel.db
+          CC_CAPTURE: ${{ runner.temp }}
 
+  # On main the Arena workflow builds, tests and publishes the immutable SHA.
+  # PRs and integration branches verify the same Dockerfile without publishing.
   docker-build:
     name: Docker Build
     runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    if: github.ref != 'refs/heads/main'
+    timeout-minutes: 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/christian-cvo/serverbros-crime-city
-          tags: |
-            type=ref,event=branch
-            type=sha,prefix={{branch}}-
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+      - uses: actions/checkout@v6
+      - uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  pelican-egg-validation:
-    name: Validate Pelican Egg
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Validate Egg JSON
-        run: |
-          node -e "
-            const fs = require('fs');
-            const egg = JSON.parse(fs.readFileSync('pelican/egg-serverbros-crime-city.json', 'utf8'));
-            console.log('Egg name:', egg.name);
-            console.log('Egg version:', egg.version);
-            console.log('Environment variables:', egg.environmentVariables.length);
-            console.log('Ports:', egg.ports.length);
-            console.log('Volumes:', egg.volumes.length);
-            // Check required fields
-            const required = ['name', 'description', 'author', 'version', 'dockerImage', 'startupCommand', 'environmentVariables', 'ports', 'volumes'];
-            for (const field of required) {
-              if (!egg[field]) {
-                console.error('Missing required field:', field);
-                process.exit(1);
-              }
-            }
-            console.log('Egg validation passed!');
-          "
+          push: false
 
   security-scan:
     name: Security Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+      - uses: actions/checkout@v6
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-
-      - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-results.sarif
+      - uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: 'trivy-results.sarif'
-
-      - name: Run npm audit
-        run: pnpm audit --prod || true
+          sarif_file: trivy-results.sarif
 
   dependency-review:
     name: Dependency Review
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Review dependencies
-        uses: actions/dependency-review-action@v4
+      - uses: actions/checkout@v6
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          config-file: '.github/dependency-review-config.yml'
+          config-file: .github/dependency-review-config.yml

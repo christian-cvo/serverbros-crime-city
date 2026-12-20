@@ -1,7 +1,7 @@
 name: Arena
 on:
   push:
-    branches: [feat/burgerblock-f, master]
+    branches: [main, feat/burgerblock-f, master]
 permissions:
   contents: read
   packages: write
@@ -9,7 +9,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -26,7 +26,7 @@ jobs:
           image=ghcr.io/christian-cvo/serverbros-crime-city-arena:sha-${{ github.sha }}
           docker pull "$image"
           docker save "$image" | gzip -1 > arena.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: arena
           path: arena.tar.gz
