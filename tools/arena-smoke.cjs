@@ -31,6 +31,11 @@ function trackShells(page, shots) {
           const viewer = frame.players.find((actor) => actor.id !== s.owner);
           shots.set(key, {
             observer: viewer && { x: viewer.x, z: viewer.z },
+            street: {
+              damage: frame.damage,
+              cars: frame.cars,
+              objects: frame.objects,
+            },
             ends: same.map((ray) => ray.end),
             slot: s.slot,
             rays: same.length,
@@ -49,9 +54,10 @@ function trackShells(page, shots) {
   });
   return rounds;
 }
-const base = process.argv[2] || "http://127.0.0.1:3199";
+let base = process.argv[2];
 const dir = process.env.CC_CAPTURE || require("node:os").tmpdir();
 if (
+  base &&
   !["127.0.0.1", "localhost"].includes(new URL(base).hostname) &&
   process.env.CC_EMPTY_STAGING !== "yes"
 )
@@ -77,7 +83,7 @@ const newFrame = (p) =>
   p.evaluate(() => {
     window.labels = [];
   });
-(async () => {
+async function run() {
   await empty();
   const browser = await chromium.launch({
     args: [
@@ -142,8 +148,11 @@ const newFrame = (p) =>
     await q.keyboard.press("Control"); // unlock WebAudio in the observing tab too
     console.log("PASS two isolated pages, one room");
     await p.waitForTimeout(1700);
-    await p.mouse.move(1034, 287);
-    await p.mouse.click(1034, 287);
+    // Default camera, 1366x840: the corner on the -120° sightline hides
+    // the pistol impact and part (but not all) of the pellet fan.
+    const corner = [670, 159];
+    await p.mouse.move(...corner);
+    await p.mouse.click(...corner);
     await wait(p, "11 / 12");
     await Promise.all(pages.map(newFrame));
     await p.keyboard.press("r");
@@ -153,10 +162,10 @@ const newFrame = (p) =>
     console.log("PASS one press, pistol 11→12, reload visible on spectator");
     await p.keyboard.press("3");
     await wait(p, "Schrot");
-    await p.mouse.click(992, 262);
+    await p.mouse.click(...corner);
     await wait(p, "4 / 5");
     await p.waitForTimeout(840);
-    await p.mouse.click(992, 262);
+    await p.mouse.click(...corner);
     await wait(p, "3 / 5");
     await Promise.all(pages.map(newFrame));
     await p.keyboard.press("r");
@@ -197,7 +206,9 @@ const newFrame = (p) =>
     const visible = [];
     for (const [key, r] of shots[0]) {
       assert(r.observer, "observer in view");
-      const exposed = r.ends.filter((pt) => clearPath(r.observer, pt));
+      const exposed = r.ends.filter((pt) =>
+        clearPath(r.observer, pt, r.street),
+      );
       if (exposed.length) visible.push([key, exposed]);
     }
     assert(
@@ -263,7 +274,7 @@ const newFrame = (p) =>
     );
     await p.waitForTimeout(300);
     const second = await locate();
-    await p.mouse.move(second[1], second[2] + 89);
+    await p.mouse.move(second[1], second[2] + 48);
     await p.mouse.down();
     await wait(p, "1 KILL", 6500);
     await p.mouse.up();
@@ -323,7 +334,18 @@ const newFrame = (p) =>
   await new Promise((r) => setTimeout(r, 700));
   await empty();
   console.log("PASS disconnect cleanup");
-})().catch((err) => {
+}
+async function main() {
+  if (base) return run();
+  const fixture = await require("./duel-server.cjs").startDuel();
+  base = fixture.origin;
+  try {
+    await run();
+  } finally {
+    await fixture.close();
+  }
+}
+main().catch((err) => {
   console.error(err.message);
   process.exitCode = 1;
 });

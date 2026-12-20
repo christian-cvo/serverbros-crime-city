@@ -26,7 +26,11 @@ export const liveGames = new Map<
 >();
 export class GameRoom extends Room {
   maxClients = 8;
-  private arena = new Arena();
+  // Colyseus constructs production rooms without arguments. Only server code
+  // can supply another simulation; matchmaking options never reach this seam.
+  constructor(private readonly arena = new Arena()) {
+    super();
+  }
   private shouts = new ShoutDeck();
   private keys = new Map<string, Keys>();
   private edges = new Map<string, Keys>();

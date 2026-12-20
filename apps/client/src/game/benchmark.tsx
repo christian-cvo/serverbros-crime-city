@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { openDisplay } from "./graphics";
-import { mount } from "./play";
+import { mount } from "./scene";
 import "../styles/benchmark.css";
 
 const backends = ["WebGL 2", "WebGPU"] as const;
@@ -35,25 +35,27 @@ async function measure(
       signal.addEventListener("abort", () => resolve(undefined), {
         once: true,
       });
-      unmount = mount(stage, display, undefined, false, (now) => {
-        if (display.backend !== backend) return resolve(undefined);
-        const { width, height } = display.canvas;
-        if (!checkSize(`${width} × ${height}`)) return resolve(undefined);
-        warm ??= now;
-        if (++warmFrames < 8 || now - warm < 2000) return;
-        if (start === undefined) {
-          start = now;
-          measuring();
-          return;
-        }
-        frames++;
-        if (now - start >= 5000)
-          resolve({ ms: (now - start) / frames, software: display.software });
+      unmount = mount(stage, display, {
+        sample(now) {
+          if (display.backend !== backend) return resolve(undefined);
+          const { width, height } = display.canvas;
+          if (!checkSize(`${width} × ${height}`)) return resolve(undefined);
+          warm ??= now;
+          if (++warmFrames < 8 || now - warm < 2000) return;
+          if (start === undefined) {
+            start = now;
+            measuring();
+            return;
+          }
+          frames++;
+          if (now - start >= 5000)
+            resolve({ ms: (now - start) / frames, software: display.software });
+        },
       });
     });
   } finally {
-    if (unmount) unmount();
-    else display.dispose();
+    unmount?.();
+    display.dispose();
   }
 }
 

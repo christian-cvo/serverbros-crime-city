@@ -48,9 +48,13 @@ export function CrewStart() {
       retry();
     }, 15000);
     try {
-      const { startGuest } = await import("../game/play");
+      const { startSession } = await import("../game/play");
       if (request.signal.aborted || !stage.current) return;
-      release.current = await startGuest(stage.current, skin, request.signal);
+      release.current = await startSession(
+        stage.current,
+        { kind: "guest", skin },
+        request.signal,
+      );
       setPlaying(true);
     } catch {
       retry();

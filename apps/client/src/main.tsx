@@ -30,7 +30,11 @@ if (query.has("benchmark")) {
     });
 } else if (query.has("gast") || query.has("training")) {
   import("./game/play")
-    .then(({ start }) => start(container, query.has("training")))
+    .then(({ startSession }) =>
+      startSession(container, {
+        kind: query.has("training") ? "training" : "guest",
+      }),
+    )
     .catch(() => {
       container.textContent =
         "Verbindung oder 3D-Grafik nicht verfügbar. Bitte Seite neu laden.";
