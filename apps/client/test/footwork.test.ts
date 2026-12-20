@@ -133,6 +133,26 @@ it("retraces a sidestep on reversal and settles against a wall despite movement 
   expect(rig.hips.rotation.y).toBe(0);
 });
 
+it("keeps the same footprints when a slow observer misses two landings", () => {
+  const fast = scene(),
+    slow = scene();
+  fast.p.pace = slow.p.pace = 1;
+  const angle = Math.PI / 2;
+  for (let i = 0; i <= 12; i++) {
+    fast.render(i * 0.06, 0, angle);
+    slow.render(i * 0.06, 0, angle);
+  }
+  for (let i = 13; i <= 108; i++) {
+    const expected = fast.render(i * 0.06, 0, angle);
+    if ((i - 12) % 24) continue;
+    const actual = slow.render(i * 0.06, 0, angle, 0.12);
+    actual.forEach((f, j) => {
+      expect(f.heel.distanceTo(expected[j].heel)).toBeLessThan(1e-6);
+      expect(f.toe.distanceTo(expected[j].toe)).toBeLessThan(1e-6);
+    });
+  }
+});
+
 it("samples the pavement at each boot instead of lifting both at the kerb", () => {
   const { render } = scene();
   const feet = render(0, 5.25, 0);

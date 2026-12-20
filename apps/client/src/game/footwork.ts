@@ -35,10 +35,11 @@ export class Footwork {
       distance = Math.hypot(dx, dz);
     this.x = x;
     this.z = z;
-    if (!Number.isFinite(distance) || distance >= 1.1) {
-      // Spawn, teleport or a correction too large to cover in one step.
+    if (!Number.isFinite(distance) || distance > 2) {
+      // Same snap threshold as the renderer. A slow observer may see more
+      // than one landing between snapshots without a teleport.
       this.span = this.settling = 0;
-      return false;
+      return 0;
     }
     if (distance > dt * 0.08) {
       // Rewind the same contact when A and D swap, instead of swinging
@@ -75,8 +76,9 @@ export class Footwork {
 
     // Carry overshoot through a landing even on a slow client. Only the new
     // support changes; the other boot retains its exact lift-off transform.
-    const landed = this.span > 0 && this.covered >= this.span;
+    let landings = 0;
     while (this.span && this.covered >= this.span) {
+      landings++;
       this.covered -= this.span;
       // A sprint adds a short flight between plants, not longer shins or
       // frantic stamping. Finish the current stride even when Shift changes.
@@ -84,7 +86,7 @@ export class Footwork {
       this.span = 2 * reach + clamp((pace - 1) * 0.7, 0, 0.36);
       this.support = -this.support;
     }
-    return landed;
+    return landings;
   }
 
   update(
@@ -99,7 +101,7 @@ export class Footwork {
     const tuck = !still && (p.air > 0 || p.roll > 46);
     const grounded = !still && !tuck && p.car < 0;
     if (!grounded) this.reset();
-    const landed = grounded && this.advance(g, p.pace, dt);
+    const landings = grounded ? this.advance(g, p.pace, dt) : 0;
     const width = 0.19 + brace * 0.035,
       stagger = 0.104 + brace * 0.055;
     if (!this.span) {
@@ -155,21 +157,25 @@ export class Footwork {
       // along one axis. Predict the next landing relative to the moving hip.
       const support = side === this.support;
       const stepsAhead = support ? (airborne > 0 ? 2 : 0) : 1;
-      const ahead = reach - this.covered + stepsAhead * this.span;
+      const ahead = reach - this.covered;
       const laneX = -side * 0.1 * lateral * Math.sign(Math.cos(dir - turn));
       const laneZ = side * Math.max(width, reach * Math.abs(lateral) + 0.045);
-      const targetX = x + vx * ahead + runC * laneX - runS * laneZ;
-      const targetZ = z + vz * ahead + runS * laneX + runC * laneZ;
-      if (landed && support) {
-        anchor.x = targetX;
-        anchor.z = targetZ;
+      const baseX = x + runC * laneX - runS * laneZ;
+      const baseZ = z + runS * laneX + runC * laneZ;
+      if (landings > 1 || (landings === 1 && support)) {
+        // If a frame skipped a whole step, the trailing boot also touched
+        // down since we last drew it. Reconstruct that lift-off point.
+        const contact = support ? ahead : ahead - (2 * reach + this.lastFlight);
+        anchor.x = baseX + vx * contact;
+        anchor.z = baseZ + vz * contact;
         anchor.yaw = facing + turn;
       }
+      const target = ahead + stepsAhead * this.span;
       const swing = support ? liftOff : follow;
       const blend = smoothstep(swing, 0, 1);
       const settle = smoothstep(this.settling - (support ? 1 : 0), 0, 1);
-      const worldX = lerp(anchor.x, targetX, blend) - x;
-      const worldZ = lerp(anchor.z, targetZ, blend) - z;
+      const worldX = lerp(anchor.x, baseX + vx * target, blend) - x;
+      const worldZ = lerp(anchor.z, baseZ + vz * target, blend) - z;
       // Settle in body space, not in the rotating pelvis frame. On abrupt
       // pivots, pick the boot up if its print moves behind the other leg or
       // beyond reach. Never drag a planted sole along a per-axis clamp.
