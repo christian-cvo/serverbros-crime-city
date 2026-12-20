@@ -398,11 +398,7 @@ export function pose(
   gun.visible = !fish && !p.driver;
   rig.fish.visible = fish && !p.driver;
   bodies.forEach((v, i) => (v.visible = i === p.slot));
-  muzzle.position.set(
-    shotgun ? 1.193 : smg ? 0.897 : 0.506,
-    shotgun ? 0.126 : smg ? 0.096 : 0.105,
-    0,
-  );
+  if (!fish) muzzle.position.copy(rig.tips[p.slot]);
   port.position.set(shotgun ? 0.183 : smg ? 0.15 : 0.102, 0.155, 0.091);
   slide.visible = !smg && !shotgun;
   const slideCycle = 1 - ease(after, 0.023, 0.103);

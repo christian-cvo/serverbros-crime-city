@@ -24,59 +24,6 @@ function halo(c: Pen, x: number, y: number, r: number, tone: string) {
   c.fillStyle = g;
   c.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
-export function flash(
-  c: Pen,
-  x: number,
-  y: number,
-  angle: number,
-  scale: number,
-  slot: number,
-  age: number,
-  still: boolean,
-) {
-  const a = 1 - age / (slot === 2 ? 0.089 : 0.073);
-  if (a <= 0 || slot === 3) return;
-  if (still) {
-    dot(c, x, y, 3, pearl);
-    return;
-  }
-  const r =
-    (slot === 2 ? 1.34 : slot === 1 ? 0.79 : 1) * scale * (0.48 + 0.52 * a);
-  c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  c.scale(r, r);
-  c.globalAlpha = a;
-  c.globalCompositeOperation = "lighter";
-  halo(c, 8, 0, 38, "#ff7b12");
-  for (const [size, col] of [
-    [1, "#ff8b23"],
-    [0.56, "#fff6bb"],
-  ] as const) {
-    c.scale(size, size);
-    c.fillStyle = col;
-    c.beginPath();
-    c.moveTo(-2, 0);
-    for (const [u, v] of [
-      [2, -5],
-      [6, -4],
-      [15, -14],
-      [12, -5],
-      [33, -8],
-      [20, -2],
-      [45, 0],
-      [17, 3],
-      [24, 9],
-      [9, 5],
-      [11, 12],
-      [2, 4],
-    ])
-      c.lineTo(u, v);
-    c.closePath();
-    c.fill();
-  }
-  c.restore();
-}
 export function tracer(
   c: Pen,
   x: number,

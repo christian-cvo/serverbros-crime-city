@@ -13,7 +13,7 @@ import {
 } from "@serverbros/shared";
 import type { avatar } from "./block";
 import { foley, reports, type Cue } from "./foley";
-import { tracer, flash, splash, reticle } from "./shotArt";
+import { tracer, splash, reticle } from "./shotArt";
 
 type Project = (x: number, z: number, y: number) => number[];
 type Rig = ReturnType<typeof avatar>;
@@ -27,6 +27,7 @@ type Blast = {
   angle: number;
   ejected: boolean;
   racked: boolean;
+  attached?: boolean;
   predicted?: number;
 };
 type Chip = Position & {
@@ -473,10 +474,56 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
       last = f.time;
     }
   }
+  // Run after the final pose (including vehicle seats), before the WebGL pass.
+  // Traces, smoke and brass stay at the shot; only the flame rides the recoil.
+  function attach(actors: Map<string, Rig>, still: boolean) {
+    for (const rig of actors.values()) rig.muzzle.visible = false;
+    for (const b of blasts) {
+      const age = time - b.at;
+      const strength = 1 - age / (b.slot === 2 ? 0.089 : 0.073);
+      if (b.slot === 3 || strength <= 0) continue;
+      const rig = actors.get(b.owner);
+      if (!rig?.g.visible || !rig.gun.visible || !rig.bodies[b.slot]?.visible)
+        continue;
+      const { muzzle, port } = rig;
+      const first = !b.attached;
+      if (first) {
+        if (age !== 0) continue;
+        b.from = muzzle.getWorldPosition(new T.Vector3());
+        b.port = port.getWorldPosition(new T.Vector3());
+        b.attached = true;
+      }
+      const rays = beams.find((a) => a.blast === b)?.shots,
+        center = rays?.[Math.floor(rays.length / 2)];
+      if (center && dist(center, center.end) < dist(center, b.from)) continue;
+      muzzle.visible = true;
+      const size =
+        (b.slot === 2 ? 1.34 : b.slot === 1 ? 0.79 : 1) *
+        (0.48 + 0.52 * strength);
+      if (still) muzzle.scale.set(0.1, 0.4, 0.4);
+      else muzzle.scale.setScalar(size);
+      muzzle.material.opacity = still ? 1 : strength;
+      if (first && !still) {
+        const axis = new T.Vector3(1, 0, 0).transformDirection(
+          muzzle.matrixWorld,
+        );
+        addChip({
+          ...b.from,
+          kind: "smoke",
+          vx: axis.x * 0.56,
+          vy: 0.54 + axis.y * 0.56,
+          vz: axis.z * 0.56,
+          spin: 0,
+          life: 0.31,
+          tone: "#ffe4bf",
+          bounce: false,
+        });
+      }
+    }
+  }
   function draw(
     c: CanvasRenderingContext2D,
     xy: Project,
-    actors: Map<string, Rig>,
     dt: number,
     still: boolean,
     px: number,
@@ -485,62 +532,23 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
     const w = c.canvas.width,
       h = c.canvas.height;
     for (const b of blasts) {
-      const age = time - b.at,
-        rig = actors.get(b.owner);
-      if (age === 0 && rig?.g.visible && rig.gun.visible) {
-        b.from = rig.muzzle.getWorldPosition(new T.Vector3());
-        b.port = rig.port.getWorldPosition(new T.Vector3());
-      }
-      if (age > 0.12) continue;
+      const age = time - b.at;
+      if (b.slot !== 3 || still || age > 0.12) continue;
       const { x, y, z } = b.from,
         [u, v] = xy(x, z, y),
         [ex, ey] = xy(x + Math.cos(b.angle), z + Math.sin(b.angle), y);
       const theta = Math.atan2(ey - v, ex - u);
-      if (b.slot === 3) {
-        if (!still) {
-          const [cx, cy] = xy(x - Math.cos(b.angle), z - Math.sin(b.angle), y);
-          c.save();
-          c.translate(cx, cy);
-          c.rotate(theta);
-          c.globalAlpha = 0.68 * (1 - age / 0.12);
-          c.strokeStyle = "#caffff";
-          c.lineWidth = 4;
-          c.beginPath();
-          c.arc(0, 0, px * 1.41, -0.64 + age * 7, 0.49 + age * 4);
-          c.stroke();
-          c.restore();
-        }
-        continue;
-      }
-      const rays = beams.find((a) => a.blast === b)?.shots,
-        center = rays?.[Math.floor(rays.length / 2)];
-      const clipped = center && dist(center, center.end) < dist(center, b.from);
-      if (!clipped)
-        flash(
-          c,
-          u,
-          v,
-          theta,
-          Math.max(0.63, Math.min(1.45, px / 67)),
-          b.slot,
-          age,
-          still,
-        );
-      if (!clipped && !still && age === 0) {
-        addChip({
-          x,
-          y,
-          z,
-          kind: "smoke",
-          vx: Math.cos(b.angle) * 0.56,
-          vy: 0.54,
-          vz: Math.sin(b.angle) * 0.56,
-          spin: 0,
-          life: 0.31,
-          tone: "#ffe4bf",
-          bounce: false,
-        });
-      }
+      const [cx, cy] = xy(x - Math.cos(b.angle), z - Math.sin(b.angle), y);
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(theta);
+      c.globalAlpha = 0.68 * (1 - age / 0.12);
+      c.strokeStyle = "#caffff";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(0, 0, px * 1.41, -0.64 + age * 7, 0.49 + age * 4);
+      c.stroke();
+      c.restore();
     }
     for (const { at, shots, blast } of beams) {
       const from = blast.from,
@@ -699,6 +707,7 @@ export function feedback(signal: AbortSignal, id: string, host: HTMLElement) {
     speech: sound.speech,
     age,
     prepare,
+    attach,
     draw,
     anticipate(slot: number, seq: number) {
       prediction = { slot, seq };

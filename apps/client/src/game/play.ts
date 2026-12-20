@@ -748,9 +748,10 @@ export function mount(host: HTMLElement, room?: Room) {
     breeze(dt, still);
     contact(f, s, c, pitch);
     if (!still) marks(f);
+    effects.attach(actors, still);
     renderer.render(world, camera);
     if (!document.hidden) meter.rendered(now);
-    effects.draw(ctx, xy, actors, dt, still, px);
+    effects.draw(ctx, xy, dt, still, px);
     const cyan = "#50e2fb",
       yellow = "#ffd159";
     // Only the nearby, visible object under fire gets a temporary status bar.

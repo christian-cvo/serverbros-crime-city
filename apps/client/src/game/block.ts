@@ -7,6 +7,7 @@ import { pavement, surfaceY } from "./pavement";
 import * as T from "three";
 import { box, orb, part, bake } from "./shapes";
 import { parkedCar } from "./cars";
+import { muzzleFlash } from "./muzzle";
 import { dress } from "./outfits";
 import {
   arenaSkin,
@@ -459,7 +460,7 @@ export function avatar(skinId: string) {
     casing = new T.Group();
   const bodies = [new T.Group(), new T.Group(), new T.Group()];
   const [pistol, smg, shotgun] = bodies;
-  const muzzle = new T.Object3D(),
+  const muzzle = muzzleFlash(),
     port = new T.Object3D();
   const steel = 0x6d8193,
     iron = 0x263244,
@@ -467,7 +468,7 @@ export function avatar(skinId: string) {
     mint = 0x22d3ca,
     cherry = 0xdc4429;
   g.add(gun);
-  gun.add(...bodies, slide, pump, casing, muzzle, port);
+  gun.add(...bodies, slide, pump, casing, port);
   function rod(
     group: T.Group,
     from: number,
@@ -488,7 +489,9 @@ export function avatar(skinId: string) {
   }
   function rim(group: T.Group, x: number, y: number, r: number) {
     rod(group, x - 0.064, x, y, r, steel);
-    rod(group, x, x + 0.003, y, r * 0.72, black);
+    const face = x + 0.003;
+    rod(group, x, face, y, r * 0.72, black);
+    return new T.Vector3(face, y, 0);
   }
   // The grip and guard remain fixed when the slide cycles.
   box(gun, -0.013, -0.089, 0, 0.175, 0.316, 0.171, iron, 0.033).rotation.z =
@@ -512,10 +515,11 @@ export function avatar(skinId: string) {
       ).rotation.z = 0.16;
   }
   bake(gun);
+  gun.add(muzzle);
   // Gunmetal slide, recessed chamber, brass accents and glowing sight pair.
   box(pistol, 0.184, 0.023, 0, 0.635, 0.138, 0.191, iron, 0.029);
   rod(pistol, 0.12, 0.566, 0.117, 0.077, black);
-  rim(pistol, 0.599, 0.117, 0.085);
+  const pistolTip = rim(pistol, 0.599, 0.117, 0.085);
   box(slide, 0.172, 0.135, 0, 0.679, 0.152, 0.213, 0x51637a, 0.024);
   box(slide, -0.103, 0.23, 0, 0.081, 0.045, 0.147, black, 0.009);
   box(slide, 0.453, 0.227, 0, 0.042, 0.043, 0.058, red, 0.009);
@@ -576,7 +580,7 @@ export function avatar(skinId: string) {
   for (let i = 0; i < 5; i++)
     rod(smg, 0.506 + i * 0.049, 0.53 + i * 0.049, 0.096, 0.113, steel);
   rod(smg, 0.765, 0.802, 0.096, 0.105, mint);
-  rim(smg, 0.894, 0.096, 0.11);
+  const smgTip = rim(smg, 0.894, 0.096, 0.11);
   for (let i = 0; i < 5; i++) {
     box(smg, 0.288 + i * 0.043, 0.19, 0, 0.022, 0.033, 0.171, black);
     box(
@@ -617,7 +621,7 @@ export function avatar(skinId: string) {
   rod(shotgun, 0.948, 0.992, -0.014, 0.06, steel);
   box(shotgun, 0.933, 0.061, 0, 0.054, 0.264, 0.141, steel, 0.018);
   box(shotgun, 1.098, 0.214, 0, 0.056, 0.043, 0.052, gold);
-  rim(shotgun, 1.19, 0.126, 0.086);
+  const shotgunTip = rim(shotgun, 1.19, 0.126, 0.086);
   for (let i = 0; i < 3; i++)
     rod(shotgun, -0.118, -0.005, 0.014 + i * 0.058, 0.023, gold, 0.119);
   box(pump, 0.556, -0.029, 0, 0.346, 0.156, 0.211, 0xb65429, 0.04);
@@ -655,6 +659,12 @@ export function avatar(skinId: string) {
     rod(shotgun, -0.164, -0.055, 0.014 + i * 0.058, 0.023, cherry, 0.119);
   bake(pump);
   for (const body of bodies) bake(body);
+  // Convert the actual face centers to the common grip space, including the
+  // pistol's non-uniform scale. Never maintain a second set of offsets in pose().
+  const tips = [pistolTip, smgTip, shotgunTip].map((point, i) => {
+    bodies[i].updateMatrix();
+    return point.applyMatrix4(bodies[i].matrix);
+  });
   function mag() {
     const m = new T.Group();
     gun.add(m);
@@ -711,6 +721,7 @@ export function avatar(skinId: string) {
     spare,
     pump,
     bodies,
+    tips,
     muzzle,
     port,
     bolt,
