@@ -31,6 +31,26 @@ function setup(skin: string = "lpc_rocco") {
   return { p, rig, render };
 }
 it.each(cast.map((c) => c.id))(
+  "%s keeps every animated part finite at rest, in motion and when firing",
+  (id) => {
+    const { p, rig, render } = setup(id);
+    for (const pace of [0, 1]) {
+      p.pace = pace;
+      for (const slot of [0, 1, 2, 3]) {
+        p.slot = slot;
+        render(1 + slot, 0.1, false, 0.5);
+        rig.g.updateMatrixWorld(true);
+        rig.g.traverse((part) => {
+          expect(
+            part.matrixWorld.elements.every(Number.isFinite),
+            part.name,
+          ).toBe(true);
+        });
+      }
+    }
+  },
+);
+it.each(cast.map((c) => c.id))(
   "%s plants the support boot and bends both knees without turning its back on reverse steps",
   (id) => {
     const { p, rig, render } = setup(id);

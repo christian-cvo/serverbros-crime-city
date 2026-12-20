@@ -145,7 +145,7 @@ export function MainMenu() {
             <button className="cc-btn cc-btn-primary" onClick={handlePlay} disabled={busy}>
               {busy ? 'Verbinde…' : 'Mit Charakter spielen'}
             </button>
-            <button className="cc-btn cc-btn-primary" onClick={() => location.assign('?gast')}>Als Gast spielen</button>
+            <button className="cc-btn cc-btn-primary" onClick={() => location.assign('/')}>Charakter wählen</button>
             <button className="cc-btn cc-btn-ghost" onClick={() => location.assign('?training')}>Training gegen Bot</button>
             <button className="cc-btn cc-btn-ghost" onClick={() => setView('register')}>
               Registrieren

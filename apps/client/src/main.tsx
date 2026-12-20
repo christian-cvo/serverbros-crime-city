@@ -3,7 +3,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { useGameStore } from "./stores/gameStore";
-import { App } from "./App";
+import { CrewStart } from "./ui/CrewStart";
 import "@fontsource/anton/400.css";
 import "@fontsource/barlow-condensed/400.css";
 import "@fontsource/barlow-condensed/600.css";
@@ -30,9 +30,20 @@ if (query.has("gast") || query.has("training")) {
     });
 } else {
   const root = createRoot(container);
-  root.render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>,
-  );
+  // Account restoration is opt-in. The normal entry never opens a lobby.
+  if (query.has("konto")) {
+    void import("./App").then(({ App }) => {
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>,
+      );
+    });
+  } else {
+    root.render(
+      <React.StrictMode>
+        <CrewStart />
+      </React.StrictMode>,
+    );
+  }
 }

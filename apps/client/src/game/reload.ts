@@ -3,6 +3,17 @@ import { shells, type Actor } from "@serverbros/shared";
 import { surfaceY } from "./pavement";
 import type { avatar } from "./block";
 type Rig = ReturnType<typeof avatar>;
+// Offset idle breathing and blinks without changing simulation timestamps.
+// A missing model here would propagate NaN to every child in the rig.
+const idleOffset: Record<Rig["skin"], number> = {
+  lpc_milo: 0.84,
+  lpc_nova: 1.55,
+  lpc_rocco: 2.41,
+  lpc_vera: 0.33,
+  lpc_chris: 2.86,
+  lpc_arne: 1.97,
+  lpc_jules: 3.07,
+};
 const up = new T.Vector3(0, 1, 0);
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
@@ -320,11 +331,7 @@ export function pose(
       : Math.max(0, rig.draw - dt / (shotgun ? 0.265 : smg ? 0.224 : 0.174));
   const draw = ease(rig.draw, 0, 1);
   const canLean = !p.driver && !fish && p.car < 0 && !still;
-  const clock =
-    time +
-    { lpc_milo: 0.84, lpc_nova: 1.55, lpc_rocco: 2.41, lpc_vera: 0.33 }[
-      rig.skin
-    ];
+  const clock = time + idleOffset[rig.skin];
   const breath = canLean
     ? Math.sin(clock * 2.39) *
       (1 - 0.64 * braced) *

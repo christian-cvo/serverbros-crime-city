@@ -36,10 +36,50 @@ import {
   weaponSway,
   firingOrigin,
   solids,
+  type SelectableSkin,
   type Keys,
   type Frame,
 } from "@serverbros/shared";
 import { street, avatar } from "./block";
+// Only accept the chosen model from an authoritative player frame. In particular,
+// an old server that ignores guestSkin must not silently put us in a random outfit.
+export async function startGuest(
+  host: HTMLElement,
+  guestSkin: SelectableSkin,
+  signal: AbortSignal,
+) {
+  const client = new Client(location.origin.replace(/^http/, "ws"));
+  const room = await client.joinOrCreate("game", { guestSkin });
+  const leave = () => void room.leave(false);
+  try {
+    // Matchmaking can finish after the UI timeout or after a retry.
+    if (signal.aborted) throw new Error("Expired join");
+    await new Promise<void>((resolve, reject) => {
+      const closed = () => finish(false);
+      const off = room.onMessage<Frame>("frame", ({ players }) => {
+        const me = players.find((p) => p.id === room.sessionId);
+        if (me) finish(me.skin === guestSkin);
+      });
+      function finish(accepted: boolean) {
+        off();
+        room.onLeave.remove(closed);
+        signal.removeEventListener("abort", closed);
+        if (accepted) resolve();
+        else reject(new Error("No matching guest"));
+      }
+      room.onLeave(closed);
+      signal.addEventListener("abort", closed, { once: true });
+    });
+    const unmount = mount(host, room);
+    return () => {
+      unmount();
+      leave();
+    };
+  } catch (e) {
+    leave();
+    throw e;
+  }
+}
 export async function start(host: HTMLElement, training: boolean) {
   const room = training
     ? undefined
@@ -320,7 +360,7 @@ export function mount(host: HTMLElement, room?: Room) {
   };
   room?.onLeave(left);
   if (!room) {
-    sim.join(id, "Chris");
+    sim.join(id, "Chris").skin = "lpc_chris";
     sim.join("bot", "Dega · Bot").skin = "lpc_milo";
     receive(sim.view(id));
   }

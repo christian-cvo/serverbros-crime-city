@@ -6,9 +6,11 @@ import {
   arenaSkin,
   cast,
   guestSkin,
+  selectGuest,
+  selectable,
   shoutUrl,
 } from "@serverbros/shared";
-import { modelFor } from "../src/ui/AuthShell";
+import { modelFor, CHARACTER_MODELS } from "../src/ui/AuthShell";
 import { avatar } from "../src/game/block";
 
 // Compare actual rendered models, not just identifiers in frame metadata.
@@ -77,8 +79,20 @@ it("keeps existing saves matched to the chosen portrait, outfit and voice", () =
   }
 });
 
-it("fills the gap when a guest leaves instead of reassigning the other outfits", () => {
-  const occupied = cast.map((c) => c.id);
+it("offers only the same five outfits at both entry points", () => {
+  expect(CHARACTER_MODELS.map((m) => m.id)).toEqual(
+    selectable.map((c) => c.id),
+  );
+  for (const { id, label } of selectable) {
+    const choice = selectGuest({ guestSkin: id }, [label]);
+    expect(choice).toEqual({ skin: id, name: `${label} 2` });
+    expect(avatar(choice!.skin).skin).toBe(id);
+    expect(modelFor(choice!.skin).label).toBe(label);
+  }
+});
+
+it("fills the gap when an automatic guest leaves instead of reassigning the other outfits", () => {
+  const occupied = selectable.map((c) => c.id);
   for (const id of occupied)
     expect(guestSkin(occupied.filter((x) => x !== id))).toBe(id);
 });

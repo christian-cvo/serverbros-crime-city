@@ -2,6 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
+// Matchmaking uses HTTP and upgrades the reservation on /<process>/<room>.
+const localServer = `http://127.0.0.1:${Number(process.env.CC_DEV_PORT) || 3000}`;
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -28,11 +31,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:3000',
-      '/colyseus': {
-        target: 'ws://localhost:3000',
-        ws: true,
-      },
+      '/api': localServer,
+      '/matchmake': localServer,
+      '^/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+[?]sessionId=': { target: localServer, ws: true },
+      '/colyseus': { target: localServer, ws: true },
     },
   },
 });

@@ -10,7 +10,7 @@ import { validateClientMessage, createServerMessage } from '@serverbros/protocol
 import { verifyPassword, hashPassword } from '../authentication/password.js';
 import { generateSessionToken, verifySessionToken } from '../authentication/session.js';
 import { sql } from 'drizzle-orm';
-import { GAME_CONSTANTS } from '@serverbros/shared';
+import { GAME_CONSTANTS, selectable } from '@serverbros/shared';
 import { registerSession, unregisterSession } from '../stats.js';
 
 const logger = createLogger('lobby-room');
@@ -268,6 +268,10 @@ export class LobbyRoom extends Room<LobbyState> {
       return;
     }
 
+    if (!selectable.some(model => model.id === appearance?.skinId)) {
+      this.sendError(client, 'INVALID_APPEARANCE', 'Diese Figur steht nicht zur Auswahl.');
+      return;
+    }
     if (name.length < 1 || name.length > 32) {
       this.sendError(client, 'INVALID_NAME', 'Character name must be 1-32 characters');
       return;
@@ -297,7 +301,7 @@ export class LobbyRoom extends Room<LobbyState> {
       id: characterId,
       userId: auth.userId,
       name,
-      skinId: appearance.skinId || 'default',
+      skinId: appearance.skinId,
       hairId: appearance.hairId ?? undefined,
       clothingId: appearance.clothingId ?? undefined,
       cash: GAME_CONSTANTS.STARTING_CASH,
@@ -332,7 +336,7 @@ export class LobbyRoom extends Room<LobbyState> {
       character: {
         id: characterId,
         name,
-        appearance: { skinId: appearance.skinId || 'default', hairId: appearance.hairId, clothingId: appearance.clothingId },
+        appearance: { skinId: appearance.skinId, hairId: appearance.hairId, clothingId: appearance.clothingId },
         cash: GAME_CONSTANTS.STARTING_CASH,
         bank: GAME_CONSTANTS.STARTING_BANK,
         gangId: null,

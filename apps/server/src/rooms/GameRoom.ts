@@ -5,14 +5,21 @@ import {
   Arena,
   arenaSkin,
   guestSkin,
+  selectGuest,
   controls,
   ShoutDeck,
+  type ArenaSkin,
   type Keys,
 } from "@serverbros/shared";
 import { verifySessionToken } from "../authentication/session.js";
 import { getDatabase, schema } from "../database/index.js";
 import { sql } from "drizzle-orm";
 import { registerSession, unregisterSession } from "../stats.js";
+interface JoinOptions {
+  characterId?: unknown;
+  sessionToken?: unknown;
+  guestSkin?: unknown;
+}
 export const liveGames = new Map<
   string,
   { roomId: string; sessions: Set<string>; players: Set<string> }
@@ -91,11 +98,12 @@ export class GameRoom extends Room {
             c.send("frame", this.arena.view(c.sessionId));
     }, 1000 / 30);
   }
-  onJoin(c: Client, options: { characterId?: string; sessionToken?: string }) {
+  onJoin(c: Client, options: JoinOptions = {}) {
     const id = c.sessionId;
-    let skin: string;
-    let name = "Gast-" + id.slice(0, 4);
-    if (options.characterId !== undefined) {
+    let skin: ArenaSkin;
+    let name: string;
+    // Account fields always require ownership, even alongside a guest choice.
+    if ("characterId" in options || "sessionToken" in options) {
       const auth =
         typeof options.sessionToken === "string" &&
         verifySessionToken(options.sessionToken);
@@ -111,7 +119,16 @@ export class GameRoom extends Room {
       if (!row) throw new ServerError(403, "Figur unbekannt");
       name = row.name;
       skin = arenaSkin(row.skinId);
+    } else if ("guestSkin" in options) {
+      const guest = selectGuest(
+        options,
+        [...this.arena.people.values()].map((a) => a.name),
+      );
+      if (!guest) throw new ServerError(400, "Gastfigur ungültig");
+      name = guest.name;
+      skin = guest.skin;
     } else {
+      name = "Gast-" + id.slice(0, 4);
       skin = guestSkin([...this.arena.people.values()].map((a) => a.skin));
     }
     this.arena.join(id, name).skin = skin;

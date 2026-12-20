@@ -1,7 +1,7 @@
 // Serverbro's: Crime City — shared atmospheric shell for all menu/auth screens.
 // Everything here is CSS + inline SVG, so the screen needs no external assets.
 
-import { arenaSkin, cast } from '@serverbros/shared';
+import { arenaSkin, cast, selectable } from '@serverbros/shared';
 import { ReactNode, useEffect, useState } from 'react';
 
 // ---------------------------------------------------------------- utilities
@@ -265,7 +265,7 @@ export interface CharacterAppearance {
 export interface CharacterModel {
   id: string;
   label: string;
-  /** walk sheet the sprite is cut from */
+  /** Legacy voice/sheet bank; different outfits may share it. */
   charId: 'rocco' | 'vera' | 'milo' | 'nova';
   /** column of the standing frame used as the portrait */
   col: number;
@@ -274,22 +274,23 @@ export interface CharacterModel {
   tint: number;
 }
 
-export const CHARACTER_MODELS: CharacterModel[] = cast.map(model => ({
+const savedModels: CharacterModel[] = cast.map(model => ({
   ...model, col: 0, filter: 'none', tint: 0xffffff,
 }));
 
+export const CHARACTER_MODELS = selectable.map(({ id }) => savedModels.find(model => model.id === id)!);
 export const DEFAULT_MODEL = CHARACTER_MODELS[0];
 
 export function modelFor(skinId?: string): CharacterModel {
   const id = arenaSkin(skinId);
-  return CHARACTER_MODELS.find(model => model.id === id) ?? DEFAULT_MODEL;
+  return savedModels.find(model => model.id === id) ?? DEFAULT_MODEL;
 }
 
 export function modelFrame(skinId?: string): number {
   return modelFor(skinId).col;
 }
 
-/** Portrait cut from the packed tilesheet with pure CSS background maths. */
+/** Use the actual model ID, not its shared voice bank, for the portrait. */
 export function CharacterPortrait({ seed, appearance }: { seed: number; appearance?: CharacterAppearance }) {
   const model = modelFor(appearance?.skinId);
   return (
@@ -297,7 +298,7 @@ export function CharacterPortrait({ seed, appearance }: { seed: number; appearan
       className="cc-portrait-img"
       data-seed={seed}
       alt={model.label}
-      src={`/assets/iso/chars/${model.charId}_portrait.png`}
+      src={`/assets/crew/${model.id.slice(4)}.webp`}
       style={{ filter: model.filter === 'none' ? undefined : model.filter }}
     />
   );

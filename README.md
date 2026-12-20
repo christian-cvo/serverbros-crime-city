@@ -25,6 +25,13 @@ Serverbro's: Crime City is a top-down open-world crime survival game built for t
 - **Self-Hosted** - Deploy on your own infrastructure via Pelican Panel
 - **Browser-Based** - Play instantly at https://scc.serverbro.de
 
+### Starting a session
+
+- Open `/` and choose **Vera, Chris, Nova, Arne or Jules**. Click, tap or press Enter on the character to join the multiplayer room directly. No login, lobby or second confirmation. Press **Esc** to return (first closes the map if open).
+- These are guest sessions, not access to a similarly named account. Multiple players may choose the same outfit. To use a persistent character explicitly open `/?konto`. `/?gast` still auto-assigns a guest and `/?training` runs the solo practice game.
+- The action renders on the menu are separate from the live arena meshes. The five picks share existing voice banks. Original save IDs still work. Bangers on the menu: [OFL license](apps/client/public/assets/crew/bangers-OFL.txt).
+- To test the full flow, serve matching server and client builds on a private, empty test instance. From the repository root run `node tools/crew-start-smoke.cjs http://127.0.0.1:3231` with the instance's local port. An optional last argument is a screenshot directory.
+
 ### Arena controls
 
 - One character ID determines the portrait, outfit and voice for everyone, including older saves. Only HUD status is viewer-specific.

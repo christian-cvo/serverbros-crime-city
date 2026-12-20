@@ -12,6 +12,7 @@ export const outfits = {
     shirt: 0x303346,
     trim: 0x427bff,
     skin: 0xffb485,
+    iris: 0x4077b4,
     hair: 0x151625,
     glint: 0x393e51,
     pants: 0x243b80,
@@ -21,6 +22,7 @@ export const outfits = {
     shirt: 0xffeed4,
     trim: 0xb75032,
     skin: 0xffb986,
+    iris: 0x15867a,
     hair: 0xeb8527,
     glint: 0xffcf56,
     pants: 0x4c2835,
@@ -30,6 +32,7 @@ export const outfits = {
     shirt: 0x259341,
     trim: 0xa9d643,
     skin: 0x985732,
+    iris: 0xc88031,
     hair: 0x201e2b,
     glint: 0x424054,
     pants: 0x744027,
@@ -39,10 +42,41 @@ export const outfits = {
     shirt: 0x862dac,
     trim: 0x27dbfb,
     skin: 0xffb997,
+    iris: 0x13b5e1,
     hair: 0x1234c9,
     glint: 0x087dff,
     pants: 0x28213c,
     boot: ink,
+  },
+  lpc_chris: {
+    shirt: 0xffffff,
+    trim: 0xc7d8e6,
+    skin: 0xffc7a2,
+    iris: 0x90b5ca,
+    hair: 0x78432b,
+    glint: 0x9d5b35,
+    pants: 0x202e49,
+    boot: 0x543429,
+  },
+  lpc_arne: {
+    shirt: 0xd3c5a6,
+    trim: 0x00becb,
+    skin: 0xfbb991,
+    iris: 0x779faf,
+    hair: 0x4a372e,
+    glint: 0x998e84,
+    pants: 0x3b3841,
+    boot: 0x97552e,
+  },
+  lpc_jules: {
+    shirt: 0xed286e,
+    trim: 0x63ffe1,
+    skin: 0xca805a,
+    iris: 0x623444,
+    hair: 0x291734,
+    glint: 0x552448,
+    pants: 0x34223e,
+    boot: 0xfff6e8,
   },
 } satisfies Record<ArenaSkin, Record<string, number>>;
 
@@ -94,10 +128,119 @@ function shade(c: number, amount: number) {
   return new T.Color(c).multiplyScalar(amount).getHex();
 }
 const sides = [-1, 1];
+
+function snapback(head: T.Group) {
+  const { trim: turquoise, hair } = outfits.lpc_arne;
+  cut(
+    head,
+    turquoise,
+    [
+      [0.101, 0.276, 0.267, -0.012],
+      [0.221, 0.281, 0.277, -0.015],
+      [0.302, 0.243, 0.224, -0.026],
+      [0.359, 0.142, 0.127, -0.027],
+      [0.37, 0.045, 0.046, -0.026],
+    ],
+    16,
+  );
+  oval(head, -0.026, 0.372, 0, 0.039, 0.024, 0.039, 0x008899);
+  // Bill at -X; the opening and the perforated strap face forward.
+  cut(
+    head,
+    0x008798,
+    [
+      [0.092, 0.283, 0.274, -0.012],
+      [0.126, 0.283, 0.274, -0.012],
+    ],
+    16,
+  );
+  cut(
+    head,
+    turquoise,
+    [
+      [0.101, 0.186, 0.213, -0.315],
+      [0.115, 0.196, 0.218, -0.315],
+      [0.137, 0.191, 0.211, -0.315],
+    ],
+    16,
+  ).rotation.z = -0.058;
+  oval(head, 0.249, 0.142, 0, 0.031, 0.076, 0.106, hair);
+  box(head, 0.275, 0.112, 0, 0.021, 0.041, 0.207, 0x41d8e5);
+  for (let j = -2; j <= 2; j++)
+    box(head, 0.286, 0.111, j * 0.033, 0.005, 0.014, 0.014, 0x005965);
+}
+
+function sweptBack(head: T.Group) {
+  const { hair, glint } = outfits.lpc_chris;
+  for (const s of sides)
+    oval(head, 0.034, 0.089, s * 0.214, 0.105, 0.117, 0.035, hair);
+  // Low temples, then overlapping rounded ridges combed back from a side part.
+  for (let i = -2; i <= 2; i++) {
+    const z = i * 0.081,
+      inset = Math.abs(z) * 0.51;
+    cut(
+      head,
+      i === 1 ? glint : hair,
+      [
+        [0.14, 0.044, 0.045, 0.174 - inset, z],
+        [0.225, 0.096, 0.073, 0.168 - inset, z],
+        [0.303 - inset * 0.36, 0.143, 0.079, 0.111 - inset, z - 0.009],
+        [0.363 - inset * 0.58, 0.137, 0.068, 0.029 - inset, z - 0.023],
+        [0.383 - inset * 0.75, 0.068, 0.039, -0.01 - inset, z - 0.036],
+      ],
+      10,
+    );
+  }
+}
+
+function twinKnots(head: T.Group) {
+  const { hair, glint, shirt, trim } = outfits.lpc_jules;
+  for (const s of sides) {
+    // Two coiled buns with narrow contrasting bands below the knots.
+    oval(head, -0.085, 0.24, s * 0.187, 0.116, 0.082, 0.107, shirt);
+    oval(head, -0.085, 0.265, s * 0.201, 0.112, 0.07, 0.111, trim);
+    oval(head, -0.086, 0.338, s * 0.232, 0.139, 0.129, 0.135, hair);
+    oval(head, -0.132, 0.372, s * 0.227, 0.108, 0.087, 0.112, glint);
+    cut(
+      head,
+      hair,
+      [
+        [-0.128, 0.01, 0.01, 0.12, s * 0.199],
+        [-0.008, 0.064, 0.043, 0.118, s * 0.206],
+        [0.148, 0.091, 0.058, 0.098, s * 0.208],
+        [0.232, 0.101, 0.06, 0.053, s * 0.185],
+      ],
+      9,
+    );
+    part(
+      head,
+      new T.TorusGeometry(0.046, 0.009, 5, 14),
+      0.018,
+      -0.154,
+      s * 0.24,
+      brass,
+    ).rotation.y = Math.PI / 2;
+  }
+  // Swept bangs and a diagonal neon streak, in the same pivot as the face.
+  oval(head, 0.19, 0.207, 0.022, 0.092, 0.075, 0.209, hair).rotation.x = 0.31;
+  oval(head, 0.268, 0.205, 0.026, 0.014, 0.017, 0.127, shirt).rotation.x = 0.32;
+  for (let j = 0; j < 2; j++)
+    box(
+      head,
+      0.19 - j * 0.013,
+      0.181 - j * 0.033,
+      -0.16 - j * 0.021,
+      0.03,
+      0.021,
+      0.073,
+      j ? shirt : trim,
+    ).rotation.set(0.76, -0.55, 0);
+}
+
 function coiffure(head: T.Group, id: ArenaSkin) {
   const { hair, glint, trim } = outfits[id];
   // The crown and nape are separate: no helmet line across the face.
-  cut(
+  const nape = cut(
     head,
     hair,
     [
@@ -108,6 +251,10 @@ function coiffure(head: T.Group, id: ArenaSkin) {
     ],
     16,
   );
+  if (id === "lpc_arne") {
+    nape.scale.set(0.94, 1, 0.94);
+    return snapback(head);
+  }
   cut(
     head,
     hair,
@@ -119,6 +266,8 @@ function coiffure(head: T.Group, id: ArenaSkin) {
     ],
     16,
   );
+  if (id === "lpc_chris") return sweptBack(head);
+  if (id === "lpc_jules") return twinKnots(head);
   if (id === "lpc_milo") {
     cut(
       head,
@@ -292,18 +441,94 @@ function coiffure(head: T.Group, id: ArenaSkin) {
     }
   }
 }
+// Let the jaw wrap up the cheeks without covering the moving lower lip.
+function beard(head: T.Group, id: ArenaSkin) {
+  const { hair, glint } = outfits[id];
+  const full = id === "lpc_arne";
+  const color = full ? hair : 0xb47d63;
+  const length = full ? 0.154 : 0;
+  cut(
+    head,
+    color,
+    [
+      [-0.245 - length, 0.097, 0.116, 0.109],
+      [-0.216 - length * 0.73, 0.141, 0.159, 0.083],
+      [-0.181, 0.189, 0.19, 0.054],
+      [-0.146, 0.164, 0.202, 0.05],
+      [-0.092, 0.108, 0.227, 0.023],
+    ],
+    16,
+  );
+  for (const s of sides) {
+    cut(
+      head,
+      color,
+      [
+        [-0.192 - length * 0.6, 0.053, 0.041, 0.088, s * 0.112],
+        [-0.163, 0.09, 0.044, 0.085, s * 0.152],
+        [-0.118, 0.091, 0.044, 0.08, s * 0.171],
+        [-0.046, 0.043, 0.026, 0.066, s * 0.215],
+        [0.039, 0.035, 0.021, 0.056, s * 0.22],
+      ],
+      10,
+    );
+    if (full) {
+      oval(head, 0.038, 0.067, s * 0.217, 0.081, 0.099, 0.034, hair);
+      // Broad, salt-and-pepper tufts run from either cheek to the chest.
+      for (let i = 0; i < 4; i++) {
+        const z = s * (0.024 + i * 0.049),
+          x = 0.224 - 0.007 * i * i,
+          tip = -0.43 + 0.021 * i;
+        cut(
+          head,
+          i % 2 ? 0x564744 : 0x403338,
+          [
+            [tip, 0.013, 0.012, x + 0.004, z * 0.89],
+            [tip + 0.074, 0.076, 0.048, x - 0.027, z],
+            [-0.237, 0.082, 0.052, x - 0.037, z * 1.04],
+            [-0.175 + 0.009 * i, 0.052, 0.045, x - 0.025, z * 0.95],
+            [-0.157 + 0.01 * i, 0.007, 0.012, x - 0.019, z * 0.93],
+          ],
+          8,
+        );
+        if (i > 0)
+          cut(
+            head,
+            i === 2 ? 0x716463 : glint,
+            [
+              [tip + 0.022, 0.003, 0.002, x + 0.021, z * 0.9],
+              [tip + 0.078, 0.007, 0.011, x + 0.047, z],
+              [-0.244, 0.006, 0.008, x + 0.044, z * 1.04],
+              [-0.186 + 0.006 * i, 0.002, 0.003, x + 0.022, z * 0.95],
+            ],
+            6,
+          );
+      }
+    }
+    oval(
+      head,
+      0.244,
+      -0.108,
+      s * 0.046,
+      full ? 0.033 : 0.019,
+      full ? 0.029 : 0.016,
+      full ? 0.077 : 0.059,
+      hair,
+    ).rotation.set(s * 0.21, -s * 0.34, 0, "YXZ");
+  }
+}
+
 function face(id: ArenaSkin) {
-  const { skin, hair } = outfits[id],
+  const { skin, hair, iris } = outfits[id],
     head = new T.Group(),
     eyes = new T.Group(),
     mouth = new T.Group();
   const milo = id === "lpc_milo",
     vera = id === "lpc_vera",
     nova = id === "lpc_nova",
-    soft = vera || nova;
+    soft = vera || nova || id === "lpc_jules";
   const shadeSkin = shade(skin, 0.62),
     lip = milo ? 0x442026 : soft ? 0xb43e4b : 0x863e38;
-  const iris = milo ? 0xc88031 : nova ? 0x13b5e1 : vera ? 0x15867a : 0x4077b4;
   // A tapered jaw, forward chin, temples, bridge and cheek plane, not a sphere.
   cut(
     head,
@@ -339,12 +564,14 @@ function face(id: ArenaSkin) {
         0.027,
         0x3c2729,
       ).rotation.z = 0.19;
-  } else if (!soft) {
+  } else if (id === "lpc_rocco") {
     cut(head, 0x684039, [
       [-0.25, 0.075, 0.106, 0.107],
       [-0.232, 0.101, 0.117, 0.101],
       [-0.207, 0.128, 0.116, 0.085],
     ]);
+  } else if (id === "lpc_chris" || id === "lpc_arne") {
+    beard(head, id);
   }
   eyes.position.y = 0.006;
   mouth.position.set(0.235, -0.138, 0);
@@ -353,7 +580,7 @@ function face(id: ArenaSkin) {
   for (const s of sides) {
     oval(head, -0.007, -0.048, 0.221 * s, 0.051, 0.085, 0.043, skin);
     oval(head, 0.004, -0.05, 0.25 * s, 0.032, 0.052, 0.016, shadeSkin);
-    if (soft || s > 0)
+    if (soft || (s > 0 && (milo || id === "lpc_rocco")))
       oval(
         head,
         0.003,
@@ -392,6 +619,10 @@ function face(id: ArenaSkin) {
       0,
       "YXZ",
     );
+    if (id === "lpc_jules") {
+      box(eyes, 0.245, 0.023, s * 0.136, 0.014, 0.012, 0.046, ink).rotation.x =
+        -s * 0.43;
+    }
     if (vera)
       for (let i = 0; i < 3; i++)
         oval(
@@ -441,7 +672,7 @@ function face(id: ArenaSkin) {
       0.022,
       lip,
     ).rotation.x = vera ? -s * 0.26 : s * 0.22;
-  if (!soft && !milo) {
+  if (id === "lpc_rocco") {
     // Hairline cheek scar following the cheek rather than floating off its edge.
     cut(
       head,
@@ -461,13 +692,112 @@ function face(id: ArenaSkin) {
   return { head, eyes, mouth };
 }
 
+function buttonDown(torso: T.Group) {
+  const { shirt, trim, skin } = outfits.lpc_chris;
+  cut(torso, trim, [
+    [0.508, 0.159, 0.177],
+    [0.574, 0.147, 0.15, 0.012],
+    [0.607, 0.122, 0.137, 0.016],
+  ]);
+  // Open neck framed by two folded collar points.
+  cut(
+    torso,
+    skin,
+    [
+      [0.424, 0.009, 0.011, 0.202],
+      [0.532, 0.024, 0.068, 0.157],
+      [0.596, 0.015, 0.071, 0.136],
+    ],
+    8,
+  );
+  for (const s of sides)
+    cut(
+      torso,
+      shirt,
+      [
+        [0.423, 0.011, 0.008, 0.19, s * 0.117],
+        [0.51, 0.033, 0.07, 0.156, s * 0.091],
+        [0.58, 0.044, 0.046, 0.115, s * 0.097],
+      ],
+      8,
+    );
+  cut(
+    torso,
+    trim,
+    [
+      [0.106, 0.009, 0.018, 0.172],
+      [0.219, 0.009, 0.018, 0.16],
+      [0.395, 0.009, 0.018, 0.206],
+      [0.43, 0.009, 0.018, 0.199],
+    ],
+    6,
+  );
+  for (const [x, y] of [
+    [0.172, 0.17],
+    [0.178, 0.257],
+    [0.202, 0.348],
+  ])
+    box(torso, x, y, 0, 0.015, 0.021, 0.021, 0x8297ad).rotation.x = 0.785;
+}
+
+function sprayJacket(torso: T.Group) {
+  const { trim } = outfits.lpc_jules;
+  cut(
+    torso,
+    ink,
+    [
+      [0.105, 0.018, 0.062, 0.157],
+      [0.378, 0.021, 0.105, 0.195],
+      [0.516, 0.02, 0.114, 0.155],
+    ],
+    10,
+  );
+  for (const s of sides) {
+    cut(
+      torso,
+      trim,
+      [
+        [0.132, 0.011, 0.01, 0.175, s * 0.042],
+        [0.386, 0.014, 0.015, 0.201, s * 0.112],
+        [0.518, 0.012, 0.012, 0.154, s * 0.14],
+      ],
+      8,
+    );
+    box(torso, -0.172, 0.335, s * 0.105, 0.036, 0.035, 0.178, trim).rotation.x =
+      s * 0.65;
+  }
+  // Extruded patch: the same yellow star on the front and back.
+  const star = new T.Shape();
+  for (let n = 0; n < 10; n++) {
+    const angle = (n * Math.PI) / 5,
+      r = n % 2 ? 0.033 : 0.076;
+    const x = Math.sin(angle) * r,
+      y = Math.cos(angle) * r;
+    if (n === 0) star.moveTo(x, y);
+    else star.lineTo(x, y);
+  }
+  star.closePath();
+  for (const s of sides)
+    part(
+      torso,
+      new T.ExtrudeGeometry(star, { depth: 0.014, bevelEnabled: false }),
+      s === 1 ? 0.213 : -0.18,
+      0.364,
+      0,
+      0xffd351,
+    ).rotation.y = (s * Math.PI) / 2;
+}
+
 function jacket(g: T.Group, id: ArenaSkin) {
   const { skin, shirt, trim, pants } = outfits[id],
     milo = id === "lpc_milo",
     vera = id === "lpc_vera",
-    nova = id === "lpc_nova";
+    nova = id === "lpc_nova",
+    chris = id === "lpc_chris",
+    arne = id === "lpc_arne",
+    tucked = chris || arne;
   const dark = shade(shirt, 0.47),
-    leather = vera ? 0x8e452a : 0x242332;
+    leather = vera ? 0x8e452a : chris ? 0x814828 : 0x242332;
   const torso = new T.Group();
   g.add(torso);
   // The waist stays on the pelvis, independent of the shoulder recoil.
@@ -478,11 +808,15 @@ function jacket(g: T.Group, id: ArenaSkin) {
   ]);
   cut(g, leather, [
     [0.821, 0.166, 0.233],
-    [0.909, 0.167, 0.23],
+    [0.909, tucked ? 0.183 : 0.167, tucked ? 0.247 : 0.23],
   ]);
   box(g, 0.169, 0.862, 0, 0.026, 0.067, 0.112, vera ? brass : 0x9ca6ad);
   box(g, 0.184, 0.862, 0, 0.012, 0.03, 0.063, ink);
   for (const s of sides) {
+    if (chris) {
+      box(g, -0.012, 0.862, s * 0.239, 0.042, 0.097, 0.019, pants);
+      continue;
+    }
     box(g, -0.012, 0.846, s * 0.234, 0.169, 0.138, 0.074, leather, 0.016, 1);
     box(g, -0.012, 0.871, s * 0.271, 0.157, 0.052, 0.016, shade(leather, 1.83));
     box(g, -0.012, 0.862, s * 0.282, 0.026, 0.023, 0.009, trim);
@@ -491,7 +825,7 @@ function jacket(g: T.Group, id: ArenaSkin) {
     torso,
     shirt,
     [
-      [0.066, 0.168, 0.218],
+      tucked ? [0.08, 0.14, 0.193] : [0.066, 0.168, 0.218],
       [0.125, 0.17, 0.225],
       [0.217, 0.16, 0.214],
       [0.393, milo ? 0.209 : 0.197, milo ? 0.286 : 0.265, 0.009],
@@ -501,17 +835,32 @@ function jacket(g: T.Group, id: ArenaSkin) {
     ],
     16,
   );
-  cut(torso, dark, [
-    [0.072, 0.172, 0.229],
-    [0.115, 0.174, 0.232],
-  ]);
+  if (!tucked)
+    cut(torso, dark, [
+      [0.072, 0.172, 0.229],
+      [0.115, 0.174, 0.232],
+    ]);
   cut(torso, shade(skin, 0.87), [
     [0.49, 0.12, 0.121],
     [0.592, 0.104, 0.111, 0.022],
     [0.703, 0.121, 0.117, 0.05],
   ]);
   // Contrasting lines on back and sleeves stay readable from the chase view.
-  if (nova) {
+  if (chris) {
+    buttonDown(torso);
+  } else if (arne) {
+    cut(torso, 0xb6a48b, [
+      [0.509, 0.158, 0.18],
+      [0.539, 0.147, 0.162],
+      [0.548, 0.128, 0.145],
+    ]);
+    box(torso, 0.18, 0.351, -0.127, 0.023, 0.118, 0.099, 0xc0ad8e).rotation.y =
+      0.39;
+    box(torso, 0.194, 0.393, -0.125, 0.018, 0.018, 0.103, 0xeee1c6).rotation.y =
+      0.39;
+  } else if (id === "lpc_jules") {
+    sprayJacket(torso);
+  } else if (nova) {
     oval(torso, -0.144, 0.421, 0, 0.127, 0.164, 0.251, dark);
     oval(torso, -0.133, 0.49, 0, 0.126, 0.089, 0.242, trim);
     oval(torso, -0.116, 0.507, 0, 0.118, 0.074, 0.218, shirt);
@@ -697,7 +1046,7 @@ function jacket(g: T.Group, id: ArenaSkin) {
 function sleeve(g: T.Group, id: ArenaSkin, side: number) {
   const { skin, shirt, trim } = outfits[id],
     bare = id === "lpc_milo",
-    rolled = id === "lpc_vera";
+    rolled = id === "lpc_vera" || id === "lpc_chris" || id === "lpc_arne";
   const upper = new T.Group(),
     fore = new T.Group(),
     hand = new T.Group();
@@ -728,19 +1077,20 @@ function sleeve(g: T.Group, id: ArenaSkin, side: number) {
     ],
     10,
   );
-  cut(
-    upper,
-    trim,
-    [
-      [0.338, 0.12, 0.119],
-      [0.41, 0.117, 0.116],
-    ],
-    10,
-  );
+  if (id !== "lpc_chris")
+    cut(
+      upper,
+      trim,
+      [
+        [0.338, 0.12, 0.119],
+        [0.41, 0.117, 0.116],
+      ],
+      10,
+    );
   if (rolled)
     cut(
       upper,
-      ivory,
+      id === "lpc_chris" ? shirt : ivory,
       [
         [0.707, 0.1, 0.104],
         [0.74, 0.117, 0.119],

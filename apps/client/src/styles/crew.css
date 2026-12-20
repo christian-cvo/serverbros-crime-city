@@ -1,0 +1,374 @@
+@font-face {
+  font-family: Crew;
+  font-weight: 400;
+  src: url("/assets/crew/bangers.ttf") format("truetype");
+  font-display: swap;
+}
+.crew-start {
+  --crew-size: min(22.5vw, 40vh);
+  --crew-label: clamp(20px, min(3.35vw, 5.85vh), 78px);
+  position: fixed;
+  isolation: isolate;
+  inset: 0;
+  color: #fff9e9;
+  font-family: "Barlow Semi Condensed", sans-serif;
+  text-align: center;
+  user-select: none;
+  overflow: hidden;
+  background: #100e26 url("/assets/crew/nightfall.webp") center / 100% 100%
+    no-repeat;
+}
+.crew-start::before,
+.crew-afterglow {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+}
+.crew-start::before {
+  background: linear-gradient(
+    transparent 25%,
+    #120d2736 47%,
+    #0e0b2475 63%,
+    #0e0b2400 75%,
+    #06061a80
+  );
+}
+.crew-afterglow {
+  background:
+    radial-gradient(ellipse 32% 21% at 0% 57%, #407cff70, transparent),
+    radial-gradient(ellipse 32% 21% at 100% 57%, #e33b7873, transparent);
+  mix-blend-mode: screen;
+  animation: crew-sirens 5s ease-in-out infinite alternate;
+}
+.crew-start h1 {
+  position: absolute;
+  inset: 3.2% 0 auto;
+  height: 24.5%;
+  margin: 0;
+  pointer-events: none;
+}
+.crew-start h1 img {
+  width: 68%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0.75vh 0 #200e2a35) drop-shadow(0 1.15vh 2vh #200e2a65);
+}
+.crew-lineup {
+  position: absolute;
+  inset: auto max(2%, 50vw - 90vh) 14.8%;
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.crew-pick {
+  --depth: 1;
+  --scale: 1;
+  --hop: 0%;
+  appearance: none;
+  text-align: center;
+  display: grid;
+  position: relative;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: min(1.1vw, 1.8vh);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: opacity 0.16s;
+}
+/* The whole button moves upstage, including its shadow, label and hit area. */
+.crew-pick:nth-child(1),
+.crew-pick:nth-child(5) {
+  --depth: 0.89;
+  bottom: 9.2vh;
+}
+.crew-pick:nth-child(2),
+.crew-pick:nth-child(4) {
+  bottom: 4.6vh;
+}
+.crew-pick:nth-child(3) {
+  --depth: 1.135;
+}
+.crew-pick:nth-child(3) .crew-tag {
+  font-size: calc(var(--crew-label) * 1.095);
+}
+.crew-pick:disabled {
+  cursor: wait;
+}
+.crew-pick:disabled:not(.is-joining) {
+  opacity: 0.46;
+}
+.crew-pick:focus-visible {
+  outline: none;
+}
+.crew-figure {
+  pointer-events: none;
+  position: relative;
+  width: 103%;
+  height: calc(var(--crew-size) * var(--depth));
+  isolation: isolate;
+}
+.crew-figure::after,
+.crew-figure::before {
+  content: "";
+  position: absolute;
+  inset: auto -6% -7%;
+  height: 14%;
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    #09051df5 10%,
+    #09051dbd 46%,
+    transparent
+  );
+}
+.crew-figure::before {
+  height: 86%;
+  inset: auto -12% -12%;
+  opacity: 0.29;
+  background: radial-gradient(
+    ellipse closest-side at 50% 64%,
+    currentColor 5%,
+    transparent 100%
+  );
+  transition: opacity 0.2s;
+}
+.crew-figure img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  position: relative;
+  transform-origin: 50% 100%;
+  transform: translateY(var(--hop)) scale(var(--scale));
+  transition:
+    transform 0.24s cubic-bezier(0.15, 0.83, 0.3, 1.42),
+    filter 0.18s;
+  filter: drop-shadow(0 0.32vh 0 #130c2cb3) drop-shadow(0 0.4vh 1vh #08041d91);
+  animation: crew-ready 3.2s ease-in-out var(--stagger) infinite alternate;
+}
+.crew-tag {
+  pointer-events: none;
+  position: relative;
+  font:
+    400 var(--crew-label)/1 Crew,
+    Impact,
+    sans-serif;
+  letter-spacing: 0.025em;
+  transform: rotate(-4deg);
+  text-shadow:
+    0.035em 0.075em #07051c,
+    0.075em 0.105em #07051c;
+  -webkit-text-stroke: 0.112em #08051c;
+  paint-order: stroke fill;
+  transition: transform 0.18s ease-out;
+}
+.crew-tag::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 0.17em);
+  left: 24%;
+  width: 52%;
+  height: 0.113em;
+  background: currentColor;
+  transform: skewX(-31deg);
+  clip-path: polygon(0 0, 100% 0, 92% 63%, 8% 100%);
+  transition: transform 0.2s ease-out;
+}
+.crew-pick:is(:hover:enabled, :focus-visible, .is-joining) {
+  z-index: 2;
+  --hop: -1.6%;
+  --scale: 1.075;
+}
+.crew-pick:is(:hover:enabled, :focus-visible, .is-joining)
+  .crew-figure::before {
+  opacity: 0.68;
+}
+.crew-pick:is(:hover:enabled, :focus-visible, .is-joining) img {
+  filter: drop-shadow(0 0.02em 2px #fffded) drop-shadow(0 0 1.6vh var(--accent));
+}
+.crew-pick:is(:hover:enabled, :focus-visible, .is-joining) .crew-tag {
+  transform: scale(1.16) rotate(-5deg);
+  color: #fff;
+}
+.crew-pick:is(:hover:enabled, :focus-visible, .is-joining) .crew-tag::after {
+  transform: scaleX(1.95) skewX(-38deg);
+  background: var(--accent);
+}
+.crew-prompt {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.95em;
+  width: 100%;
+  bottom: 5.2%;
+  padding-inline: 4%;
+  font:
+    600 clamp(14px, min(1.47vw, 3.55vh), 38px)/1.14 "Barlow Condensed",
+    sans-serif;
+  letter-spacing: 0.147em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px #060220;
+}
+.crew-prompt::before,
+.crew-prompt::after {
+  content: "";
+  width: 1.13em;
+  height: 0.72em;
+  background: linear-gradient(to right, #ffa51f 43%, #ffda48 43%);
+  clip-path: polygon(
+    0 0,
+    22% 0,
+    51% 50%,
+    22% 100%,
+    0 100%,
+    27% 50%,
+    0 0,
+    45% 0,
+    67% 0,
+    96% 50%,
+    67% 100%,
+    45% 100%,
+    72% 50%,
+    45% 0
+  );
+}
+.crew-prompt::after {
+  transform: scaleX(-1);
+}
+.crew-prompt [role="alert"] {
+  color: #ffd392;
+  letter-spacing: 0.04em;
+}
+@keyframes crew-ready {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -1.65%;
+  }
+}
+@keyframes crew-sirens {
+  from {
+    opacity: 0.18;
+  }
+  to {
+    opacity: 0.93;
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 3/2) {
+  .crew-lineup {
+    bottom: 17%;
+    inset-inline: 1.5%;
+  }
+  .crew-start {
+    --crew-size: min(25.5vw, 36.5vh);
+    --crew-label: 3.85vw;
+    background-size: auto 100%;
+  }
+  .crew-start h1 {
+    top: 5%;
+    height: 24%;
+  }
+  .crew-prompt {
+    font-size: 2.1vw;
+    bottom: 7%;
+  }
+}
+@media (aspect-ratio < 1/1) {
+  .crew-start {
+    --crew-size: min(39vw, 17.45vh);
+    --crew-label: clamp(17px, min(6.7vw, 3.05vh), 60px);
+    background-size: auto 100%;
+  }
+  .crew-start h1 {
+    inset: 2.4% 0 auto;
+    height: 16%;
+  }
+  .crew-start h1 img {
+    width: 83%;
+  }
+  .crew-lineup {
+    inset: 19% 2.5% 11.6%;
+    display: block;
+  }
+  .crew-pick {
+    position: absolute;
+    width: 31%;
+    row-gap: 0.64vh;
+  }
+  .crew-pick:nth-child(1),
+  .crew-pick:nth-child(5) {
+    --depth: 0.967;
+    bottom: 67%;
+  }
+  .crew-pick:nth-child(2),
+  .crew-pick:nth-child(4) {
+    bottom: 34%;
+  }
+  .crew-pick:nth-child(1) {
+    left: 0;
+  }
+  .crew-pick:nth-child(5) {
+    right: 0;
+  }
+  .crew-pick:nth-child(2) {
+    left: 9.5%;
+  }
+  .crew-pick:nth-child(4) {
+    right: 9.5%;
+  }
+  .crew-pick:nth-child(3) {
+    width: 36%;
+    left: 32%;
+    bottom: 0;
+    --depth: 1.16;
+  }
+  .crew-figure {
+    width: 103%;
+  }
+  .crew-figure::after {
+    background: radial-gradient(closest-side, #07051dd6, transparent);
+  }
+  .crew-start::before {
+    background: linear-gradient(
+      transparent 8%,
+      #170d304a 29%,
+      #100c2dd9 54%,
+      #12163752 75%,
+      #06061a80
+    );
+  }
+  .crew-prompt {
+    font-size: clamp(13px, 3.8vw, 2.7vh);
+    letter-spacing: 0.085em;
+    bottom: 4%;
+    gap: 0.72em;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .crew-start h1 {
+    height: 23.5%;
+    top: 3.4%;
+  }
+  .crew-prompt {
+    bottom: 3.7%;
+    font-size: clamp(12px, 3.55vh, 17px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crew-start *,
+  .crew-start *::before,
+  .crew-start *::after {
+    animation: none;
+    transition: none;
+  }
+}
