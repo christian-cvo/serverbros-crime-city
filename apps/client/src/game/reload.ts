@@ -37,6 +37,7 @@ function joint(
   end: T.Vector3,
   pole: T.Vector3,
   length: number,
+  minBend = 0,
 ) {
   const d = end.clone().sub(start),
     half = d.length() * 0.5;
@@ -47,25 +48,38 @@ function joint(
     .lerp(end, 0.5)
     .addScaledVector(
       pole,
-      Math.sqrt(Math.max(0.003, length * length - half * half)),
+      Math.sqrt(
+        Math.max(0.003, minBend * minBend, length * length - half * half),
+      ),
     );
 }
 function reach(rig: Rig, arm: Rig["arms"][number], to: T.Vector3, slack = 0) {
-  const side = arm.side,
-    from = v(side > 0 ? 0.106 : 0.024, 0.456, side * 0.301).applyMatrix4(
-      rig.torso.matrix,
-    ),
-    elbow = joint(
-      from,
-      to,
-      v(-0.43, -1 + slack, side * 0.54),
-      side > 0 ? 0.344 : 0.307,
-    );
-  segment(arm.upper, from, elbow);
-  segment(arm.fore, elbow, to);
+  const side = arm.side;
+  const holding = rig.gun.visible || (rig.fish.visible && side < 0);
   arm.hand.position.copy(to);
   if (rig.gun.visible) arm.hand.quaternion.copy(rig.gun.quaternion);
   else arm.hand.rotation.set(0, 0, slack);
+
+  const from = v(side > 0 ? 0.106 : 0.024, 0.456, side * 0.301).applyMatrix4(
+    rig.torso.matrix,
+  );
+  // Place the wrist at the cuff, not inside the grip. Keep enough bend for
+  // the firing elbow to clear the stock even at full extension.
+  const wrist = holding
+    ? v(-0.052, -0.05, side * 0.095)
+        .applyQuaternion(arm.hand.quaternion)
+        .add(to)
+    : to;
+  const bend = side > 0 ? 0.12 : 0.184;
+  const elbow = joint(
+    from,
+    wrist,
+    v(-0.43, -1 + slack, side * (holding ? 1 : 0.54)),
+    side > 0 ? 0.344 : 0.307,
+    holding ? bend : 0,
+  );
+  segment(arm.upper, from, elbow);
+  segment(arm.fore, elbow, wrist);
 }
 function fitLegs(rig: Rig, downshift: number) {
   for (const { thigh, shin, foot, side } of rig.legs) {
@@ -93,9 +107,12 @@ function upperBody(
   const flinch = still ? 0 : (p.hit / 5) ** 2;
   pelvis.position.y = -downshift;
   torso.position.set(0, pivots.torso - downshift + breath * 0.014, 0);
+  const holding = !p.driver && !p.dead;
+  const armed = holding && p.slot !== 3;
+  const beard = rig.skin === "lpc_arne" && holding;
   torso.rotation.set(
     0.072 * twist,
-    -0.14 + 0.129 * twist - 0.16 * brace + 0.24 * lift,
+    (armed ? 0.08 : -0.14) + 0.129 * twist - 0.09 * brace + 0.17 * lift,
     -0.048 - 0.122 * brace - 0.078 * rig.carry + weight * 0.52 + flinch * 0.098,
     "YXZ",
   );
@@ -104,15 +121,30 @@ function upperBody(
   // seat without rescaling the hands, gun sockets or steering wheel.
   const seated = p.car >= 0;
   head.scale.setScalar(seated ? 0.65 : 1);
-  if (rig.hair)
-    rig.hair[0] = seated ? 1 : still ? 0 : 0.18 * twist + 0.23 * weight;
+  if (rig.hair) {
+    if (rig.skin === "lpc_arne") rig.hair[0] = holding ? 1 : 0;
+    else rig.hair[0] = seated ? 1 : still ? 0 : 0.18 * twist + 0.23 * weight;
+  }
   head.position.copy(
     v(0.008, seated ? 0.907 : 1.073, -0.027 * brace).applyMatrix4(torso.matrix),
   );
+  // Counter the lean above the collar so the chin doesn't follow the
+  // jacket's full arc into the sights.
+  if (armed)
+    head.position.x -=
+      0.13 * brace + 0.088 * rig.carry + 0.58 * Math.max(0, -weight);
+  if (beard) {
+    head.position.x -= 0.08;
+    head.position.z += 0.031;
+  }
   head.rotation.set(
-    0.068 * twist - 0.102 * brace + flinch * 0.17,
+    0.068 * twist - 0.102 * brace + flinch * 0.17 - (beard ? 0.077 : 0),
     0.035 * twist + 0.16 * lift,
-    0.016 - 0.21 * lift - 0.065 * brace + 0.31 * weight + 0.022 * breath,
+    (beard ? -0.048 : 0.016) -
+      0.18 * lift -
+      0.065 * brace +
+      0.31 * weight +
+      0.022 * breath,
     "YXZ",
   );
   const blink = Math.abs(((clock + 0.08) % 3.83) - 0.08);
@@ -185,7 +217,7 @@ function looseClip(rig: Rig, time: number, elapsed: number, clear: boolean) {
       .add(g.position);
     e.facing.copy(g.quaternion);
     e.tilt.copy(gun.quaternion);
-    spent.scale.copy(clip.scale);
+    spent.scale.copy(clip.scale).multiply(gun.scale);
   }
   const age = time - e.at;
   spent.visible = age >= 0 && age < 1.78;
@@ -243,6 +275,7 @@ export function pose(
     rig;
   const {
     t,
+    ticks,
     raise,
     insert,
     rack,
@@ -337,35 +370,43 @@ export function pose(
   const ready =
     still || fish || p.driver ? 0 : ease(age, 0.25, 0.55) * (1 - braced);
   const long = shotgun || smg;
-  const rise = long ? 0.047 : 0.076;
+  const rise = long ? 0.042 : 0.054;
   const dropAngle =
-    ready * (0.064 + (shotgun ? 0.207 : smg ? 0.173 : 0.134) * rig.carry);
+    (1 - draw) *
+    ready *
+    (0.064 + (shotgun ? 0.207 : smg ? 0.173 : 0.134) * rig.carry);
+  // Maintain a little daylight between the butt pad and the jacket, even
+  // as the gun tilts down on a draw or the stock rises during a sprint.
+  const clearance = rig.skin === "lpc_arne" ? 0.676 : 0.645;
   gun.position.set(
-    (long ? 0.473 : 0.516) -
-      0.095 * draw +
-      0.029 * braced -
-      0.084 * lift -
-      force * 0.52 -
-      0.065 * dropAngle,
-    (p.car >= 0 ? 1.151 : 0.936) +
+    clearance +
+      0.026 * draw +
+      0.062 * braced +
+      0.026 * lift -
+      force * 0.19 +
+      0.047 * rig.carry,
+    (p.car >= 0 ? 1.082 : 0.898) +
       rise * braced +
-      0.07 * lift +
+      0.025 * lift +
       0.094 * force -
-      0.184 * draw -
-      0.079 * dropAngle -
+      0.15 * draw -
+      0.113 * dropAngle -
+      0.016 * rig.carry -
       0.046 * ready +
       breath * 0.012 -
       6 * aimSway * aimSway +
       0.038 * bob,
-    -0.032 - (long ? 0.079 : 0.019) * braced + 0.122 * lift + 0.8 * sway,
+    -0.032 - (long ? 0.06 : 0.028) * braced + 0.065 * lift + 0.9 * sway,
   );
+  // Roll the loading port towards the support hand without sweeping the
+  // stock across the other forearm. Blend the draw into low ready, not below it.
   gun.rotation.set(
-    -(shotgun ? 1.13 : 0.68) * lift + 2 * sway - 0.19 * force - 0.28 * draw,
-    -0.31 * lift - sway,
+    -0.58 * lift + 2 * sway - 0.19 * force - 0.28 * draw,
+    -sway,
     (shotgun ? 0.24 : smg ? 0.38 : 0.56) * lift +
       force +
       0.045 * bob -
-      0.55 * draw -
+      0.455 * draw -
       dropAngle +
       0.005 * breath,
     "YZX",
@@ -390,7 +431,7 @@ export function pose(
   pump.position.x = changing ? -0.203 * pull : -0.205 * cyclePull;
   rig.fish.rotation.y =
     fish && after < 0.46
-      ? 1.03 - 2.13 * ease(after, 0, 0.14) + 1.1 * ease(after, 0.16, 0.43)
+      ? 0.94 - 2.04 * ease(after, 0, 0.14) + 1.1 * ease(after, 0.16, 0.43)
       : 0;
   const socket = smg ? 0.218 : 0.042,
     base = smg ? -0.235 : -0.166;
@@ -457,10 +498,16 @@ export function pose(
       .clone()
       .add(v(-0.043, -0.055, 0.099))
       .applyMatrix4(gun.matrix);
-    support.lerp(shell, ease(t, 0, 0.2) * (cycling ? 1 : 0));
+    // Meet the first shell before it appears. Scaling the reach by the whole
+    // reload duration otherwise takes the forearm through it on an empty tube.
+    const finish = p.loading - shells.finish;
+    support.lerp(
+      shell,
+      ease(ticks, 0, shells.lead) - ease(ticks, finish, finish + 3),
+    );
   }
   if (fish) {
-    grip.set(0.5, 0.86, -0.044);
+    grip.copy(rig.fish.position).add(v(0, -0.015, -0.071));
     support.set(0.18, 0.615, 0.43);
   }
   if (p.driver) {

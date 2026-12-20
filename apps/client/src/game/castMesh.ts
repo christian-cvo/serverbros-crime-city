@@ -72,15 +72,28 @@ function flatShading(geometry: T.BufferGeometry, facets: number[]) {
   }
 }
 
-// Only Nova’s ponytail projects past the nape in local -X. Move the free
-// length, not the headset or tie. The same target tucks it behind the neck
-// when seated and adds follow-through to a stride without another draw.
-function ponytail(geometry: T.BufferGeometry) {
+// Morph only the free hair, keeping the face and headset fixed. The target
+// lives on the cached head geometry; the weight belongs to each actor.
+function hair(geometry: T.BufferGeometry, id: "lpc_arne" | "lpc_nova") {
   const points = geometry.getAttribute("position");
   const delta = new T.BufferAttribute(new Float32Array(points.count * 3), 3);
   for (let i = 0; i < points.count; i++) {
-    const bend = T.MathUtils.smoothstep(-points.getX(i), 0.54, 0.81);
-    delta.setXYZ(i, 0, -0.116 * bend, -(0.13 + points.getZ(i)) * 0.73 * bend);
+    const x = points.getX(i),
+      z = points.getZ(i);
+    if (id === "lpc_arne") {
+      // Tuck the beard below the jaw between the sleeves, keeping its length.
+      const bend = T.MathUtils.smoothstep(-points.getY(i), 0.32, 0.635);
+      delta.setXYZ(
+        i,
+        -Math.max(0, x - 0.18) * 0.43 * bend,
+        0,
+        (0.036 - 0.44 * z) * bend,
+      );
+    } else {
+      // Only Nova's ponytail extends beyond the nape in local -X.
+      const bend = T.MathUtils.smoothstep(-x, 0.54, 0.81);
+      delta.setXYZ(i, 0, -0.116 * bend, -(0.13 + z) * 0.73 * bend);
+    }
   }
   geometry.morphTargetsRelative = true;
   geometry.morphAttributes.position = [delta];
@@ -99,7 +112,8 @@ export function portrait(id: keyof typeof models, part: Piece) {
     const source =
       part === "head" ? models[id].head : models[id as ArenaSkin][part];
     geometry = sculpt(source, pivots[part]);
-    if (id === "lpc_nova" && part === "head") ponytail(geometry);
+    if (part === "head" && (id === "lpc_nova" || id === "lpc_arne"))
+      hair(geometry, id);
     cache.set(key, geometry);
   }
   // Actor materials and buffers can be disposed independently on leave.

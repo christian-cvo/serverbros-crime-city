@@ -329,6 +329,9 @@ export function avatar(skinId: string) {
     black = 0x151329,
     mint = 0x2ef5e0,
     cherry = 0xff4837;
+  // Keep the entire mechanism in grip space: the hands, cycling pieces,
+  // ejection port and muzzle all follow the same prop scale.
+  gun.scale.setScalar(0.82);
   g.add(gun);
   gun.add(...bodies, slide, pump, casing, port);
   function rod(
@@ -425,13 +428,13 @@ export function avatar(skinId: string) {
   slide.scale.copy(pistol.scale);
   bake(slide);
   // Small carbine: open stock, illuminated sight, ribbed barrel shroud.
-  for (const y of [-0.018, 0.086])
-    box(smg, -0.29, y, -0.048, 0.368, 0.044, 0.108, steel, 0.012).rotation.set(
+  for (const y of [0.014, 0.1])
+    box(smg, -0.225, y, -0.034, 0.244, 0.044, 0.108, steel, 0.012).rotation.set(
       0,
-      -0.256,
+      -0.205,
       0.14,
     );
-  box(smg, -0.46, -0.014, -0.094, 0.088, 0.238, 0.159, black, 0.035);
+  box(smg, -0.332, 0.042, -0.06, 0.088, 0.205, 0.141, black, 0.035);
   box(smg, 0.151, 0.078, 0, 0.722, 0.211, 0.253, iron, 0.031);
   box(smg, 0.25, -0.028, 0, 0.184, 0.166, 0.192, black, 0.024);
   box(smg, 0.39, 0.082, 0, 0.204, 0.221, 0.263, 0x0c9d9a, 0.024);
@@ -462,7 +465,7 @@ export function avatar(skinId: string) {
   }
   box(smg, 0.191, 0.132, 0, 0.178, 0.068, 0.261, black);
   box(smg, 0.28, 0.158, 0, 0.051, 0.021, 0.267, steel);
-  box(smg, -0.462, -0.012, -0.094, 0.047, 0.2, 0.17, iron);
+  box(smg, -0.334, 0.044, -0.06, 0.047, 0.17, 0.151, iron);
   const bolt = new T.Group();
   gun.add(bolt);
   box(bolt, 0.132, 0.124, 0, 0.092, 0.057, 0.342, steel, 0.012);
@@ -470,16 +473,16 @@ export function avatar(skinId: string) {
   // Walnut, a blued receiver and a separate handguard on the action.
   box(
     shotgun,
-    -0.268,
-    0.018,
-    -0.048,
-    0.407,
+    -0.207,
+    0.057,
+    -0.034,
+    0.286,
     0.132,
     0.149,
     0xcb4023,
     0.042,
-  ).rotation.set(0, -0.25, 0.236);
-  box(shotgun, -0.442, -0.035, -0.094, 0.087, 0.257, 0.16, black, 0.028);
+  ).rotation.set(0, -0.194, 0.123);
+  box(shotgun, -0.326, 0.044, -0.06, 0.087, 0.219, 0.142, black, 0.028);
   box(shotgun, 0.086, 0.07, 0, 0.548, 0.218, 0.221, 0x422340, 0.028);
   box(shotgun, 0.122, 0.179, 0, 0.496, 0.047, 0.155, iron, 0.012);
   rod(shotgun, 0.31, 1.161, 0.126, 0.075, iron);
@@ -508,16 +511,16 @@ export function avatar(skinId: string) {
   box(shotgun, 0.225, 0.056, 0, 0.213, 0.022, 0.229, cherry);
   box(
     shotgun,
-    -0.382,
-    0.022,
-    -0.075,
+    -0.273,
+    0.069,
+    -0.053,
     0.103,
     0.119,
     0.162,
     0xa44c2d,
     0.018,
     1,
-  ).rotation.set(0, -0.25, 0.236);
+  ).rotation.set(0, -0.194, 0.123);
   box(shotgun, 0.612, 0.202, 0, 0.735, 0.021, 0.059, 0xffbc2b);
   for (let i = 0; i < 4; i++)
     box(shotgun, 0.317 + 0.18 * i, 0.194, 0, 0.043, 0.018, 0.062, black);
@@ -567,7 +570,7 @@ export function avatar(skinId: string) {
     o.position.x -= 0.5;
     o.position.y -= 1.16;
   }
-  fish.position.set(0.5, 0.87, 0);
+  fish.position.set(0.59, 0.855, -0.041);
   fish.scale.set(1, 1.08, 1.18);
   bake(fish);
   return {
