@@ -13,7 +13,7 @@ interface ConsoleCommand {
   name: string;
   description: string;
   usage: string;
-  execute(args: string[], room: Room<any>): Promise<string>;
+  execute(args: string[], room: Room): Promise<string>;
 }
 
 const commands: ConsoleCommand[] = [
@@ -21,7 +21,7 @@ const commands: ConsoleCommand[] = [
     name: 'help',
     description: 'Show available commands',
     usage: 'help [command]',
-    execute: async (args, room) => {
+    execute: async (args) => {
       if (args[0]) {
         const cmd = commands.find(c => c.name === args[0]);
         if (cmd) return `${cmd.name} - ${cmd.description}\nUsage: ${cmd.usage}`;
@@ -66,7 +66,7 @@ const commands: ConsoleCommand[] = [
     name: 'kick',
     description: 'Kick a player',
     usage: 'kick <playerName> [reason]',
-    execute: async (args, room) => {
+    execute: async (args) => {
       if (!args[0]) return 'Usage: kick <playerName> [reason]';
 
       // In real implementation, find player in room and kick
@@ -213,7 +213,7 @@ const commands: ConsoleCommand[] = [
     execute: async () => {
       try {
         const path = `./backups/backup-${Date.now()}.db`;
-        backupDatabase(path);
+        await backupDatabase(path);
         return `Backup created: ${path}`;
       } catch (error) {
         return `Backup failed: ${error}`;
@@ -354,7 +354,7 @@ const commands: ConsoleCommand[] = [
   },
 ];
 
-export function setupAdminCommands(gameServer: any) {
+export function setupAdminCommands() {
   // Register commands with Colyseus console
   // In real implementation, integrate with Colyseus console or custom console handler
   logger.info('Admin commands registered', { count: commands.length });
@@ -366,7 +366,7 @@ export function setupAdminCommands(gameServer: any) {
   }, {} as Record<string, ConsoleCommand>);
 }
 
-export function executeConsoleCommand(command: string, room: Room<any>): Promise<string> {
+export function executeConsoleCommand(command: string, room: Room): Promise<string> {
   const parts = command.trim().split(/\s+/);
   const name = parts[0];
   const args = parts.slice(1);

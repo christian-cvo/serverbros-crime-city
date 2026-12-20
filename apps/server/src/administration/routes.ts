@@ -1,6 +1,8 @@
 // Administration HTTP Routes
 
-import { Request, Response, Router, Express } from 'express';
+import { Request, Response, Router, Express, NextFunction } from 'express';
+import { config } from '../configuration/index.js';
+import { verifySessionToken } from '../authentication/session.js';
 import { getDatabase, schema } from '../database/index.js';
 import { createLogger } from '../monitoring/logger.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -9,15 +11,29 @@ import { sql } from 'drizzle-orm';
 const logger = createLogger('admin-routes');
 const router = Router();
 
-// Admin authentication middleware
-function requireAdmin(req: Request, res: Response, next: Function) {
-  // In real implementation, verify admin session/token
-  // For now, allow all (development)
+// A development fallback signing key is not an administrative credential.
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const token = req.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  const session = config.SERVER_PASSWORD && token ? verifySessionToken(token) : null;
+  if (!session) {
+    res.status(401).json({error: 'Admin session required'});
+    return;
+  }
+  const {users} = schema;
+  const user = getDatabase().select({role: users.role, banned: users.isBanned}).from(users)
+    .where(sql`${users.id} = ${session.userId}`).get();
+  if (!user || user.banned || user.role !== 'admin') {
+    res.status(403).json({error: 'Forbidden'});
+    return;
+  }
+  res.locals.adminId = session.userId;
   next();
 }
 
+router.use(requireAdmin);
+
 // Get server status
-router.get('/status', requireAdmin, async (req: Request, res: Response) => {
+router.get('/status', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
 
@@ -41,7 +57,7 @@ router.get('/status', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // Player management
-router.get('/players', requireAdmin, async (req: Request, res: Response) => {
+router.get('/players', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const players = db.select({
@@ -65,7 +81,7 @@ router.get('/players', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/players/:id/kick', requireAdmin, async (req: Request, res: Response) => {
+router.post('/players/:id/kick', async (req: Request, res: Response) => {
   try {
     // In real implementation, find player in game room and kick
     res.json({ success: true, message: 'Player kicked' });
@@ -75,7 +91,7 @@ router.post('/players/:id/kick', requireAdmin, async (req: Request, res: Respons
   }
 });
 
-router.post('/players/:id/ban', requireAdmin, async (req: Request, res: Response) => {
+router.post('/players/:id/ban', async (req: Request, res: Response) => {
   try {
     const { reason, duration } = req.body;
     const { id } = req.params;
@@ -101,7 +117,7 @@ router.post('/players/:id/ban', requireAdmin, async (req: Request, res: Response
     // Log admin action
     db.insert(schema.adminLogs).values({
       id: uuidv4(),
-      adminId: 'admin',
+      adminId: res.locals.adminId,
       action: 'ban',
       targetId: user.id,
       targetType: 'user',
@@ -118,7 +134,7 @@ router.post('/players/:id/ban', requireAdmin, async (req: Request, res: Response
 });
 
 // Save world
-router.post('/save', requireAdmin, async (req: Request, res: Response) => {
+router.post('/save', async (req: Request, res: Response) => {
   try {
     // In real implementation, trigger save in game room
     res.json({ success: true, message: 'World saved' });
@@ -129,11 +145,11 @@ router.post('/save', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // Backup
-router.post('/backup', requireAdmin, async (req: Request, res: Response) => {
+router.post('/backup', async (req: Request, res: Response) => {
   try {
     const { backupDatabase } = await import('../database/index.js');
     const backupPath = `./backups/backup-${Date.now()}.db`;
-    backupDatabase(backupPath);
+    await backupDatabase(backupPath);
     res.json({ success: true, path: backupPath });
   } catch (error) {
     logger.error('Backup error', { error });
@@ -142,7 +158,7 @@ router.post('/backup', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // Metrics
-router.get('/metrics', requireAdmin, async (req: Request, res: Response) => {
+router.get('/metrics', async (req: Request, res: Response) => {
   try {
     res.json({
       uptime: process.uptime(),

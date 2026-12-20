@@ -3,12 +3,14 @@
 import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
+import fs from 'node:fs';
+import path from 'node:path';
 import { isIP } from 'node:net';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { Server as ColyseusServer, Room } from 'colyseus';
+import { Server as ColyseusServer } from 'colyseus';
 import { monitor } from '@colyseus/monitor';
 
 import { config } from './configuration/index.js';
@@ -16,9 +18,9 @@ import { logger } from './monitoring/logger.js';
 import { statsPayload } from './stats.js';
 import { GameRoom, liveGames } from './rooms/GameRoom.js';
 import { LobbyRoom } from './rooms/LobbyRoom.js';
-import { setupRoutes } from './administration/routes.js';
+import { setupRoutes, requireAdmin } from './administration/routes.js';
 import { setupAuthRoutes } from './authentication/routes.js';
-import { initializeDatabase, closeDatabase } from './database/index.js';
+import { initializeDatabase } from './database/index.js';
 
 import { setupAdminCommands } from './administration/consoleCommands.js';
 import { shutdown } from './monitoring/shutdown.js';
@@ -90,8 +92,7 @@ app.get('/api/v1/stats', (_req, res) => {
 // Live room inspection: how many clients sit in which room instance and which
 // characters the room believes it is simulating.
 app.get('/api/v1/rooms', (_req, res) => {
-  const source = liveGames as unknown as Map<string, { roomId: string; sessions: Set<string>; players: Set<string> }>;
-  const rooms = Array.from(source.values()).map((r) => ({
+  const rooms = Array.from(liveGames.values()).map((r) => ({
     roomId: r.roomId,
     sessions: Array.from(r.sessions),
     players: Array.from(r.players),
@@ -114,8 +115,6 @@ const gameServer = new ColyseusServer({
     pingInterval: 5000,
     pingMaxRetries: 3,
   }),
-  presence: config.REDIS_URL ? undefined : undefined, // In-memory presence for single server
-  driver: config.REDIS_URL ? undefined : undefined,
 });
 
 // Register rooms
@@ -124,9 +123,7 @@ gameServer.define('game', GameRoom);
 
 // Monitor panel (protected in production)
 if (config.NODE_ENV !== 'production' || config.ADMIN_MONITOR_ENABLED) {
-  // @ts-ignore - monitor types are incompatible with current Colyseus version
-  const monitorApp = monitor(gameServer as any);
-  app.use('/colyseus', monitorApp);
+  app.use('/colyseus', requireAdmin, monitor());
 }
 
 // ============================================
@@ -139,8 +136,6 @@ setupRoutes(app);
 // Static files for client build (in production) - serve public folder
 // Always serve static files regardless of NODE_ENV
 const clientBuildPath = config.CLIENT_BUILD_PATH || '/app/apps/server/public';
-const fs = require('fs');
-const path = require('path');
 const resolvedPath = path.resolve(clientBuildPath);
 const finalPath = fs.existsSync(resolvedPath) ? resolvedPath : '/app/apps/server/public';
 
@@ -164,6 +159,7 @@ app.get('*', (_req, res) => {
 // ============================================
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (res.headersSent) return _next(err);
   logger.error('Unhandled error', { error: err.message, stack: err.stack });
   res.status(500).json({ error: 'Internal server error' });
 });
@@ -183,11 +179,11 @@ async function start() {
     // GameRoom uses the shared Burgerblock arena, not the legacy city registry.
 
     // Setup admin console commands
-    setupAdminCommands(gameServer);
+    setupAdminCommands();
     logger.info('Admin commands registered');
 
     // Start Colyseus (this also starts the HTTP server)
-    await gameServer.listen(config.SERVER_PORT);
+    await gameServer.listen(config.SERVER_PORT, config.SERVER_HOST);
     logger.info(`Game server listening on port ${config.SERVER_PORT}`);
     logger.info(`Public URL: ${config.PUBLIC_URL}`);
     logger.info(`Max players: ${config.MAX_PLAYERS}`);

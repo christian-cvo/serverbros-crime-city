@@ -6,6 +6,7 @@ import * as schema from './schema.js';
 import { config } from '../configuration/index.js';
 import { createLogger } from '../monitoring/logger.js';
 import * as fs from 'fs';
+import { dirname } from 'node:path';
 
 const logger = createLogger('database');
 
@@ -326,12 +327,11 @@ export async function withTransaction<T>(fn: (tx: BetterSQLite3Database<typeof s
 }
 
 // Backup helper
-export function backupDatabase(backupPath: string): void {
+export async function backupDatabase(backupPath: string): Promise<void> {
   if (!sqliteInstance) throw new Error('Database not initialized');
 
-  const backup = new Database(backupPath);
-  sqliteInstance.backup(backup as any);
-  backup.close();
+  await fs.promises.mkdir(dirname(backupPath), {recursive:true});
+  await sqliteInstance.backup(backupPath);
   logger.info(`Database backed up to ${backupPath}`);
 }
 
