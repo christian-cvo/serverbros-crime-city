@@ -323,11 +323,11 @@ export function avatar(skinId: string) {
   const [pistol, smg, shotgun] = bodies;
   const muzzle = muzzleFlash(),
     port = new T.Object3D();
-  const steel = 0x6d8193,
-    iron = 0x263244,
-    black = 0x101427,
-    mint = 0x22d3ca,
-    cherry = 0xdc4429;
+  const steel = 0xabc8e5,
+    iron = 0x29304d,
+    black = 0x151329,
+    mint = 0x2ef5e0,
+    cherry = 0xff4837;
   g.add(gun);
   gun.add(...bodies, slide, pump, casing, port);
   function rod(
@@ -349,9 +349,13 @@ export function avatar(skinId: string) {
     ).rotation.z = Math.PI / 2;
   }
   function rim(group: T.Group, x: number, y: number, r: number) {
-    rod(group, x - 0.064, x, y, r, steel);
+    // Thick outlined cuffs, colour coded by the silhouette; keep the exact tip.
+    const band = group === pistol ? gold : group === smg ? mint : cherry;
+    rod(group, x - 0.115, x - 0.068, y, r * 1.23, black);
+    rod(group, x - 0.1, x - 0.072, y, r * 1.31, band);
+    rod(group, x - 0.072, x, y, r * 1.25, steel);
     const face = x + 0.003;
-    rod(group, x, face, y, r * 0.72, black);
+    rod(group, x, face, y, r * 0.87, black);
     return new T.Vector3(face, y, 0);
   }
   // The grip and guard remain fixed when the slide cycles.
@@ -381,7 +385,7 @@ export function avatar(skinId: string) {
   box(pistol, 0.184, 0.023, 0, 0.635, 0.138, 0.191, iron, 0.029);
   rod(pistol, 0.12, 0.566, 0.117, 0.077, black);
   const pistolTip = rim(pistol, 0.599, 0.117, 0.085);
-  box(slide, 0.172, 0.135, 0, 0.679, 0.152, 0.213, 0x51637a, 0.024);
+  box(slide, 0.172, 0.135, 0, 0.679, 0.152, 0.213, 0x5264a3, 0.024);
   box(slide, -0.103, 0.23, 0, 0.081, 0.045, 0.147, black, 0.009);
   box(slide, 0.453, 0.227, 0, 0.042, 0.043, 0.058, red, 0.009);
   for (let i = 0; i < 4; i++)
@@ -398,8 +402,8 @@ export function avatar(skinId: string) {
   box(slide, 0.177, 0.212, 0, 0.161, 0.014, 0.112, iron);
   box(slide, 0.192, 0.22, 0, 0.094, 0.009, 0.071, steel);
   for (const s of [-1, 1]) {
-    box(slide, 0.226, 0.103, 0.106 * s, 0.516, 0.026, 0.009, 0xdda04e);
-    box(slide, 0.267, 0.194, 0.099 * s, 0.411, 0.013, 0.012, 0x92a6bb);
+    box(slide, 0.226, 0.103, 0.106 * s, 0.516, 0.026, 0.009, 0xffc122);
+    box(slide, 0.267, 0.194, 0.099 * s, 0.411, 0.013, 0.012, 0x9fe5ff);
     box(slide, -0.145, 0.233, s * 0.05, 0.01, 0.025, 0.024, 0xfcf0a3);
     box(pistol, -0.039, 0.044, 0.098 * s, 0.083, 0.024, 0.021, black);
     for (let i = 0; i < 3; i++)
@@ -416,7 +420,7 @@ export function avatar(skinId: string) {
   }
   box(pistol, 0.338, -0.044, 0, 0.172, 0.037, 0.166, black);
   box(slide, 0.161, 0.225, 0, 0.157, 0.013, 0.074, steel);
-  pistol.scale.set(0.84, 0.9, 0.89);
+  pistol.scale.set(0.89, 1.04, 1.05);
   slide.scale.copy(pistol.scale);
   bake(slide);
   // Small carbine: open stock, illuminated sight, ribbed barrel shroud.
@@ -429,9 +433,9 @@ export function avatar(skinId: string) {
   box(smg, -0.46, -0.014, -0.094, 0.088, 0.238, 0.159, black, 0.035);
   box(smg, 0.151, 0.078, 0, 0.722, 0.211, 0.253, iron, 0.031);
   box(smg, 0.25, -0.028, 0, 0.184, 0.166, 0.192, black, 0.024);
-  box(smg, 0.39, 0.082, 0, 0.204, 0.221, 0.263, 0x245460, 0.024);
+  box(smg, 0.39, 0.082, 0, 0.204, 0.221, 0.263, 0x0c9d9a, 0.024);
   box(smg, 0.018, 0.205, 0, 0.4, 0.058, 0.176, black, 0.012);
-  box(smg, 0.103, 0.293, 0, 0.091, 0.11, 0.15, 0x36c0d0, 0.018);
+  box(smg, 0.103, 0.293, 0, 0.091, 0.11, 0.15, 0x55ffe0, 0.018);
   for (const side of [-1, 1]) {
     box(smg, 0.091, 0.296, 0.086 * side, 0.152, 0.127, 0.032, iron, 0.01);
     box(smg, -0.046, 0.078, 0.13 * side, 0.23, 0.041, 0.018, mint, 0.006);
@@ -471,11 +475,11 @@ export function avatar(skinId: string) {
     0.407,
     0.132,
     0.149,
-    0x86412a,
+    0xcb4023,
     0.042,
   ).rotation.set(0, -0.25, 0.236);
   box(shotgun, -0.442, -0.035, -0.094, 0.087, 0.257, 0.16, black, 0.028);
-  box(shotgun, 0.086, 0.07, 0, 0.548, 0.218, 0.221, 0x392c34, 0.028);
+  box(shotgun, 0.086, 0.07, 0, 0.548, 0.218, 0.221, 0x422340, 0.028);
   box(shotgun, 0.122, 0.179, 0, 0.496, 0.047, 0.155, iron, 0.012);
   rod(shotgun, 0.31, 1.161, 0.126, 0.075, iron);
   rod(shotgun, 0.225, 0.963, -0.014, 0.055, black);
@@ -485,7 +489,7 @@ export function avatar(skinId: string) {
   const shotgunTip = rim(shotgun, 1.19, 0.126, 0.086);
   for (let i = 0; i < 3; i++)
     rod(shotgun, -0.118, -0.005, 0.014 + i * 0.058, 0.023, gold, 0.119);
-  box(pump, 0.556, -0.029, 0, 0.346, 0.156, 0.211, 0xb65429, 0.04);
+  box(pump, 0.556, -0.029, 0, 0.346, 0.156, 0.211, 0xfd6824, 0.04);
   for (let i = 0; i < 6; i++)
     box(
       pump,
@@ -495,7 +499,7 @@ export function avatar(skinId: string) {
       0.022,
       0.153,
       0.217,
-      0x723e2a,
+      0x853032,
       0.01,
     );
   box(shotgun, 0.14, 0.132, 0, 0.213, 0.077, 0.229, black);
@@ -513,7 +517,7 @@ export function avatar(skinId: string) {
     0.018,
     1,
   ).rotation.set(0, -0.25, 0.236);
-  box(shotgun, 0.612, 0.202, 0, 0.735, 0.021, 0.059, 0x718094);
+  box(shotgun, 0.612, 0.202, 0, 0.735, 0.021, 0.059, 0xffbc2b);
   for (let i = 0; i < 4; i++)
     box(shotgun, 0.317 + 0.18 * i, 0.194, 0, 0.043, 0.018, 0.062, black);
   for (let i = 0; i < 3; i++)
@@ -562,7 +566,8 @@ export function avatar(skinId: string) {
     o.position.x -= 0.5;
     o.position.y -= 1.16;
   }
-  fish.position.set(0.5, 1.16, 0);
+  fish.position.set(0.5, 0.87, 0);
+  fish.scale.set(1, 1.08, 1.18);
   bake(fish);
   return {
     skin,

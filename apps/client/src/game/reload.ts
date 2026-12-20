@@ -1,6 +1,7 @@
 import * as T from "three";
 import { shells, type Actor } from "@serverbros/shared";
 import { surfaceY } from "./pavement";
+import { pivots } from "./castMesh";
 import type { avatar } from "./block";
 type Rig = ReturnType<typeof avatar>;
 // Offset idle breathing and blinks without changing simulation timestamps.
@@ -51,14 +52,14 @@ function joint(
 }
 function reach(rig: Rig, arm: Rig["arms"][number], to: T.Vector3, slack = 0) {
   const side = arm.side,
-    from = v(side > 0 ? 0.106 : 0.024, 0.45, side * 0.263).applyMatrix4(
+    from = v(side > 0 ? 0.106 : 0.024, 0.456, side * 0.301).applyMatrix4(
       rig.torso.matrix,
     ),
     elbow = joint(
       from,
       to,
       v(-0.43, -1 + slack, side * 0.54),
-      side > 0 ? 0.408 : 0.383,
+      side > 0 ? 0.344 : 0.307,
     );
   segment(arm.upper, from, elbow);
   segment(arm.fore, elbow, to);
@@ -95,19 +96,19 @@ function footwork(
       swing = step ? Math.max(0, Math.cos(phase)) : 0;
     // The supporting boot stays flat. The other heel rises, rolls off its toe
     // and settles before the knee extends at the next contact.
-    const travel = step ? 0.448 * Math.sin(phase) : 0,
-      heel = swing * (0.141 + 0.067 * p.pace),
-      toe = -0.38 * swing * Math.max(0, -Math.sin(phase)) * dx,
+    const travel = step ? 0.288 * Math.sin(phase) : 0,
+      heel = swing * (0.133 + 0.071 * p.pace),
+      toe = -0.45 * swing * Math.max(0, -Math.sin(phase)) * dx,
       ankle = v(
         tuck
           ? -0.19 + side * 0.13
           : dx * travel + side * (step ? 0.018 : 0.104 + brace * 0.055),
         0.122 + heel + (tuck ? 0.227 + side * 0.072 : 0),
-        side * (0.169 + brace * 0.044) +
+        side * (0.19 + brace * 0.035) +
           T.MathUtils.clamp(dz * travel, -0.118, 0.118),
       ),
-      start = v(0, 0.808 - downshift, side * 0.127),
-      knee = joint(start, ankle, v(1, 0, side * 0.156), 0.382);
+      start = v(0, 0.52 - downshift, side * 0.151),
+      knee = joint(start, ankle, v(1, 0, side * 0.156), 0.224);
     segment(thigh, start, knee, down);
     segment(shin, knee, ankle, down);
     foot.position.copy(ankle);
@@ -130,21 +131,27 @@ function upperBody(
   const { head, eyes, mouth, torso, pelvis } = rig;
   const flinch = still ? 0 : (p.hit / 5) ** 2;
   pelvis.position.y = -downshift;
-  torso.position.set(0, 0.794 - downshift + breath * 0.009, 0);
+  torso.position.set(0, pivots.torso - downshift + breath * 0.014, 0);
   torso.rotation.set(
-    0.037 * twist,
-    -0.14 + 0.089 * twist - 0.16 * brace + 0.24 * lift,
-    -0.048 - 0.122 * brace - 0.105 * rig.carry + weight * 0.4 + flinch * 0.098,
+    0.072 * twist,
+    -0.14 + 0.129 * twist - 0.16 * brace + 0.24 * lift,
+    -0.048 - 0.122 * brace - 0.078 * rig.carry + weight * 0.52 + flinch * 0.098,
     "YXZ",
   );
   torso.updateMatrix();
+  // The two seats are 0.96 apart. Tuck oversized headgear inside each
+  // seat without rescaling the hands, gun sockets or steering wheel.
+  const seated = p.car >= 0;
+  head.scale.setScalar(seated ? 0.65 : 1);
+  if (rig.hair)
+    rig.hair[0] = seated ? 1 : still ? 0 : 0.18 * twist + 0.23 * weight;
   head.position.copy(
-    v(0.054, 0.878, -0.027 * brace).applyMatrix4(torso.matrix),
+    v(0.008, seated ? 0.907 : 1.073, -0.027 * brace).applyMatrix4(torso.matrix),
   );
   head.rotation.set(
-    0.038 * twist - 0.116 * brace + flinch * 0.114,
-    0.044 * twist + 0.116 * lift,
-    -0.043 - 0.29 * lift - 0.076 * brace + 0.24 * weight + 0.015 * breath,
+    0.068 * twist - 0.102 * brace + flinch * 0.17,
+    0.035 * twist + 0.16 * lift,
+    0.016 - 0.21 * lift - 0.065 * brace + 0.31 * weight + 0.022 * breath,
     "YXZ",
   );
   const blink = Math.abs(((clock + 0.08) % 3.83) - 0.08);
@@ -154,7 +161,7 @@ function upperBody(
       (1 - 0.18 * brace - 0.65 * flinch);
   const opening = still ? 0 : speech;
   mouth.scale.y = 1 + 1.55 * opening;
-  mouth.position.y = -0.138 - 0.015 * opening;
+  mouth.position.y = pivots.mouth - 0.012 * opening;
 }
 // All timings are evaluated from the server clock. There are no independent browser timers to cancel.
 export function choreography(p: Actor, phase: number) {
@@ -339,7 +346,7 @@ export function pose(
     : 0;
   const sink = canLean
     ? 0.043 * braced +
-      rig.carry * (0.023 + 0.019 * Math.cos(2 * gait)) +
+      rig.carry * (0.002 - 0.033 * Math.cos(2 * gait)) +
       0.01 * lift
     : 0;
   // Sustained SMG fire carries some stock pressure between individual kicks.
@@ -368,17 +375,17 @@ export function pose(
   const ready =
     still || fish || p.driver ? 0 : ease(age, 0.25, 0.55) * (1 - braced);
   const long = shotgun || smg;
-  const rise = long ? 0.058 : 0.105;
+  const rise = long ? 0.047 : 0.076;
   const dropAngle =
     ready * (0.064 + (shotgun ? 0.207 : smg ? 0.173 : 0.134) * rig.carry);
   gun.position.set(
-    (long ? 0.556 : 0.583) -
+    (long ? 0.473 : 0.516) -
       0.095 * draw +
       0.029 * braced -
       0.084 * lift -
       force * 0.52 -
       0.065 * dropAngle,
-    1.229 +
+    (p.car >= 0 ? 1.151 : 0.936) +
       rise * braced +
       0.07 * lift +
       0.094 * force -
@@ -387,7 +394,7 @@ export function pose(
       0.046 * ready +
       breath * 0.012 -
       6 * aimSway * aimSway +
-      0.032 * bob,
+      0.038 * bob,
     -0.032 - (long ? 0.079 : 0.019) * braced + 0.122 * lift + 0.8 * sway,
   );
   gun.rotation.set(
@@ -464,7 +471,7 @@ export function pose(
       .clone()
       .add(v(0, -0.045, 0.111))
       .applyMatrix4(gun.matrix);
-    const belt = v(0.245, 0.715, 0.478).lerp(fresh, ease(t, 0.345, 0.455));
+    const belt = v(0.245, 0.543, 0.388).lerp(fresh, ease(t, 0.345, 0.455));
     if (tactical) {
       const partial = clip.position
         .clone()
@@ -491,8 +498,8 @@ export function pose(
     support.lerp(shell, ease(t, 0, 0.2) * (cycling ? 1 : 0));
   }
   if (fish) {
-    grip.set(0.5, 1.15, -0.044);
-    support.set(0.18, 0.79, 0.43);
+    grip.set(0.5, 0.86, -0.044);
+    support.set(0.18, 0.615, 0.43);
   }
   if (p.driver) {
     // Grip the steering wheel at nine and three, following its tilted rim.
@@ -558,21 +565,25 @@ export function collapse(rig: Rig, p: Actor, phase: number, still: boolean) {
   upperBody(rig, p, 0, 0, 0, 0, 0, 0, 1, 0, true);
   rig.eyes.scale.y = 0.035;
   for (const { thigh, shin, foot, side: dir } of legs) {
-    thigh.position.set(0, 0.808, dir * 0.127);
-    thigh.scale.y = 0.35;
+    thigh.position.set(0, 0.52, dir * 0.151);
+    thigh.scale.y = 0.204;
     thigh.rotation.set(
       dir * s * (0.21 + limb * 0.35),
       dir * 0.34 * s,
       0.31 * limb - 0.13 * c,
     );
     shin.position.copy(
-      v(0, -0.35, 0).applyQuaternion(thigh.quaternion).add(thigh.position),
+      v(0, -thigh.scale.y, 0)
+        .applyQuaternion(thigh.quaternion)
+        .add(thigh.position),
     );
     shin.rotation.copy(thigh.rotation);
     shin.rotation.z -= 0.21 * s;
-    shin.scale.y = 0.34;
+    shin.scale.y = 0.194;
     foot.position.copy(
-      v(0, -0.34, 0).applyQuaternion(shin.quaternion).add(shin.position),
+      v(0, -shin.scale.y, 0)
+        .applyQuaternion(shin.quaternion)
+        .add(shin.position),
     );
     foot.rotation.copy(shin.rotation);
   }
@@ -580,7 +591,7 @@ export function collapse(rig: Rig, p: Actor, phase: number, still: boolean) {
     reach(
       rig,
       a,
-      v(0.07 + 0.35 * limb, 1.03 + limb * 0.38, a.side * (0.44 + 0.46 * s)),
+      v(0.07 + 0.35 * limb, 0.792 + limb * 0.38, a.side * (0.44 + 0.46 * s)),
       limb * 0.15,
     );
 }

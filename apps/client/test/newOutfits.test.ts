@@ -69,19 +69,19 @@ it("keeps Arne’s turquoise visor behind him and his streaked beard below the j
   const color = new Color();
   for (let i = 0; i < pos.count; i++) {
     const c = color.fromBufferAttribute(colors, i).getHex();
-    if (c === 0x00becb && pos.getX(i) < -0.43 && pos.getY(i) > 0.08) visor++;
-    if (c === 0x998e84 && pos.getY(i) < -0.32) streaks++;
+    if (c === 0x00aabd && pos.getX(i) < -0.81 && pos.getY(i) > 0.08) visor++;
+    if (c === 0xa5998b && pos.getY(i) < -0.54) streaks++;
   }
   expect(visor).toBeGreaterThan(0);
   expect(streaks).toBeGreaterThan(0);
-  expect(new Box3().setFromObject(head, true).max.x).toBeLessThan(0.35);
+  expect(new Box3().setFromObject(head, true).max.x).toBeLessThan(0.59);
 });
 it("places Jules’ two hair knots above the crown, on opposite sides", () => {
   const { head } = dress(new Group(), "lpc_jules");
   const pos = baked(head).getAttribute("position");
   const high = new Set<number>();
   for (let i = 0; i < pos.count; i++)
-    if (pos.getY(i) > 0.4 && Math.abs(pos.getZ(i)) > 0.19)
+    if (pos.getY(i) > 0.58 && Math.abs(pos.getZ(i)) > 0.32)
       high.add(Math.sign(pos.getZ(i)));
   expect(high).toEqual(new Set([-1, 1]));
 });

@@ -5,7 +5,8 @@ import {
   zombieWindup,
   type Zombie,
 } from "@serverbros/shared";
-import { bake, box, orb } from "./shapes";
+import { portrait } from "./castMesh";
+import { bake, box } from "./shapes";
 import { surfaceY } from "./pavement";
 
 // The three night shifts: the office, Burger Bros and the construction site.
@@ -15,26 +16,22 @@ const uniforms = [
     coat: 0x364260,
     lining: 0x8696a8,
     trousers: 0x283047,
-    skin: 0x8db578,
-    hair: 0x202335,
+    skin: 0x86c67e,
   },
   {
     coat: 0x98253b,
     lining: 0xffcd6c,
     trousers: 0x364953,
-    skin: 0x96bf8d,
-    hair: 0x44332f,
+    skin: 0x86c67e,
   },
   {
     coat: 0xe75618,
     lining: 0xffdc42,
     trousers: 0x354858,
-    skin: 0x88af63,
-    hair: 0x382c23,
+    skin: 0x86c67e,
   },
 ];
-const socket = 0x20382e,
-  shade = 0x50724c,
+const shade = 0x50724c,
   bone = 0xf5ebbf,
   boot = 0x222334;
 function joint(parent: T.Group, x: number, y: number, z: number) {
@@ -43,128 +40,23 @@ function joint(parent: T.Group, x: number, y: number, z: number) {
   parent.add(g);
   return g;
 }
-function mask(head: T.Group, kind: number) {
-  const { skin, hair } = uniforms[kind];
-  box(head, 0, 0, 0, 0.49, 0.5, 0.5, skin, 0.127);
-  box(head, 0.045, -0.159, 0, 0.39, 0.2, 0.39, skin, 0.07, 1);
-  for (const sign of [-1, 1]) {
-    const side = sign * 0.11;
-    orb(head, -0.03, -0.034, sign * 0.242, 0.048, 0.075, 0.034, shade);
-    box(
-      head,
-      0.236,
-      0.009,
-      side,
-      0.063,
-      0.133,
-      0.163,
-      socket,
-      0.031,
-      1,
-    ).rotation.x = 0.15 * sign;
-    box(head, 0.265, 0.012, side, 0.035, 0.065, 0.09, 0xbdef35, 0.017, 1);
-    box(head, 0.284, 0.013, side, 0.009, 0.038, 0.046, 0xfffc90);
-    box(
-      head,
-      0.233,
-      0.091,
-      side,
-      0.081,
-      0.05,
-      0.19,
-      shade,
-      0.016,
-      1,
-    ).rotation.x = -0.19 * sign;
-    box(head, 0.219, -0.069, side * 1.35, 0.052, 0.044, 0.089, shade, 0.012, 1);
-  }
-  box(head, 0.242, -0.047, 0, 0.081, 0.086, 0.07, skin, 0.019, 1);
-  box(
-    head,
-    0.246,
-    -0.15,
-    0,
-    0.027,
-    0.112,
-    0.24,
-    0x211c29,
-    0.012,
-    1,
-  ).rotation.x = 0.115;
-  for (const j of [-2, -1, 1, 2])
-    box(
-      head,
-      0.261,
-      (j === 1 ? -0.171 : -0.12) + j * 0.005,
-      j * 0.041,
-      0.021,
-      0.042,
-      0.034,
-      bone,
-      0.005,
-      1,
-    );
-  box(head, -0.163, 0.031, 0, 0.192, 0.34, 0.49, hair, 0.071, 1);
-  box(head, -0.028, 0.168, 0, 0.489, 0.194, 0.533, hair, 0.077, 1);
-  if (kind === 0) {
-    for (let i = 0; i < 5; i++)
-      box(
-        head,
-        0.11 - i * 0.024,
-        0.23,
-        -0.19 + 0.091 * i,
-        0.28,
-        0.126,
-        0.112,
-        hair,
-        0.036,
-        1,
-      ).rotation.z = 0.22 + i * 0.056;
-    box(
-      head,
-      0.182,
-      0.129,
-      -0.14,
-      0.122,
-      0.152,
-      0.091,
-      hair,
-      0.023,
-      1,
-    ).rotation.x = 0.35;
-  } else if (kind === 1) {
-    box(head, 0, 0.221, 0, 0.56, 0.201, 0.566, 0xc7312c, 0.088, 1);
-    box(
-      head,
-      0.267,
-      0.147,
-      0,
-      0.316,
-      0.044,
-      0.536,
-      0x9d1c28,
-      0.022,
-      1,
-    ).rotation.z = -0.106;
-    box(head, 0.282, 0.242, 0, 0.021, 0.045, 0.168, 0xffc635, 0.01, 1);
-    box(head, 0.282, 0.197, 0, 0.021, 0.02, 0.168, 0xffda73);
-    box(head, 0, 0.33, 0, 0.067, 0.034, 0.067, 0xf38926, 0.016, 1);
-  } else {
-    orb(head, -0.012, 0.186, 0, 0.306, 0.223, 0.306, 0xffb415);
-    box(head, 0.041, 0.163, 0, 0.72, 0.066, 0.671, 0xffca26, 0.032, 1);
-    box(head, 0, 0.348, 0, 0.41, 0.153, 0.102, 0xffc325, 0.05, 1);
-    box(head, 0.299, 0.256, 0, 0.048, 0.101, 0.193, 0xefe9c9, 0.012, 1);
-  }
-  bake(head);
-}
+// Scale the bind meshes rather than the parent joint so that the lower
+// leg can still swing around its own axis. Use the same lengths for IK.
+const legScale = 0.64,
+  thighLength = 0.4 * legScale,
+  shinLength = 0.47 * legScale;
 export function walker(kind: number) {
   const { coat, lining, trousers, skin } = uniforms[kind];
   const g = new T.Group(),
-    hip = joint(g, 0, 0.87, 0),
+    hip = joint(g, 0, 0.55, 0),
     chest = joint(hip, 0, 0, 0),
-    head = joint(chest, 0.087, 0.998, 0);
+    head = portrait(
+      kind === 0 ? "night0" : kind === 1 ? "night1" : "night2",
+      "head",
+    );
+  chest.add(head);
+  head.position.set(0.079, 1.017, 0);
   g.name = "zombie-" + kind;
-  mask(head, kind);
   box(chest, 0.032, 0.751, 0, 0.225, 0.291, 0.26, shade, 0.06, 1);
   box(chest, 0, 0.366, 0, 0.384, 0.752, 0.533, coat, 0.096);
   box(chest, -0.04, 0.561, 0, 0.378, 0.333, 0.61, coat, 0.084, 1);
@@ -209,8 +101,8 @@ export function walker(kind: number) {
       box(chest, 0, height, 0, 0.408, 0.061, 0.55, 0xe5edb5, 0.019, 1);
   }
   const limbs = [-1, 1].map((s) => {
-    const arm = joint(chest, 0, 0.581, 0.348 * s),
-      leg = joint(hip, 0, 0, 0.154 * s);
+    const arm = joint(chest, 0, 0.464, 0.347 * s),
+      leg = joint(hip, 0, 0, 0.176 * s);
     box(
       chest,
       0.184,
@@ -292,7 +184,7 @@ export function walker(kind: number) {
       0.014,
       1,
     ).rotation.z = -0.66;
-    const knee = joint(leg, 0, -0.4, 0);
+    const knee = joint(leg, 0, -thighLength, 0);
     box(leg, 0, -0.18, 0, 0.271, 0.49, 0.247, trousers, 0.074, 1);
     box(knee, 0, -0.115, 0, 0.258, 0.402, 0.24, trousers, 0.059, 1);
     box(
@@ -323,12 +215,12 @@ export function walker(kind: number) {
     );
     box(knee, 0.064, -0.363, 0, 0.433, 0.192, 0.259, boot, 0.061, 1);
     box(knee, 0.07, -0.448, 0, 0.438, 0.045, 0.263, 0x121523, 0.016, 1);
-    bake(knee);
-    bake(leg);
-    bake(arm);
+    bake(knee).geometry.scale(1, legScale, 1.12);
+    bake(leg).geometry.scale(1.09, legScale, 1.17);
+    bake(arm).geometry.scale(0.93, 1.16, 1.13);
     return { arm, leg, knee, s };
   });
-  bake(chest);
+  bake(chest).geometry.scale(1.12, 0.82, 1.12);
   return { g, hip, chest, head, limbs, kind, id: -1 };
 }
 export function shamble(
@@ -357,25 +249,25 @@ export function shamble(
   let height = 0;
   hip.rotation.z = fall * 1.55;
   chest.rotation.set(
-    step * 0.078,
+    step * 0.108,
     step * 0.125,
     -0.205 -
       0.38 * getUp +
-      0.31 * flinch +
+      0.39 * flinch +
       0.21 * wind -
       0.38 * reach +
       0.173 * fall,
   );
   head.rotation.set(
-    0.16 + 0.064 * step,
-    step * 0.088,
+    0.14 + 0.115 * step,
+    step * 0.121,
     0.15 - 0.25 * reach + 0.14 * wind + 0.175 * flinch,
   );
   for (const { arm, leg, knee, s } of limbs) {
     const bend =
       (1 - fall) *
       (0.17 +
-        getUp * 1.93 +
+        getUp * 2.37 +
         (still || z.rise ? 0 : Math.max(0, s * Math.cos(z.stride)) * 0.31));
     const thigh = s * 0.34 * step + bend * 0.61 + getUp * 0.28 * s;
     leg.rotation.z = thigh;
@@ -385,8 +277,8 @@ export function shamble(
       tilt = Math.sin(shin);
     height = Math.max(
       height,
-      0.4 * Math.cos(thigh) +
-        0.47 * Math.cos(shin) +
+      thighLength * Math.cos(thigh) +
+        shinLength * Math.cos(shin) +
         tilt * (tilt > 0 ? 0.149 : -0.289),
     );
     arm.rotation.set(
@@ -394,12 +286,12 @@ export function shamble(
       -s * (0.047 + 0.135 * wind),
       0.082 +
         s * 0.158 -
-        s * step * 0.163 +
+        s * step * 0.203 +
         0.56 * wind +
         0.43 * reach -
         0.87 * getUp -
         1.42 * fall,
     );
   }
-  hip.position.y = height * (1 - fall) + 0.25 * fall;
+  hip.position.y = height * (1 - fall) + 0.409 * fall;
 }
